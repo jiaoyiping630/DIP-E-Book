@@ -1,0 +1,166 @@
+/* 第 6 章：彩色图像处理 */
+'use strict';
+
+cp('6','1','color-models','颜色形成与 RGB、CMY','可见光谱与视锥响应曲线 · RGB 加色与 CMY/CMYK 减色混合',reading(H`
+<p data-block-id="b-ch6-hook">进入彩色图像处理之前，不妨先想一个有趣的问题：<strong>“既然一张彩色图像就是红、绿、蓝三个通道叠在一起，把前三章学过的平滑、锐化、直方图均衡化对三个通道分别跑一遍不就完了吗？彩色处理还有什么需要专门学的？”</strong>——先别急着点头！等走到 6.3 节亲眼看到三通道分别均衡化如何把油画里的蓝天与草地染成怪异色调时，你就会明白为什么彩色图像处理远不止“把灰度算法乘以 3”这么简单。让我们先从光与色彩的本质认识最基础的颜色模型。</p>
+
+<h2 data-block-id="b-color-physics-heading">1. 光谱、视锥细胞响应范围与“为什么三种原色就够了？”</h2>
+<p data-block-id="b-a6141024af57482a">牛顿的三棱镜实验揭示了白光是由连续波长的电磁波混合而成的，人类可见光波长大约分布在 $380\text{ nm}$（紫光）到 $750\text{ nm}$（红光）之间。不发光物体呈现什么颜色，取决于它吸收了哪些波长、把剩余哪些波长的光反射进了我们的眼睛。</p>
+${extBox('b-color-rayleigh-ext','波长、瑞利散射与“月全食红月亮”','电磁波的波长越短，光子能量越高，在大气微粒中发生的瑞利散射也越强——太阳光穿过大气层时，短波蓝紫光被向四面八方强烈散射，因此晴朗天空呈现蔚蓝色；反之，穿透浓雾的汽车雾灯与道路警示灯则常选用波长较长、不易被散射损耗的黄光或红光。月全食时著名的“红月亮”同样源于大气散射与折射的配合：月球进入地球本影后虽然收不到直射阳光，但擦过地球边缘的太阳光穿过厚厚的大气层时，短波蓝紫光被瑞利散射滤除殆尽，波长较长的红橙光得以穿透大气并经折射弯入地球本影，投射到月面上映出暗红色。')}
+<p data-block-id="b-3c767974aea44a98">奇妙的是，自然界的光谱明明有无穷多个连续波长，为什么手机屏幕和相机只需要<strong>红（R）、绿（G）、蓝（B）三个通道</strong>就能重现万紫千红的世界？秘密在于人眼视网膜的生理构造：除了负责暗光黑白视觉的<strong>视杆细胞（Rods）</strong>外，负责彩色视觉的<strong>视锥细胞（Cones）只有对短波（Blue，峰值约 $445\text{ nm}$）、中波（Green，峰值约 $535\text{ nm}$）、长波（Red，峰值约 $575\text{ nm}$）敏感的三种类型</strong>。尤其关键的是，<strong>每种视锥细胞并不是只对某一个单一波长有反应，而是各自覆盖一段宽阔且彼此大幅重叠的波长范围</strong>（如下图所示）：例如一束 $580\text{ nm}$ 的物理单色黄光射入眼睛时，会同时强烈激活绿敏和红敏两类视锥细胞；而显示器根本无需发出 $580\text{ nm}$ 的光，只需同时点亮红、绿两颗像素灯珠，只要叠加后在三类视锥细胞上激发出的响应总量与物理黄光一致，大脑就会感知到一模一样的黄色（这种“不同物理光谱产生相同色彩感知”的现象称为<strong>同色异谱</strong>）：</p>
+${cf('b-cone-absorption-fig','cone-absorption','人眼蓝（445 nm）、绿（535 nm）、红（575 nm）三类视锥细胞的相对光吸收率随波长的分布曲线：三者响应范围宽阔且彼此大幅重叠')}
+${lab('cone-response-lab','结合视锥响应曲线对比：物理单色黄光 vs. 屏幕“红 + 绿 = 黄”','默认同屏对比“580 nm 单一波长物理黄光”与“屏幕红光 + 绿光双波长叠加”在三条视锥曲线上的采样及 [蓝, 绿, 红] 细胞总激活量；也可切换模式拖动单色光波长 λ（400–700 nm）观察连续响应变化。')}
+
+<h2 data-block-id="b-d6d8282a8d834f7b">2. 发光屏幕的 RGB 加色混合 vs. 印刷油墨的 CMY/CMYK 减色混合</h2>
+<p data-block-id="b-cff9fec9829c4aef">根据色彩是靠“自己发光叠加”还是靠“颜料吸收白光后反射”，工程上形成了两大互补的基础颜色模型：</p>
+<ul>
+<li data-block-id="b-rgb-explain"><strong>RGB 加色模型（Additive Color Mixing，用于显示器、投影仪、相机传感器）</strong>：底色是漆黑无光的 $(0,0,0)$，往上叠加红、绿、蓝三原色光，越加越亮——<strong>红光 + 绿光 = 黄光，绿光 + 蓝光 = 青光（Cyan），蓝光 + 红光 = 品红光（Magenta）</strong>，三光满额齐聚 $(1,1,1)$ 就合成纯白。把三个归一化分量 $(R,G,B)\in[0,1]^3$ 画成三维直角坐标，就构成了经典的<strong>RGB 单位立方体</strong>。</li>
+<li data-block-id="b-cmy-explain"><strong>CMY / CMYK 减色模型（Subtractive Color Mixing，用于彩色打印机、滤光片）</strong>：底色是反射全部白光的白纸，往上涂抹油墨是在<strong>从白光里减掉（吸收）特定原色光</strong>——<strong>青色（C）专门吸收红光，品红（M）专门吸收绿光，黄色（Y）专门吸收蓝光</strong>。因此理想归一化下，它们与 RGB 互为简单的补数：$C = 1 - R,\; M = 1 - G,\; Y = 1 - B$。</li>
+</ul>
+${cf('b-rgb-cmy-circles-fig','rgb-cmy-circles','RGB 加色混合（左：红、绿、蓝三光两两叠加得黄、青、品红，三光汇聚为白）与 CMY 减色混合（右：青、品红、黄油墨两两叠印得蓝、绿、红，三墨汇聚为黑）圆圈对照')}
+${cf('b-b014e1b663be4b6a','C6-026-00','归一化 RGB 颜色立方体及其八个顶点（黑、白与红绿蓝青品黄）')}
+<p data-block-id="b-4415fdf21c394357">为什么彩色打印机墨盒除了 C、M、Y 三色，总还要单独配第 4 个<strong>黑色墨盒 K（CMYK）</strong>？背后有两个很现实的工程原因：第一，化学油墨并非理想纯色，把青、品红、黄三种彩色墨水等量混在一起印在纸上，得到的往往是一团浑浊的深褐色而不是纯粹的浓黑；第二，书刊文字大量使用纯黑，用便宜的单黑碳粉直接印，比拿三份昂贵的彩色墨水叠印既省墨又不容易浸湿纸张！从 RGB 提取公共暗分量 $K$ 转换为 CMYK 的理想公式为：</p>
+${formula('b-e881c4b7380445f5',H`K=1-\max(R,G,B),\qquad C=\frac{1-R-K}{1-K},\quad M=\frac{1-G-K}{1-K},\quad Y=\frac{1-B-K}{1-K}`,'当 R = G = B = 0（纯黑）时 K = 1，此时直接规定 C = M = Y = 0，完全使用黑墨印刷。')}
+${quiz('color-filter','将一片理想“品红色（Magenta）”滤光片与一片理想“青色（Cyan）”滤光片叠在一起，让一束白光穿过它们，最终透出来的光是什么颜色？',['红光','绿光','蓝光'],2,'品红滤光片吸收绿光（放行红+蓝），青色滤光片吸收红光（放行绿+蓝）；两片叠在一起先后滤掉了绿光和红光，唯有蓝光能顺利穿过两道关卡！')}
+${keyCode('b-batch-rgb-code','MATLAB 拆解并查看 RGB 图像的三个通道',H`pixel = squeeze(I(row, col, :));  % 读取单个像素的 [R; G; B] 三元组
+CMY   = 1 - pixel;                % 归一化 [0, 1] 下的理想 CMY 转换`)}
+${fullCode('b-batch-rgb-full','展开完整 MATLAB 代码：分通道显示彩色图像',H`I = im2double(imread('color_input.png'));
+assert(size(I,3) == 3, '请提供三通道 RGB 彩色图像');
+titles = {'R 通道（红）', 'G 通道（绿）', 'B 通道（蓝）'};
+for c = 1:3
+    subplot(1, 3, c);
+    imshow(I(:, :, c), [0 1]);
+    title(titles{c});
+end`)}
+`));
+
+cp('6','2','hsv','色相、饱和度、明度与感知均匀空间','RGB 立方体几何性质 · 双六棱锥形变与截面 · HSV 调色与灰度陷阱 · CIELAB 感知均匀空间',reading(H`
+<p data-block-id="b-6204203f8f7e4eab">RGB 非常适合控制显示器灯珠发光，却非常不符合人类日常描述和修改颜色的直觉。试想这样一个需求：<em>“请调出一个偏红一点的暗色，或者只把照片里的主体换一种色调、高光阴影立体感丝毫别动——在 RGB 里你该加多少 R、减多少 G、补多少 B？”</em>因为在 RGB 立方体里，颜色种类与明暗强弱耦合在三个坐标上，动一个通道就会牵一发而动全身。人类描述颜色习惯拆成三个直观维度：<strong>是什么颜色（色相 Hue）？颜色有多纯多艳（饱和度 Saturation）？整体有多亮（强度/明度 Intensity / Value）？</strong></p>
+
+<h2 data-block-id="rev-20261119-rgb-section">1. 从 RGB 立方体的几何性质理解“双六棱锥”形变</h2>
+<p data-block-id="rev-20261119-rgb-section-text">怎样把方方正正的 RGB 立方体改造成符合人眼直觉的色相环与明暗轴？先看清竖立 RGB 立方体里的三条核心几何性质：</p>
+<ol>
+<li data-block-id="b-hsi-step1"><strong>对角线即“黑白灰度轴”</strong>：在归一化 RGB 单位立方体中，连接纯黑顶点 $\mathbf{K}=(0,0,0)$ 到纯白顶点 $\mathbf{W}=(1,1,1)$ 的<strong>体对角线</strong>上，所有点均满足 $R=G=B$，从黑连续无偏色地过渡到白。</li>
+</ol>
+${cf('b-hsi-fig-gray','hsi-prop-gray','性质 ①：RGB 立方体连接 Black 与 White 的体对角线表示灰度轴（轴上任意点满足 R = G = B）')}
+<ol start="2">
+<li data-block-id="b-hsi-step2"><strong>轴上位置定“明暗强度”，离轴距离定“饱和度”</strong>：将立方体沿黑白体对角线竖立起来，某颜色点向这根中心灰度轴作投影，<strong>落在轴上的高度位置就表征该颜色的明暗强度（Intensity）</strong>；而<strong>该点到中心灰度轴的垂直距离越远，掺入的灰白成分越少，色彩饱和度（Saturation）就越高</strong>（落在灰度轴上的点饱和度为 $0$）。</li>
+</ol>
+<div class="image-pair">${cf('b-hsi-fig-intensity','hsi-prop-intensity','性质 ②：颜色点在黑白对角灰度轴上的位置表征明暗强度')}${cf('b-hsi-fig-saturation','hsi-prop-saturation','性质 ③：颜色点到黑白对角灰度轴的距离表征饱和度')}</div>
+<ol start="3">
+<li data-block-id="b-hsi-step3"><strong>三角形内任意颜色由三顶点线性组合而成</strong>：给定空间中三个已知颜色顶点 $\mathbf{x}, \mathbf{y}, \mathbf{z}$，它们围成的平面三角形内任意一点的颜色，均可表示为三顶点的凸线性插值：</li>
+</ol>
+${formula('b-hexcone-barycentric-formula',H`\mathbf{c}=\alpha\mathbf{x}+\beta\mathbf{y}+\gamma\mathbf{z},\qquad \alpha+\beta+\gamma=1\quad(\alpha,\beta,\gamma\ge 0)`,'靠近哪个顶点，对应权重就趋近于 1；落在某条边上（如 γ = 0）时退化为两端点颜色的线性渐变。')}
+${cf('b-hsi-fig-triangle','hsi-prop-triangle','性质 ④：三角形内任意颜色均可表示为三个顶点颜色的线性组合 αx + βy + γz')}
+<p data-block-id="b-hue-sweep-bridge">现在观察连接六个纯色顶点的<strong>六条彩色棱</strong>（$\text{Red}\to\text{Yellow}\to\text{Green}\to\text{Cyan}\to\text{Blue}\to\text{Magenta}\to\text{Red}$）：让一个动点沿这圈彩色棱连续游走，并实时用三点插值将它与顶端 $\text{White}$、底端 $\text{Black}$ 围成的<strong>同色相三角形</strong>填满颜色——动点绕轴走完一圈，这片半平面三角形便扫遍了立方体内的全部色相：</p>
+<figure data-block-id="b-hue-sweep-figure" class="reading-figure hue-sweep-stage">
+<canvas id="hue-sweep-canvas" width="400" height="380" role="img" aria-label="动点沿 RGB 立方体六条彩色棱移动并同步渲染黑白两顶点构成的同色相三角形"></canvas>
+<figcaption>动点沿六条彩色棱依次移动，实时渲染它与 White、Black 两顶点围成的同色相颜色插值三角形（其余立方体棱以虚线示意，按住画面拖动可调整视角）</figcaption>
+</figure>
+<p data-block-id="b-hexcone-flatten-explain"><strong>拉平六个纯色顶点，形变为双六棱锥</strong>：顺着黑白主轴俯视 RGB 立方体，红、黄、绿、青、蓝、品红六个纯色顶点在圆周方向上原本就每隔 $60^\circ$ 均匀排成一圈，只不过在原始立方体中高低交错、不在同一水平面上。保持底端纯黑 $\mathbf{K}$ 与顶端纯白 $\mathbf{W}$ 不动，<strong>将六个纯色顶点沿平行于灰度轴的方向拉平到同一个水平赤道平面上</strong>，立方体表面便连续形变为上下对称的<strong>双六棱锥（Double Hex-Cone）</strong>：</p>
+`)+lab('rgb-section-lab','演示一：从 RGB 立方体连续形变到双六棱锥','拖动“形变进度 t”（或点击“播放形变动画”）并在视图上按住鼠标旋转视角；默认不透明以便清晰观察表面色彩，也可调高“表面透明度”透视内部黑白灰度轴。')+reading(H`
+<p data-block-id="b-hexcone-slice-intro">形变为双六棱锥后，任取垂直于黑白主轴的平面横截锥体，切出的截面都是由中心灰点与外周六顶点围成的正六边形：绕中心旋转的角度即<strong>色相 $H\in[0^\circ,360^\circ)$</strong>，离中心灰点的径向比例即<strong>饱和度 $S$</strong>，截面所在的轴向高度则决定明暗：</p>
+`)+lab('hexcone-slice-lab','演示二：双六棱锥的轴向截面与三点颜色插值','拖动“轴向截面位置 s/h”上下移动切面（已固定裁去截面上方锥体），并在右侧正六边形色盘内点击或拖动探针，实时查看所在扇区的三点插值权重与合成 RGB 颜色。')+reading(H`
+<p data-block-id="b-hsi-to-hsv-note">需要提示读者的是：<strong>我们上面从灰度对角轴与双六棱锥推导出的几何模型对应的是 HSI，而在实际图像处理软件与工程编程中更常用的是 HSV</strong>。虽然强度 $I$ 与明度 $V$ 的定义公式有所差异，但它们<strong>都可以直观理解为图像的明暗程度</strong>；在 MATLAB 中，我们有现成的 <code>rgb2hsv</code> 与 <code>hsv2rgb</code> 函数可直接使用。</p>
+${extBox('b-hsi-hsv-hsl-diff','HSI、HSV（HSB）与 HSL（HLS）的区别辨析',H`<p data-block-id="b-1af1dfd955d243b9">日常软件与文献中常见的 <strong>HSV 与 HSB 完全是同一模型</strong>（Value = Brightness），<strong>HSL 与 HLS 也只是字母顺序不同</strong>。设归一化像素三通道的最大值为 $M=\max(R,G,B)$、最小值为 $m=\min(R,G,B)$，三者的色相 $H$ 角度一致，核心差别仅在于“明暗分量”的选取：$I_{\mathrm{HSI}}=(R+G+B)/3$（三通道均值，纯红 $(1,0,0)$ 的强度为 $1/3$），$L_{\mathrm{HSL}}=(M+m)/2$（双六棱锥高度，纯红位于赤道中截面 $L=0.5$，顶端 $L=1$ 退化为唯一纯白点），而工程最常用的 $V_{\mathrm{HSV}}=M$（把纯白压回顶面中心构成单六棱锥，纯红 $(1,0,0)$ 与纯白 $(1,1,1)$ 同处顶面 $V=1$，饱和度简洁定义为 $S=(M-m)/M$）。</p>`)}
+
+<h2 data-block-id="b-3a167b801a5f4884">2. 图像调色实战与“灰色附近的色相陷阱”</h2>
+<p data-block-id="rev-20261108-hsv-start">把彩色图像用 <code>rgb2hsv</code> 转入 HSV 空间后，原本在 RGB 里棘手的调色需求就变成了独立调节单通道的小事：只改 $H$ 整体变换色调，只拉 $S$ 控制浓淡鲜艳度，只调 $V$ 改变明暗！</p>
+<p data-block-id="b-a1abe3d88bae42b1">不过在做局部调色（例如“只把风景照里的蓝天调得更浓”）时，必须警惕<strong>灰色附近的色相失稳现象</strong>。先观察下方同一张蓝天建筑照片拆解出的 H、S、V 三个通道灰度图：右下角的 <strong>V（明度）通道层次平滑干净</strong>，而右上角的 <strong>H（色相）通道在灰白云层、建筑阴影与水面等低饱和度区域（左下图 S 接近全黑处）却布满了剧烈跳变的刺眼杂斑！</strong>原因就在于当像素接近黑、白、灰（$R\approx G\approx B$，紧贴截面中心灰点，$S\to 0$）时，色相公式分母 $M-m\to 0$；哪怕传感器只有一两个灰阶的微弱噪声抖动，算出的色相角也会大幅乱跳。因此做按色相选色时，<strong>必须同时要求饱和度 $S$ 高于一定门限</strong>以屏蔽近灰区域：</p>
+<div class="image-pair">${cf('b-hsv-sky-raw','iq-sky','蓝天建筑彩色原图')}${cf('b-hsv-sky-h','hsv-sky-h','H（色相）通道：灰白云层、建筑与水面等近灰区域出现大片杂乱跳变块')}</div>
+<div class="image-pair">${cf('b-hsv-sky-s','hsv-sky-s','S（饱和度）通道：蓝天与草地较亮，灰云与白墙处饱和度趋近于 0')}${cf('b-hsv-sky-v','hsv-sky-v','V（明度）通道：全图明暗层次平滑自然，无杂斑伪影')}</div>
+${lab('hsv-lab','金鱼图 HSV 分量独立调整与“只让天空更蓝”局部选色探究','先在金鱼图上分别拖动色相偏移、饱和度与明度滑块；随后点开底部“探究：只调整选中的颜色”，在天空建筑图上点击天空选色，试着把“最低饱和度”拉回 0 看看灰白云层和建筑上冒出的误选杂斑！')}
+${quiz('hsv-gray','对于一个纯灰色像素（R = G = B = 128，即饱和度 S = 0），如果在 HSV 空间只改变它的色相 H 而不改变 S 和 V，再转回 RGB 后它的颜色会怎样？',['变成对应色相的鲜艳彩色','依然保持原来的纯灰色 (128, 128, 128) 不变','变成纯黑色'],1,'饱和度 S = 0 意味着该点正好落在中心灰度轴上（到轴距离为 0），绕轴旋转任意角度仍在原地，转回 RGB 三个通道依然全等于 V。')}
+${keyCode('b-batch-hsv-code','MATLAB 在 HSV 空间单独调整图像饱和度',H`HSV = rgb2hsv(I);
+HSV(:, :, 2) = min(1, 1.4 * HSV(:, :, 2)); % 仅将第2通道（饱和度 S）提升 1.4 倍并限幅
+J = hsv2rgb(HSV);`)}
+${fullCode('b-batch-hsv-full','展开完整 MATLAB 代码：HSV 分量调整对比',H`I = im2double(imread('color_input.png'));
+assert(size(I,3) == 3, '请提供三通道 RGB 图像');
+HSV = rgb2hsv(I);
+HSV(:, :, 2) = 0.5 * HSV(:, :, 2);         % 降低一半饱和度
+J = hsv2rgb(HSV);
+imshowpair(I, J, 'montage'); title('原图 vs. 饱和度减半结果');`)}
+
+<h2 data-block-id="b-batch-lab-distance-heading">3. 设备无关与感知均匀的颜色标尺：CIE 1931 XYZ 与 CIELAB（$L^*a^*b^*$）</h2>
+<p data-block-id="b-cd1ffe10581748ce">无论是 RGB、CMYK 还是由 RGB 直接换算出的 HSV，在严谨的色彩度量中都有两处局限：第一，它们都是<strong>设备相关的（Device-Dependent）</strong>——同样写着 <code>RGB = (255, 0, 0)</code>，在普通办公显示器和广色域专业屏上发出的红光物理纯度并不相同；第二，它们在<strong>人眼感知上是不均匀的</strong>——在深蓝或高亮绿区域移动 $50$ 个 RGB 欧氏距离单位，人眼觉得两块颜色几乎一样；而在青灰或蓝绿交界处移动完全相同的 $50$ 个 RGB 单位，人眼却觉得判若两色！</p>
+${cf('b-108a4c1ea766488b','C6-059-00','CIELAB（L*a*b*）三维色彩空间示意：垂直轴为感知明度 L*，水平面为绿–红轴 a* 与蓝–黄轴 b*')}
+<p data-block-id="b-batch-lab-distance">为此，国际照明委员会（CIE）先后建立了覆盖人类全部可见色域的<strong>CIE 1931 XYZ 标准色度系统</strong>，并在此基础上经非线性立方根变换设计出了<strong>CIELAB（简称 $L^*a^*b^*$）色彩空间</strong>：</p>
+<ul>
+<li data-block-id="b-lab-axes"><strong>三个正交坐标的视觉意义</strong>：$L^*\in[0, 100]$ 表示符合人眼非线性亮暗响应的<strong>感知明度（Lightness）</strong>；$a^*$ 表示从<strong>绿（负）到红（正）</strong>的对立色轴；$b^*$ 表示从<strong>蓝（负）到黄（正）</strong>的对立色轴。</li>
+<li data-block-id="b-lab-uniform"><strong>核心优势（感知均匀性与色差公式 $\Delta E^*_{ab}$）</strong>：CIELAB 的设计目标是让<strong>空间中任意位置、任意方向上相等的几何欧氏距离 $\Delta E^*_{ab}=\sqrt{(\Delta L^*)^2+(\Delta a^*)^2+(\Delta b^*)^2}$，对应人眼近似相等的颜色差异感受</strong>。在下方测试中对比两组颜色对的 RGB 欧氏距离与 CIELAB 欧氏距离，即可直观体会什么是“感知均匀性”：</li>
+</ul>
+${lab('cielab-uniformity-lab','感知均匀性测试：对比颜色对在 RGB 与 CIELAB 空间中的欧氏距离','默认展示两组 RGB 欧氏距离完全相同（ΔRGB = 50.0）的颜色对：观察哪一组人眼看几乎没变、哪一组色差显著，并对照它们各自的 CIELAB 距离 ΔE*ab；也可切换预设或点击色块自由选色测试。')}
+${keyCode('b-batch-lab-code','MATLAB 在 CIELAB 空间计算色差或单独提升感知明度 L*',H`Lab = rgb2lab(I);                          % 默认按 sRGB 标准转入 CIELAB
+Lab(:, :, 1) = min(100, Lab(:, :, 1) + 10); % 仅将明度 L*（范围 0~100）增加 10
+J = min(1, max(0, lab2rgb(Lab)));`)}
+${fullCode('b-batch-lab-full','展开完整 MATLAB 代码：基于 CIELAB 明度通道的无偏色提亮',H`I = im2double(imread('color_input.png'));
+assert(size(I,3) == 3, '请提供三通道 RGB 图像');
+Lab = rgb2lab(I);
+Lab(:, :, 1) = min(100, Lab(:, :, 1) + 10);
+J = min(1, max(0, lab2rgb(Lab)));
+imshowpair(I, J, 'montage'); title('原图 vs. CIELAB 明度提升结果');`)}
+`));
+
+cp('6','3','color-space','彩色图像处理的通道策略','分通道处理与 V 通道处理的异同 · 模糊、锐化、线性提亮与直方图均衡化对比',reading(H`
+<h2 data-block-id="b-7347475d7a7844e9">揭晓本章开篇悬念：RGB 三通道分别处理 vs. 仅对亮度 V 通道处理</h2>
+<p data-block-id="rev-20261108-color-space-start">现在我们正式回答 6.1 节开篇留下的挑战问题：<strong>把前三章学过的灰度图像处理操作搬到彩色图像上，“对 R、G、B 三个通道分别独立做三次”与“转到 HSV 空间只对明度 V 通道做一次（保持 H、S 不变）”，结果究竟差多少？</strong></p>
+<p data-block-id="b-5518c8469f7c479c">不妨拿四类最典型的操作——<strong>均值模糊（平滑）、拉普拉斯锐化、线性提亮（数值 $\times 1.3$）与直方图均衡化</strong>——放在同一幅彩色油画上逐一检验。先在下方实验中依次切换这四项实验，观察中间“RGB 三通道分别处理”与右侧“仅对 HSV 的 V 通道处理”在哪些实验里几乎一模一样，又在哪一项实验里分道扬镳：</p>
+${lab('color-processing-lab','四类经典运算对比：RGB 逐通道处理 vs. 仅对 HSV 的 V 通道处理','依次切换“均值模糊”、“拉普拉斯锐化”、“数值 × 1.3”与“直方图均衡化”四项实验，对比中间与右侧两幅结果图的色彩差异及底部平均像素差统计。')}
+<p data-block-id="b-eefd2be230aa4155">实验结果揭示了一条极其清晰的规律——<strong>在绝大多数常规线性增强中，逐通道处理与 V 通道处理的视觉差异微乎其微，唯独“直方图均衡化”是个巨大的例外！</strong>我们可以逐一拆解背后的数学原因：</p>
+<ul>
+<li data-block-id="b-color-proc-linear"><strong>均值模糊、拉普拉斯锐化与数值 $\times 1.3$ 为何高度接近？</strong>在 HSV 模型中，$[R,G,B]$ 与明度 $V$ 满足正齐次比例关系：只要未触及 $255$ 溢出截断，将三通道同时乘以 $1.3$ 与仅将 $V$ 乘以 $1.3$ <strong>在数学上完全等价</strong>（$R:G:B$ 比值丝毫未变）；同样，对 R、G、B 套用<strong>完全相同的线性空间平滑核或拉普拉斯锐化核</strong>时，邻域加权规则一致，除极少数高对比度色块交界或超界截断像素外，局部通道比例大体得以保持，肉眼几乎看不出区别。</li>
+<li data-block-id="b-color-proc-histeq"><strong>直方图均衡化为何在逐通道下严重偏色？</strong>因为一张彩色照片的 R、G、B 三个通道拥有<strong>截然不同的灰度直方图</strong>（例如蓝天白云多的画面里 B 通道偏亮，草地阴影多的画面里 R、B 分布迥异）！对三个通道分别做均衡化，等于根据三条完全不同的累计分布函数（CDF）生成<strong>三条各自为政的非线性拉伸曲线</strong>，强行把像素原有的 $R:G:B$ 比例拧歪，导致云层泛黄、草地阴影变成刺眼的紫蓝色。相反，<strong>先用 <code>rgb2hsv</code> 转入 HSV 空间，只对明度 $V$ 通道做一次直方图均衡化，原封不动保留色相 $H$ 与饱和度 $S$，再转回 RGB</strong>，就能在大幅拉开暗部与层次对比度的同时稳稳守住自然色彩！</li>
+</ul>
+${disclosure('数值小算例：大幅乘数导致越界截断时也会悄悄扭曲颜色比例',H`<p data-block-id="b-a0522ab7655644b0">取一个暖橙色像素 $(R,G,B)=(100, 50, 25)$，三通道比例为 $4:2:1$。若整体乘 $1.3$ 得到 $(130, 65, 32.5)$，未越过 $255$，比例仍为 $4:2:1$，色相丝毫不变；但如果乘以过大的倍数（如 $\times 3$）并按 8 位上限 $255$ 截断，RGB 逐通道截断会变成 $(255, 150, 75)$，比例被扭曲成 $3.4:2:1$（向黄色漂移），而仅将 V 限幅在 $1$ 则能保持 $4:2:1$ 的纯正橙色色相。</p>`)}
+${keyCode('b-batch-coloreq-code','MATLAB 彩色图像直方图均衡化的正确姿势（仅处理 V 通道）',H`HSV = rgb2hsv(I);                        % I 为 uint8 或 [0,1] 彩色图像
+HSV(:, :, 3) = histeq(HSV(:, :, 3));     % 仅对第 3 通道（明度 V）做直方图均衡化
+J = hsv2rgb(HSV);`)}
+${fullCode('b-batch-coloreq-full','展开完整 MATLAB 代码：对比 RGB 逐通道均衡化与 HSV-V 通道均衡化',H`I = imread('example_color.jpg');
+
+% 1. 错误示范：对 R, G, B 三通道分别独立做直方图均衡化（易产生明显偏色）
+J_rgb = zeros(size(I), 'uint8');
+for c = 1:3
+    J_rgb(:, :, c) = histeq(I(:, :, c));
+end
+
+% 2. 推荐做法：转到 HSV 空间，仅对明度通道 V 做直方图均衡化
+HSV = rgb2hsv(I);
+HSV(:, :, 3) = histeq(HSV(:, :, 3));
+J_hsv = im2uint8(hsv2rgb(HSV));
+
+subplot(1, 3, 1); imshow(I);     title('原始彩色图像');
+subplot(1, 3, 2); imshow(J_rgb); title('RGB 逐通道均衡化（偏色）');
+subplot(1, 3, 3); imshow(J_hsv); title('仅 V 通道均衡化（色调自然）');`)}
+`));
+
+cp('6','4','pseudocolor','伪彩色与结果叠加','灰度切片与离散标签着色 · 连续色表查表映射 · 半透明热力图叠加',reading(H`
+<p data-block-id="b-41f0a4e9a673420b">本章前面讨论的都是生来就有三个通道的真彩色照片；可在医学 CT/X 光、红外热成像、气象雷达反射率、行李安检以及深度学习病灶预测中，传感器或模型输出的原本只是一张<strong>单通道标量灰度图</strong>。为什么要特意把一张黑白灰度图涂成五颜六色？从人眼视觉特性来看：<strong>面对黑白灰阶时，人眼同时只能分辨出约二十几种灰度层次；而一旦换成不同色相与亮度的组合，人眼却能轻松辨别成千上万种细微差异！</strong></p>
+<p data-block-id="b-eda6e3896aea4d0f">这种按照预设规则把单通道标量值映射为彩色 RGB 显示以便人类观察解释的技术，就叫做<strong>伪彩色（Pseudocolor，或假彩色）图像处理</strong>。注意它并没有凭空增加新的物理测量通道，只是给原有的标量数据换上了一件更醒目的“彩色外衣”。根据任务不同，主要有两类着色方式：</p>
+<ul>
+<li data-block-id="b-pseudo-slice"><strong>灰度切片 / 离散标签着色（Intensity Slicing & Label Coloring）</strong>：把灰度范围切成有限几档，每档涂一种醒目纯色（例如把降雨量分成蓝、黄、橙、红四级预警区）；或者在二值连通分量标记（如 <code>bwlabel</code> + <code>label2rgb</code>）后给第 1、2、3 号独立细胞涂上互不相同的区分色——此时颜色只用来区分不同区域或档位，3 号物体的颜色并不比 2 号物体“数值更大”。</li>
+<li data-block-id="b-pseudo-cont"><strong>连续色表映射（Colormap Lookup）</strong>：用一张 $256\times 3$ 的平滑渐变颜色查找表（如 MATLAB 默认的 <code>parula</code>、科学可视化推崇的感知均匀色表 <code>viridis</code>，或自定义冷暖色表），让灰度 <code>0~255</code> 逐级查表变成连续过渡的色彩，最适合展示平滑变化的温度场或肿瘤概率场。</li>
+</ul>
+${cf('b-91123d593ce94e8d','C6-084-01','单通道灰度图与伪彩色可视化效果对照：原本暗淡难辨的层次差异在彩色映射下清晰显现')}
+<h2 data-block-id="b-batch-pseudo-lookup">阅读色标与热力图半透明叠加（Overlay）</h2>
+<p data-block-id="rev-20261108-pseudocolor-start">阅读和制作科学伪彩色图有一条基本规范：<strong>伪彩色图旁边必须附上明确标出数值上下限的色标条（Colorbar）</strong>。假如两幅温度场一幅按 <code>0~50℃</code> 拉伸套用色表，另一幅按 <code>0~100℃</code> 套用同一张色表，那么色标正中间同一种绿色在前者代表 <code>25℃</code>，在后者却代表 <code>50℃</code>；要横向对比多幅实验结果，务必锁定统一的数值映射范围！</p>
+<p data-block-id="b-ba36d42259b744fa">在病理分析或目标检测（例如将像素级病灶预测概率 $p\in[0,1]$ 可视化在组织切片底图上）中，如果只看纯伪彩色热图，医生就看不清底下对应的细胞组织结构了。此时只需调用 3.05 节学过的<strong>线性加权混合公式</strong>，将伪彩色图 $P(x,y)$ 按透明度权重 $\alpha$ 叠回灰度（或原彩色）底图 $I(x,y)$ 上，就能一眼兼顾“病灶概率有多高”与“长在哪个解剖结构上”：</p>
+${formula('b-d3782d6d392046db',H`C(x,y)=(1-\alpha)\,I(x,y)+\alpha\,P(x,y),\qquad 0\le\alpha\le 1`,'α = 0 时显示原始底图，α = 1 时显示纯伪彩色图，α = 0.4 ~ 0.6 时兼顾解剖底图纹理与彩色高亮。')}
+${lab('pseudocolor-lab','伪彩色编码切换与半透明热图叠加实验','切换头部医学影像与米粒原图，对比“连续色表”与“四档离散切片”的视觉效果；拖动叠加权重 α 观察彩色热图与解剖底图的融合，点击左图任意位置可读取原灰度与映射后的 RGB 值。')}
+${keyCode('b-batch-pseudo-code','MATLAB 查表生成伪彩色并以权重 α 叠加回原图',H`map = parula(256);                                  % 生成 256×3 连续色表
+P   = ind2rgb(uint8(round(255 * I)), map);          % 按灰度级查表转为 RGB 伪彩色图
+alpha = 0.6;
+J   = (1 - alpha) * repmat(I, 1, 1, 3) + alpha * P; % 与三通道化的原灰度底图线性叠加`)}
+${fullCode('b-batch-pseudo-full','展开完整 MATLAB 代码：灰度图伪彩色查表与半透明叠加',H`clear; close all;
+file = 'gray_input.png';
+I = im2double(imread(file));
+if size(I,3) == 3, I = rgb2gray(I); end
+
+map = parula(256);
+P   = ind2rgb(uint8(round(255 * I)), map);
+alpha = 0.6;
+J   = (1 - alpha) * repmat(I, 1, 1, 3) + alpha * P;
+
+subplot(1,3,1); imshow(I, [0 1]); title('原始单通道灰度图');
+subplot(1,3,2); imshow(P);        title('纯伪彩色映射 (α = 1)');
+subplot(1,3,3); imshow(J);        title('半透明叠加结果 (α = 0.6)');`)}
+`));

@@ -1,0 +1,12 @@
+.key-code{margin:22px 0;padding:14px 16px;background:#f7f9f5;border:1px solid #dce5dd;border-left:3px solid var(--teal)}
+.key-code-label{font-size:12px;font-weight:600;color:#48675a;margin-bottom:10px}
+.key-code pre{margin:0;background:#fff}
+.key-code-note{font-size:11px;color:var(--muted);line-height:1.8;margin:9px 0 0}
+.code-disclosure{background:#fbfcfa}
+.code-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:9px;color:var(--muted);font-size:11px}
+.code-toolbar button{font-size:11px;padding:4px 10px;white-space:nowrap}
+.code-disclosure pre{margin:0;tab-size:4}
+.question-box{padding:16px 18px;background:#f7f9f5;border:1px solid #dce5dd;border-left:3px solid var(--teal);line-height:1.9}
+.formula-inline{padding:9px 12px;background:#fff;border:1px solid #e4e9e4;font:13px/1.8 Consolas,monospace;overflow-x:auto}
+.dft-answer{margin-top:15px;padding:13px 15px;background:#fbfcfa;border:1px solid #dce5dd}
+@media(max-width:560px){.code-toolbar{align-items:flex-start;flex-direction:column;gap:8px}.code-toolbar button{width:100%}}

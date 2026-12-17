@@ -1,0 +1,28 @@
+# 构建输出产物（不纳入 Git，由本地脚本或 GitHub Actions 自动生成）
+dist/
+数字图像处理-交互教材*.html
+
+# 单机本地私有批注与教师内部编写约定/溯源记录（严格本地保留，不上传 GitHub）
+local-notes/
+docs/
+assets/provenance.json
+*.annotations.json
+annotations.json
+
+# Python 与操作系统缓存
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# 非公开教学材料防误放规则（注意勿用 *exam* 以免误伤 *-example* 示例资源）
+*题库*
+*试卷*
+*真题*
+*paper-*
+*final_exam*
+*midterm_exam*
+*exam_paper*
+*.pptx

@@ -1,0 +1,1090 @@
+[
+  {
+    "id": "bird",
+    "file": "bird.png",
+    "mime": "image/png",
+    "label": "曝光不足的小鸟原图",
+    "sha256": "ddb334cc26c733cfee1b8b82ff04c5d16f0b61cbee50a5648b3b156e292f0cb3",
+    "bytes": 70335
+  },
+  {
+    "id": "seeds",
+    "file": "seeds.png",
+    "mime": "image/png",
+    "label": "低对比度花粉与种子图像",
+    "sha256": "c8ebdfaa3ed531a665e402ebeb8e148c07628069e7f806f77a814eaed7509571",
+    "bytes": 311331
+  },
+  {
+    "id": "seedsResult",
+    "file": "seedsResult.png",
+    "mime": "image/png",
+    "label": "对比度拉伸后的种子图像",
+    "sha256": "ae82e756420ee20421274366d2672eccc780aa8e30bc1f79cdfbb2bb5c394e9f",
+    "bytes": 536741
+  },
+  {
+    "id": "vessel",
+    "file": "vessel.png",
+    "mime": "image/png",
+    "label": "血管造影灰度级切片输入图",
+    "sha256": "4b77396d4c2c428208a36668098ca01f0f98b009bb108b9ebe048693103f46fb",
+    "bytes": 459963
+  },
+  {
+    "id": "spine",
+    "file": "spine.png",
+    "mime": "image/png",
+    "label": "偏暗的脊柱磁共振（MRI）原图",
+    "sha256": "b79af7d8ecdb509f80a0bf1a60551d336b8c119e3a3c96f104ba0e82513f5555",
+    "bytes": 132057
+  },
+  {
+    "id": "gammaReference",
+    "file": "gammaReference.png",
+    "mime": "image/png",
+    "label": "脊柱 MRI 在不同 γ 参数下的幂律增强对比",
+    "sha256": "5bfffd8ee75bf630e6c632a61abd3e7651ce71947cbbebce93fa8b61a8d958ac",
+    "bytes": 866484
+  },
+  {
+    "id": "building",
+    "file": "building.jpg",
+    "mime": "image/jpeg",
+    "label": "现代建筑立面原图",
+    "sha256": "9b47dc95d54f953ec5cfd35be6fbfe3b2b75f4ca7c5211f36d330808e341cb58",
+    "bytes": 7731
+  },
+  {
+    "id": "spectrum",
+    "file": "spectrum.jpg",
+    "mime": "image/jpeg",
+    "label": "频谱线性显示与对数显示可见度对比",
+    "sha256": "324ef8caf84daa39afa53ec26775a88e4d1936636985352431360d7b28191d10",
+    "bytes": 8846
+  },
+  {
+    "id": "dance",
+    "file": "dance.png",
+    "mime": "image/png",
+    "label": "低对比度舞者图像",
+    "sha256": "9eeaa22f152af511069abe4521a02ab6a28ca8b6eea2bfb79a69ebdaac7ce174",
+    "bytes": 51231
+  },
+  {
+    "id": "danceResult",
+    "file": "danceResult.png",
+    "mime": "image/png",
+    "label": "直方图均衡化后的舞者图像",
+    "sha256": "9a767d939c5e9a440b1b586fda8d1b82889eec91e418a7d8731346443d50506c",
+    "bytes": 50887
+  },
+  {
+    "id": "landscape",
+    "file": "landscape.png",
+    "mime": "image/png",
+    "label": "薄雾低对比度山景图像",
+    "sha256": "33b7a8785543178458427a0fcad86c5b29c9bc737356d0ea77131a6ed19749e6",
+    "bytes": 40577
+  },
+  {
+    "id": "histologyA",
+    "file": "histologyA.png",
+    "mime": "image/png",
+    "label": "标准染色参考病理切片",
+    "sha256": "12684d4b1bf8e797c07556a6bae38e8b4b19721f2b0fed1d6db7a4ca7a2303b3",
+    "bytes": 163001
+  },
+  {
+    "id": "histologyB",
+    "file": "histologyB.png",
+    "mime": "image/png",
+    "label": "色调偏淡的待处理病理切片",
+    "sha256": "4dc73b625d7f547e93918c3b9279000390dc3cedcff6aa35885e98875bd4f5d0",
+    "bytes": 424138
+  },
+  {
+    "id": "histologyC",
+    "file": "histologyC.png",
+    "mime": "image/png",
+    "label": "直方图规定化匹配后的病理切片",
+    "sha256": "90031b5b998d72916f2966714c5b28fc974602b2c7b21f4fbe95cc168ac56ca5",
+    "bytes": 420246
+  },
+  {
+    "id": "blendA",
+    "file": "blendA.jpg",
+    "mime": "image/jpeg",
+    "label": "待融合图像 A",
+    "sha256": "67d6b41ce9b9a65eb8a0d269b6a3d7cf6e30725ab65ad0fd27b8dfca1f535d26",
+    "bytes": 66195
+  },
+  {
+    "id": "blendB",
+    "file": "blendB.jpg",
+    "mime": "image/jpeg",
+    "label": "待融合图像 B",
+    "sha256": "4cfda029edcd6bf4b116ff41704cc4607dd88a14846ba239af2afa218285cbf9",
+    "bytes": 84745
+  },
+  {
+    "id": "test",
+    "file": "test.png",
+    "mime": "image/png",
+    "label": "空间滤波综合分辨率测试原图",
+    "sha256": "98b32569b8f58afabf9462925095efb7247fe7d7090056ed25613bf619be7a39",
+    "bytes": 268061
+  },
+  {
+    "id": "testReference",
+    "file": "testReference.png",
+    "mime": "image/png",
+    "label": "不同尺寸盒式均值滤波器的模糊效果对比",
+    "sha256": "5b026521991d5d166ac758e2a6f1f3bd47444e31b856c4ba5eb1927906a4f957",
+    "bytes": 1178084
+  },
+  {
+    "id": "cat",
+    "file": "cat.png",
+    "mime": "image/png",
+    "label": "含随机噪声的猫咪照片",
+    "sha256": "8d29747a9a50055173ef9f95b782558ac30769fd6e8ab8173416e76029c5ad8a",
+    "bytes": 75656
+  },
+  {
+    "id": "board",
+    "file": "board.jpg",
+    "mime": "image/jpeg",
+    "label": "含黑白椒盐脉冲噪声的电路板图像",
+    "sha256": "c474a9eacbd7ee6c17c2a22b756c29157eefe5dedc6f335eb64e97e9283ebad3",
+    "bytes": 29616
+  },
+  {
+    "id": "moon",
+    "file": "moon.png",
+    "mime": "image/png",
+    "label": "月球北极环形山原图",
+    "sha256": "eb2e086f0802243ac9ccd66ea1632620d50a9a6ad3eba60bb0ac194f6c4aea69",
+    "bytes": 73809
+  },
+  {
+    "id": "moonResult",
+    "file": "moonResult.png",
+    "mime": "image/png",
+    "label": "8-邻域拉普拉斯锐化后的月面图像",
+    "sha256": "dd4ca17c1d6d53241cef17380d8b916f63e8e99727ef33526677cc02d040d2ea",
+    "bytes": 94678
+  },
+  {
+    "id": "C1-010-00",
+    "file": "C1-010-00.png",
+    "mime": "image/png",
+    "label": "绪论",
+    "sha256": "c4a227a3f0a6fcd455a876fa20d8f5c706013e5d777fdfe14f481b26bcdd023e",
+    "bytes": 685859
+  },
+  {
+    "id": "C1-019-00",
+    "file": "C1-019-00.png",
+    "mime": "image/png",
+    "label": "绪论",
+    "sha256": "3a45012159c75409ffdaa0de37944b67a8d6378d6867d57c1c5e4aa42f70b228",
+    "bytes": 37642
+  },
+  {
+    "id": "C1-019-01",
+    "file": "C1-019-01.png",
+    "mime": "image/png",
+    "label": "绪论",
+    "sha256": "0bd7bf52e1182f1026cb8a23c47eefc0758fdecde308852818ade29e71326bd8",
+    "bytes": 44854
+  },
+  {
+    "id": "C1-019-02",
+    "file": "C1-019-02.png",
+    "mime": "image/png",
+    "label": "绪论",
+    "sha256": "bf0e8f21d8b0f19901d27b89f3fd1085c66963fa207961c430ad7fabd746716a",
+    "bytes": 47974
+  },
+  {
+    "id": "C1-024-00",
+    "file": "C1-024-00.png",
+    "mime": "image/png",
+    "label": "绪论",
+    "sha256": "8061efdf14cfecbcc2706d2860874a253a58d69c2fc2b66931038136748743e4",
+    "bytes": 1055139
+  },
+  {
+    "id": "C10-1-015-00",
+    "file": "C10-1-015-00.png",
+    "mime": "image/png",
+    "label": "第十章 图像分割（点线边缘）",
+    "sha256": "b8ef9f8082c2f511e88acc6624956b11dfbec31ce58dee61c971f83dbab391d8",
+    "bytes": 80003
+  },
+  {
+    "id": "C10-1-046-00",
+    "file": "C10-1-046-00.jpg",
+    "mime": "image/jpeg",
+    "label": "第十章 图像分割（点线边缘）",
+    "sha256": "1c01e267d4349e5be6e5d18f88dd6fa615a75b63a889de1990eb9dbf26cec6e3",
+    "bytes": 38629
+  },
+  {
+    "id": "C10-1-061-00",
+    "file": "C10-1-061-00.jpg",
+    "mime": "image/jpeg",
+    "label": "第十章 图像分割（点线边缘）",
+    "sha256": "908bc3cddaf932cbda86e16d73860269c5a5ee47de07faea71cf74f1992791e7",
+    "bytes": 98236
+  },
+  {
+    "id": "C10-1-093-00",
+    "file": "C10-1-093-00.png",
+    "mime": "image/png",
+    "label": "第十章 图像分割（点线边缘）",
+    "sha256": "da07a23291fdf28f8062fc15a566e14dc169b8fb5c6a66dbd5e9e8750ae2ce80",
+    "bytes": 2241504
+  },
+  {
+    "id": "C10-2-028-00",
+    "file": "C10-2-028-00.jpg",
+    "mime": "image/jpeg",
+    "label": "第十章 图像分割（阈值与区域）",
+    "sha256": "8f7f13a036b9d0051a7192369fbba0b267c559cbfaf82c92be494d425929811f",
+    "bytes": 230424
+  },
+  {
+    "id": "C10-2-043-01",
+    "file": "C10-2-043-01.png",
+    "mime": "image/png",
+    "label": "第十章 图像分割（阈值与区域）",
+    "sha256": "3cb1ae670bf57aa4b03f7053b65ae78b34cab55380dc5e86bfb73d4319c6e7df",
+    "bytes": 70836
+  },
+  {
+    "id": "C10-2-043-02",
+    "file": "C10-2-043-02.gif",
+    "mime": "image/gif",
+    "label": "第十章 图像分割（阈值与区域）",
+    "sha256": "99aa11ab58958845ea16830088e1844bb427f85cf8e0ad6cd8b04bc5c0d3bd4c",
+    "bytes": 27843
+  },
+  {
+    "id": "C10-2-049-01",
+    "file": "C10-2-049-01.png",
+    "mime": "image/png",
+    "label": "第十章 图像分割（阈值与区域）",
+    "sha256": "27004f9c76aa480a791c873d855b464a2b904e2e263aad36483b6aed7cc5a7b1",
+    "bytes": 5024
+  },
+  {
+    "id": "C10-2-054-01",
+    "file": "C10-2-054-01.png",
+    "mime": "image/png",
+    "label": "第十章 图像分割（阈值与区域）",
+    "sha256": "caf0efbc4977e92e5ceba8f16be419fff018f4ac09c821623719ce36cb38b6ec",
+    "bytes": 7744
+  },
+  {
+    "id": "C10-2-064-00",
+    "file": "C10-2-064-00.png",
+    "mime": "image/png",
+    "label": "第十章 图像分割（阈值与区域）",
+    "sha256": "01622a6ea536b08e09c998fbfe5e36dbafd79379e336e4e3f5e82cd14c17fb28",
+    "bytes": 60821
+  },
+  {
+    "id": "C10-2-068-07",
+    "file": "C10-2-068-07.png",
+    "mime": "image/png",
+    "label": "第十章 图像分割（阈值与区域）",
+    "sha256": "8d9998b120ab1e5248180d5da0000fac8ac96df85c392059b3e6adef1f0ec9a7",
+    "bytes": 31930
+  },
+  {
+    "id": "C11-1-019-02",
+    "file": "C11-1-019-02.png",
+    "mime": "image/png",
+    "label": "第十一章 特征提取（边界与形状）",
+    "sha256": "1308a2a5e279e141460cbfdfddda7ad397205932067fd95f270ff47e9c48666b",
+    "bytes": 2065
+  },
+  {
+    "id": "C11-1-045-00",
+    "file": "C11-1-045-00.png",
+    "mime": "image/png",
+    "label": "第十一章 特征提取（边界与形状）",
+    "sha256": "6651a38e39ec92be26893fae4e1ec386b84c36351e7e87627c0da4072cf4a053",
+    "bytes": 26295
+  },
+  {
+    "id": "C11-1-056-01",
+    "file": "C11-1-056-01.png",
+    "mime": "image/png",
+    "label": "第十一章 特征提取（边界与形状）",
+    "sha256": "0731c4193e9ab44f1c86f404726e2b05db06099ac1e6a8d8901397a6c4cb65d9",
+    "bytes": 36271
+  },
+  {
+    "id": "C11-1-071-00",
+    "file": "C11-1-071-00.png",
+    "mime": "image/png",
+    "label": "第十一章 特征提取（边界与形状）",
+    "sha256": "2b76c8d5e3c9faf448d6f8512e3676a537062e308e4dd2b53cb76cd4e2a3bfb6",
+    "bytes": 2161935
+  },
+  {
+    "id": "C11-2-009-00",
+    "file": "C11-2-009-00.png",
+    "mime": "image/png",
+    "label": "第十一章 特征提取（局部特征）",
+    "sha256": "d105eab80253ec9515a7fa6a002e62d21123b2ac890ad0f6173369a11cf19e5b",
+    "bytes": 85691
+  },
+  {
+    "id": "C2-030-03",
+    "file": "C2-030-03.jpg",
+    "mime": "image/jpeg",
+    "label": "数字图像基础",
+    "sha256": "4be0e479788451aac768ef8503fe84efb7d3236e28892871251a9bf332d956d3",
+    "bytes": 14694
+  },
+  {
+    "id": "C2-069-00",
+    "file": "C2-069-00.png",
+    "mime": "image/png",
+    "label": "数字图像基础",
+    "sha256": "5c257bfba51d76400d98e0115090cd0174ba32df99e1934ec947717dddd7c43a",
+    "bytes": 79467
+  },
+  {
+    "id": "C2-075-00",
+    "file": "C2-075-00.jpg",
+    "mime": "image/jpeg",
+    "label": "数字图像基础",
+    "sha256": "8c3202162b955125c6010e295d4fb67a32e7f33f91a691dc645f5a8caf4489b9",
+    "bytes": 32734
+  },
+  {
+    "id": "C4-2-025-01",
+    "file": "C4-2-025-01.png",
+    "mime": "image/png",
+    "label": "频率域滤波（二维与滤波部分）",
+    "sha256": "292e14086d6877886d0aaaf5fd4241dc9e9b11b870378b713120e6503e09f411",
+    "bytes": 345487
+  },
+  {
+    "id": "C4-2-026-01",
+    "file": "C4-2-026-01.png",
+    "mime": "image/png",
+    "label": "频率域滤波（二维与滤波部分）",
+    "sha256": "c148320d3709545e71dd19524f9df0c9918d3037d791532d1caa418d907b6b19",
+    "bytes": 907641
+  },
+  {
+    "id": "C4-2-061-01",
+    "file": "C4-2-061-01.png",
+    "mime": "image/png",
+    "label": "频率域滤波（二维与滤波部分）",
+    "sha256": "02db570c6e8991041f210790c12c3930e9ab61982ddbd5282fc255e86982ef0f",
+    "bytes": 71786
+  },
+  {
+    "id": "C5-016-01",
+    "file": "C5-016-01.png",
+    "mime": "image/png",
+    "label": "图像复原与重建",
+    "sha256": "45db04443529e09a9590bef0f7d8ac2f963cdb93ae1d5ac417fb1347e61ae59d",
+    "bytes": 715814
+  },
+  {
+    "id": "C5-017-01",
+    "file": "C5-017-01.png",
+    "mime": "image/png",
+    "label": "图像复原与重建",
+    "sha256": "c1f90d710362a043ae7bf288a6fb7364210a48acc073c2084f3ac8269af06bf6",
+    "bytes": 696294
+  },
+  {
+    "id": "C5-023-01",
+    "file": "C5-023-01.jpg",
+    "mime": "image/jpeg",
+    "label": "图像复原与重建",
+    "sha256": "f51c45ad62a1a3db99fa6ccad8d3c564e9e8cd35430dfbb98fa620e460f6385e",
+    "bytes": 95196
+  },
+  {
+    "id": "C5-038-00",
+    "file": "C5-038-00.png",
+    "mime": "image/png",
+    "label": "图像复原与重建",
+    "sha256": "5e9b5dae9e3a6b36b22a01116b3dc28dd13d5b98041c2e5b47d0da4f6c982baf",
+    "bytes": 118738
+  },
+  {
+    "id": "C5-038-03",
+    "file": "C5-038-03.png",
+    "mime": "image/png",
+    "label": "图像复原与重建",
+    "sha256": "87229a61feb4b7da571b4c645e4c720ed26af6cb1cf38b256e9f2970738edef3",
+    "bytes": 114068
+  },
+  {
+    "id": "C5-049-05",
+    "file": "C5-049-05.png",
+    "mime": "image/png",
+    "label": "图像复原与重建",
+    "sha256": "1ea762ab4fcfbe15dbaa9cc43d223aaa95d3c7370cd96a16fd7636c81dbcda3b",
+    "bytes": 10658
+  },
+  {
+    "id": "C5-058-00",
+    "file": "C5-058-00.png",
+    "mime": "image/png",
+    "label": "图像复原与重建",
+    "sha256": "9902797fe315084d39f0c45b44632ab356e6f65086b0978ea1b8db2d3c98433d",
+    "bytes": 63072
+  },
+  {
+    "id": "C5-076-00",
+    "file": "C5-076-00.jpg",
+    "mime": "image/jpeg",
+    "label": "图像复原与重建",
+    "sha256": "724cde8d9a5a9d0bd796c4c7b22500ce931e309f6b70a0416a437b6036839d2c",
+    "bytes": 15819
+  },
+  {
+    "id": "C6-026-00",
+    "file": "C6-026-00.png",
+    "mime": "image/png",
+    "label": "彩色图像处理",
+    "sha256": "19b8d874b59a8af72734ce503ec4517b702dc0d21a8831e68d13c04eae8589b7",
+    "bytes": 27691
+  },
+  {
+    "id": "C6-055-00",
+    "file": "C6-055-00.jpg",
+    "mime": "image/jpeg",
+    "label": "彩色图像处理",
+    "sha256": "99aa3b5e4f4e62615ab9f2b70879310071bb9a85bd0acb17f1f60b5bb12fdd33",
+    "bytes": 18578
+  },
+  {
+    "id": "C6-059-00",
+    "file": "C6-059-00.png",
+    "mime": "image/png",
+    "label": "彩色图像处理",
+    "sha256": "1b06a554786caf26eb24a70d5f19fa4e5eb65eee022ef404ae5695decbc653ca",
+    "bytes": 281164
+  },
+  {
+    "id": "C6-084-01",
+    "file": "C6-084-01.png",
+    "mime": "image/png",
+    "label": "彩色图像处理",
+    "sha256": "23dc36519689279349ee2715aa0b7c677f6ccc9db483de0ba72881adedaeb8b3",
+    "bytes": 190964
+  },
+  {
+    "id": "C6-100-00",
+    "file": "C6-100-00.jpg",
+    "mime": "image/jpeg",
+    "label": "彩色图像处理",
+    "sha256": "48fa892c657b09eab2111113fa75b67af822e93262078f8f7f9a1a601653804b",
+    "bytes": 103836
+  },
+  {
+    "id": "C9-026-00",
+    "file": "C9-026-00.png",
+    "mime": "image/png",
+    "label": "形态学运算",
+    "sha256": "93234998d77a7087df3dd7b38c84d57d31caf19f9be4c8dd9f96ffd1751534c3",
+    "bytes": 12777
+  },
+  {
+    "id": "C9-047-00",
+    "file": "C9-047-00.png",
+    "mime": "image/png",
+    "label": "形态学运算",
+    "sha256": "5f61f8c3578e316c72d73246611a4705318ae2d562120b32bd73e60d71978ea5",
+    "bytes": 72321
+  },
+  {
+    "id": "C9-105-02",
+    "file": "C9-105-02.png",
+    "mime": "image/png",
+    "label": "形态学运算",
+    "sha256": "2b4d696a1152ae566f9a69b7d540dff50dc43e693324886a573a81cf033620be",
+    "bytes": 28609
+  },
+  {
+    "id": "C9-136-01",
+    "file": "C9-136-01.png",
+    "mime": "image/png",
+    "label": "形态学运算",
+    "sha256": "ec516c8952cdf2e4ad3d88f7e7a90e0f8772a262f0511889ecdff8e227c033ab",
+    "bytes": 40824
+  },
+  {
+    "id": "C9-139-04",
+    "file": "C9-139-04.png",
+    "mime": "image/png",
+    "label": "形态学运算",
+    "sha256": "d4efcbdd3598992f8cfbd75dd1b41aaa51ec8cb678d89d447472de24d86761bf",
+    "bytes": 34610
+  },
+  {
+    "id": "C9-144-01",
+    "file": "C9-144-01.png",
+    "mime": "image/png",
+    "label": "形态学运算",
+    "sha256": "8728f0de121033269d69e5247904329c430aea75e9875dcb79c021de58b9e803",
+    "bytes": 53815
+  },
+  {
+    "id": "chip",
+    "file": "chip.png",
+    "mime": "image/png",
+    "label": "形态学运算 · 芯片局部二值原图",
+    "sha256": "8e68357e1215d9a3529673f1a27424d4c947af020aec7232444b361bb1827e1e",
+    "bytes": 5220
+  },
+  {
+    "id": "sp-dance-original",
+    "file": "sp-dance-original.jpg",
+    "mime": "image/jpeg",
+    "label": "舞蹈原图（频率分量重建）",
+    "sha256": "ce08e307e96116c8a7ce3ef1a64ecfde4c528d6c2610bf7fde92c2d3122d6e9e",
+    "bytes": 25643
+  },
+  {
+    "id": "sp-dance",
+    "file": "sp-dance.png",
+    "mime": "image/png",
+    "label": "舞蹈灰度原图",
+    "sha256": "b88c938366499bc8466288b9160916dd4f0c9d5b50b1ef102bd8191a766decc9",
+    "bytes": 92529
+  },
+  {
+    "id": "sp-dance-top10",
+    "file": "sp-dance-top10.png",
+    "mime": "image/png",
+    "label": "保留幅度最大的 10% 频率系数重建结果",
+    "sha256": "087aa681c040959a50c170e0e9adc37e88563ead49d59bbbfbc6e88b80b76404",
+    "bytes": 55598
+  },
+  {
+    "id": "sp-dance-top10-spectrum",
+    "file": "sp-dance-top10-spectrum.png",
+    "mime": "image/png",
+    "label": "保留幅度最大的10%频率系数后的频谱",
+    "sha256": "df1c2e7157345e076302dfdf54e561c88e52a70b56ef189bb3f5788f70623fcf",
+    "bytes": 47760
+  },
+  {
+    "id": "sp-filter-process-p64",
+    "file": "sp-filter-process-p64.png",
+    "mime": "image/png",
+    "label": "频率域滤波原图",
+    "sha256": "e945579a69c4a4e8e5fb8d935bb25fd443126e46327b0d72aa4492e38865f335",
+    "bytes": 1223340
+  },
+  {
+    "id": "sp-filter-process-p65",
+    "file": "sp-filter-process-p65.png",
+    "mime": "image/png",
+    "label": "中心化后的频谱",
+    "sha256": "443d020c65448e72ccda36424b89e9ff4d1cc238efe89124b35f79fcfa7f9115",
+    "bytes": 1625083
+  },
+  {
+    "id": "sp-filter-process-p66",
+    "file": "sp-filter-process-p66.png",
+    "mime": "image/png",
+    "label": "低通传递函数",
+    "sha256": "01a8a2e6588b835ad1daa2ec36523cf191eae8fa8797d287036b58e320e980d2",
+    "bytes": 3294
+  },
+  {
+    "id": "sp-filter-process-p67",
+    "file": "sp-filter-process-p67.png",
+    "mime": "image/png",
+    "label": "频域逐点相乘后的结果",
+    "sha256": "29af705f5ebc5689bcfe396740cf655b135a3dc874a7f0822e695de7f7197b95",
+    "bytes": 1383879
+  },
+  {
+    "id": "sp-filter-process-p68",
+    "file": "sp-filter-process-p68.png",
+    "mime": "image/png",
+    "label": "IDFT 后的补零图像",
+    "sha256": "91ac16aaf4dd33b3e1d85ab77af0e3a6d4c178f23ab3a4fadf0e058801864cdd",
+    "bytes": 224226
+  },
+  {
+    "id": "sp-filter-process-p69",
+    "file": "sp-filter-process-p69.png",
+    "mime": "image/png",
+    "label": "裁剪后的滤波结果",
+    "sha256": "78e7e730799d5a357a6842670bbcb49deef2e489faf7f4405a02dcbcc6d7cb6a",
+    "bytes": 467255
+  },
+  {
+    "id": "sp-aurora-color",
+    "file": "sp-aurora-color.png",
+    "mime": "image/png",
+    "label": "极光原图",
+    "sha256": "c55c629980cb4b91d01711617f2b9bd0e3fdf65d9a55026e735b6c1bfa79102f",
+    "bytes": 869222
+  },
+  {
+    "id": "sp-aurora-gray",
+    "file": "sp-aurora-gray.png",
+    "mime": "image/png",
+    "label": "极光灰度图",
+    "sha256": "292e14086d6877886d0aaaf5fd4241dc9e9b11b870378b713120e6503e09f411",
+    "bytes": 345487
+  },
+  {
+    "id": "sp-aurora-spectrum",
+    "file": "sp-aurora-spectrum.png",
+    "mime": "image/png",
+    "label": "极光中心化对数幅度谱",
+    "sha256": "acc72a70c3ab15099201ae4f25c514c52c150012eae235f99b4b789aae8828e0",
+    "bytes": 599872
+  },
+  {
+    "id": "sp-building-color",
+    "file": "sp-building-color.png",
+    "mime": "image/png",
+    "label": "建筑原图",
+    "sha256": "da07a23291fdf28f8062fc15a566e14dc169b8fb5c6a66dbd5e9e8750ae2ce80",
+    "bytes": 2241504
+  },
+  {
+    "id": "sp-building-gray",
+    "file": "sp-building-gray.png",
+    "mime": "image/png",
+    "label": "建筑灰度图",
+    "sha256": "c148320d3709545e71dd19524f9df0c9918d3037d791532d1caa418d907b6b19",
+    "bytes": 907641
+  },
+  {
+    "id": "sp-building-spectrum",
+    "file": "sp-building-spectrum.png",
+    "mime": "image/png",
+    "label": "建筑中心化对数幅度谱",
+    "sha256": "adde947601223b0ef7e0b4398e287dba465564f860beaf4588bf97e4075c362b",
+    "bytes": 1397230
+  },
+  {
+    "id": "sp-noise",
+    "file": "sp-noise.png",
+    "mime": "image/png",
+    "label": "噪声原图",
+    "sha256": "4f89eb20c64969a83fa200b6d78da65f83289e928a40ad22bb9ecf6055741bce",
+    "bytes": 965385
+  },
+  {
+    "id": "sp-noise-spectrum",
+    "file": "sp-noise-spectrum.png",
+    "mime": "image/png",
+    "label": "噪声中心化对数幅度谱",
+    "sha256": "1d50a9bfda845e2a649106ba6cb5e66a6ac4336ee34559902c29a6a4ce83cfe3",
+    "bytes": 742638
+  },
+  {
+    "id": "sp-noise-detail",
+    "file": "sp-noise-detail.png",
+    "mime": "image/png",
+    "label": "噪声局部放大图",
+    "sha256": "4b45dccaf1dfb399b2346d1547dea3700e520033b77f194850c427eed7e12b12",
+    "bytes": 68057
+  },
+  {
+    "id": "sp-reconstruct-gif",
+    "file": "sp-reconstruct-gif.gif",
+    "mime": "image/gif",
+    "label": "频率分量逐步累加原动图",
+    "sha256": "6351e9b6a3c1375738bc660c4cbd417c9f489dbceb90f43e497c8c23e42b6f85",
+    "bytes": 14855096
+  },
+  {
+    "id": "sp-watermark-original",
+    "file": "sp-watermark-original.png",
+    "mime": "image/png",
+    "label": "水印实验原图",
+    "sha256": "e4552d3397b700c90b85f4e3bf442b467153f5d69da2c729631076b74e3bb348",
+    "bytes": 173763
+  },
+  {
+    "id": "sp-watermark-result",
+    "file": "sp-watermark-result.png",
+    "mime": "image/png",
+    "label": "加入频域标记后的图像",
+    "sha256": "3912abdb301db5eb4288ce48fdbe84f9a70a468e13402d83a5a1b74870a0bc74",
+    "bytes": 198836
+  },
+  {
+    "id": "sp-watermark-spectrum",
+    "file": "sp-watermark-spectrum.png",
+    "mime": "image/png",
+    "label": "含标记的对数幅度谱",
+    "sha256": "a3043c112f0e43508feba4c9bbce4e1e22a4fbb6932996d453bfd0005890d8a9",
+    "bytes": 191869
+  },
+  {
+    "id": "conv-overlap",
+    "file": "conv-overlap.gif",
+    "mime": "image/gif",
+    "label": "一维卷积的重叠（循环卷积示意）",
+    "sha256": "27f3ddb7a66ef2c64881b17f3cd314d24e69f58cab7952dc7ed584204828df26",
+    "bytes": 501472
+  },
+  {
+    "id": "conv-padding",
+    "file": "conv-padding.gif",
+    "mime": "image/gif",
+    "label": "一维卷积的重叠（含 Padding）",
+    "sha256": "451528bdce1555876ccbacb0d301d57c24b4b7905ae67c569366907bb7dac0a1",
+    "bytes": 277123
+  },
+  {
+    "id": "aerial-reference",
+    "file": "aerial-reference.png",
+    "mime": "image/png",
+    "label": "航拍湍流模糊实验参考原图（NASA）",
+    "sha256": "c788c7b640a91ca74eb8c068ec28e7d48317b25eeeba305e50eb352e6d019770",
+    "bytes": 87983
+  },
+  {
+    "id": "cone-absorption",
+    "file": "cone-absorption.png",
+    "mime": "image/png",
+    "label": "人眼红、绿、蓝三类视锥细胞相对光吸收率随波长的分布曲线（400–700 nm）",
+    "sha256": "76007bd4c9c6fba0fa7c7fa72f4e7ff26772017be4cbc5c3fb7c7f998aef73e6",
+    "bytes": 145538
+  },
+  {
+    "id": "rgb-cmy-circles",
+    "file": "rgb-cmy-circles.png",
+    "mime": "image/png",
+    "label": "RGB 加法三原色混色与 CMY 减法三原色混色对照圆圈图",
+    "sha256": "f203daa67bf57e7e225908b18e90f2be10f4a70db986504efce5b098d0180203",
+    "bytes": 90953
+  },
+  {
+    "id": "hsi-prop-gray",
+    "file": "hsi-prop-gray.png",
+    "mime": "image/png",
+    "label": "RGB 立方体中连接黑与白的体对角线对应无偏色灰度轴（R = G = B）",
+    "sha256": "55b21f05ab286fd0c84d099dde4e053f7e6070c44dd4d41eb3288d8a2c4a5e8f",
+    "bytes": 97181
+  },
+  {
+    "id": "hsi-prop-intensity",
+    "file": "hsi-prop-intensity.png",
+    "mime": "image/png",
+    "label": "颜色在黑白对角灰度轴上的投影位置表征明暗强度",
+    "sha256": "9e6aa94b111b6eb4e053d8679e94407db55930f968c22ed43200f2bc578e1ccc",
+    "bytes": 110168
+  },
+  {
+    "id": "hsi-prop-saturation",
+    "file": "hsi-prop-saturation.png",
+    "mime": "image/png",
+    "label": "颜色点到黑白对角灰度轴的垂直距离表征饱和度",
+    "sha256": "fa3cab033267abcfcdfd88148fafddb72c229c56576a04cab8ea09826d40c689",
+    "bytes": 112820
+  },
+  {
+    "id": "hsi-prop-triangle",
+    "file": "hsi-prop-triangle.png",
+    "mime": "image/png",
+    "label": "空间三角形内部任意颜色可表示为三个顶点颜色的线性凸组合",
+    "sha256": "c77e608ecf93686218e90d60418d25fd0b63e8c6e1d6e9ffc5070416de4ff388",
+    "bytes": 60579
+  },
+  {
+    "id": "hsv-sky-h",
+    "file": "hsv-sky-h.jpg",
+    "mime": "image/jpeg",
+    "label": "蓝天建筑图像的 H（色相）通道灰度图：低饱和灰云与水面处出现剧烈杂斑跳变",
+    "sha256": "275fae71e3bf8dac0a574503a528911bc5adb90e203377b6a52c00f0b686fdaf",
+    "bytes": 101373
+  },
+  {
+    "id": "hsv-sky-s",
+    "file": "hsv-sky-s.jpg",
+    "mime": "image/jpeg",
+    "label": "蓝天建筑图像的 S（饱和度）通道灰度图：灰云与白墙处饱和度趋近于零",
+    "sha256": "db9e9ae06fed883ac2a6bba719f49adab818fb3b89b0367453682c1b63abc0e3",
+    "bytes": 114909
+  },
+  {
+    "id": "hsv-sky-v",
+    "file": "hsv-sky-v.jpg",
+    "mime": "image/jpeg",
+    "label": "蓝天建筑图像的 V（明度）通道灰度图：灰云与建筑明暗层次平滑自然",
+    "sha256": "b90728fac0a67963e83a566af6aec749e86ad5e78781bbade7c59a321b8b8d88",
+    "bytes": 106272
+  },
+  {
+    "id": "morph-hook-before",
+    "file": "morph-hook-before.png",
+    "mime": "image/png",
+    "label": "含散落孤立白噪点与边缘毛刺的硬币二值分割掩膜（处理前）",
+    "sha256": "afc2190353c0da5843f65a9a8887e50d79dc2996cb01b41a3fe0b7bcdd0e8bfe",
+    "bytes": 2788
+  },
+  {
+    "id": "morph-hook-after",
+    "file": "morph-hook-after.png",
+    "mime": "image/png",
+    "label": "经 3×3 结构元腐蚀后的硬币二值掩膜：噪点与毛刺消失，外圈向内均匀缩窄一圈（暗青色标示被削去的外圈与噪点）",
+    "sha256": "3c5b6b702c7ade79927ae330100f3a5ca66c7233613b72c2f2fdd35b464a1d13",
+    "bytes": 3143
+  },
+  {
+    "id": "morph-se-examples",
+    "file": "morph-se-examples.png",
+    "mime": "image/png",
+    "label": "常见结构元 B 及其关于原点旋转 180° 的反射结构元 B̂（圆点表征原点，× 表征忽略位置）",
+    "sha256": "2f64c9f79d5067d80bcf9a83d3afbeeee25c8a0ade4d0a9dfb2c4cb9f2ae0f4c",
+    "bytes": 26906
+  },
+  {
+    "id": "open-step-raw",
+    "file": "open-step-raw.png",
+    "mime": "image/png",
+    "label": "芯片封装引线二值掩膜原图 A（含细引线与中心大焊盘）",
+    "sha256": "d03851713a8bdcbdbe7947824d7eab840c43406b5e2e7b1f0e9c93def2bb9405",
+    "bytes": 2456
+  },
+  {
+    "id": "open-step-erode",
+    "file": "open-step-erode.png",
+    "mime": "image/png",
+    "label": "第一步先做腐蚀 A ⊖ B：细引线被彻底消除，但中心大焊盘也向内缩水",
+    "sha256": "a2a321ca04a158726966405e2d0832ce6985e3b57ab10e994f160b9add2c1ee0",
+    "bytes": 630
+  },
+  {
+    "id": "open-step-dilate",
+    "file": "open-step-dilate.png",
+    "mime": "image/png",
+    "label": "第二步再用同一结构元做膨胀 (A ⊖ B) ⊕ B（即开运算 A ∘ B）：细引线不再恢复，主体焊盘尺寸还原",
+    "sha256": "c1a243731f853ad6387be07bbb1b7a6ff42ca63619d931202afe6f2095c4fc3c",
+    "bytes": 713
+  },
+  {
+    "id": "close-step-raw",
+    "file": "close-step-raw.png",
+    "mime": "image/png",
+    "label": "内部存在大量暗孔洞与边缘缺口的二值目标原图 A",
+    "sha256": "a5ff5808a5761320f04bc209ee646215761d288625b930593b9c87b417a69937",
+    "bytes": 888
+  },
+  {
+    "id": "close-step-dilate",
+    "file": "close-step-dilate.png",
+    "mime": "image/png",
+    "label": "第一步先做膨胀 A ⊕ B：内部暗孔洞被填实，但目标外轮廓明显向外肥大一圈",
+    "sha256": "6a65ec370cd38b30a77ff026deeb96cf58d2ef6ba48a2433cddc3cc6a57e4f5a",
+    "bytes": 780
+  },
+  {
+    "id": "close-step-erode",
+    "file": "close-step-erode.png",
+    "mime": "image/png",
+    "label": "第二步再用同一结构元做腐蚀 (A ⊕ B) ⊖ B（即闭运算 A ∙ B）：孔洞保持闭合，外轮廓退回原尺寸",
+    "sha256": "75558642b6501e96f6099ab3173ecbf7aedf3c46ea0493f049cba3afaa3ee529",
+    "bytes": 596
+  },
+  {
+    "id": "hitmiss-example",
+    "file": "hitmiss-example.png",
+    "mime": "image/png",
+    "label": "击中—击不中变换定位特定尺寸目标 D 的全过程：前景腐蚀 A ⊖ B₁ 与背景腐蚀 Aᶜ ⊖ B₂ 取交集唯一锁定 D 的中心",
+    "sha256": "73845f793c67c52c3d7210726e77aa48e56ab3cfbcaef8fe148231ea3b4ca560",
+    "bytes": 109634
+  },
+  {
+    "id": "boundary-grid-example",
+    "file": "boundary-grid-example.png",
+    "mime": "image/png",
+    "label": "形态学边界提取像素网格示例：原集合 A 减去腐蚀内核 A ⊖ B 得到单像素宽边界 β(A)",
+    "sha256": "c01a5f9c5f31a5215a62fa6d08963869dd8eb242943e32da25e0d0d4c410b084",
+    "bytes": 21952
+  },
+  {
+    "id": "boundary-portrait-example",
+    "file": "boundary-portrait-example.png",
+    "mime": "image/png",
+    "label": "二值人像剪影及其经 3×3 结构元提取的单像素形态学内边界 β(A) = A − (A ⊖ B)",
+    "sha256": "1c1e109fd0dd5b03df41f2aa177c45eb9bebca77e125a71033f98cfa8b8fbbb8",
+    "bytes": 20567
+  },
+  {
+    "id": "cc-grid-schematic",
+    "file": "cc-grid-schematic.png",
+    "mime": "image/png",
+    "label": "连通分量提取像素网格迭代示意图：从内部种子点 X₀ 出发反复执行 Xₖ = (Xₖ₋₁ ⊕ B) ∩ I 直至收敛",
+    "sha256": "f6452730eb88675b1350ff8e8f1258aaa619671a51a330c7a6fca23a034b7f0b",
+    "bytes": 33304
+  },
+  {
+    "id": "hole-grid-schematic",
+    "file": "hole-grid-schematic.png",
+    "mime": "image/png",
+    "label": "给定洞内起始点的孔洞填充像素网格示意图：以补集 Iᶜ 为约束围栏迭代 Xₖ = (Xₖ₋₁ ⊕ B) ∩ Iᶜ 并最终与原图取并集",
+    "sha256": "1f820214a0a142e533f41f57242711176e11ed74700510595f9a9ec5950ebcf2",
+    "bytes": 37699
+  },
+  {
+    "id": "gray-1d-open-close",
+    "file": "gray-1d-open-close.png",
+    "mime": "image/png",
+    "label": "一维灰度剖面上的平坦结构元几何解释：开运算自下托举削去窄亮峰，闭运算自上压下填平窄暗谷",
+    "sha256": "2b6790561e1d0c5b2ee630a71a8f6e04463f64b0afa4c066590ec7ac08d93a49",
+    "bytes": 93906
+  },
+  {
+    "id": "washers-bottomhat",
+    "file": "washers-bottomhat.png",
+    "mime": "image/png",
+    "label": "非均匀明亮背景上的暗色金属垫片原图（用于黑底帽变换背景校正与暗目标提取）",
+    "sha256": "b39d76e73ac9855fbc9c806772f5047415fa066f770ab20c610b15f3e9e0dc03",
+    "bytes": 33662
+  },
+  {
+    "id": "thresh-doc-otsu",
+    "file": "thresh-doc-otsu.png",
+    "mime": "image/png",
+    "label": "非均匀光照文档直接采用全局单阈值 Otsu 的失败基线：左侧阴影区纸面低于全局阈值而整片涂黑淹没文字",
+    "sha256": "9f714e4320eec7a6b4ed23159b32805d1f05ba7be0fd4c3bf7025299cdc907c8",
+    "bytes": 9177
+  },
+  {
+    "id": "thresh-doc-local",
+    "file": "thresh-doc-local.png",
+    "mime": "image/png",
+    "label": "局部邻域均值自适应阈值分割结果（f < 0.86·m_L 判为深色笔迹）：浓重阴影区与高光区文字均完整清晰分离",
+    "sha256": "d7ec8ad8b5a6ee20993f9434f294351ef45c3337fa496a91c79281e7866a6542",
+    "bytes": 17654
+  },
+  {
+    "id": "watershed-dam-stages",
+    "file": "watershed-dam-stages.png",
+    "mime": "image/png",
+    "label": "水位逐级上涨过程中的区域拓扑演化判据（已有盆地扩张、新局部极小盆地涌现与双盆地汇合筑坝）",
+    "sha256": "ebe89c8ca793d94288ee900474f6a7e113aa44ca032f4dccc30e2f1912856967",
+    "bytes": 149790
+  },
+  {
+    "id": "watershed-dam-dilation",
+    "file": "watershed-dam-dilation.png",
+    "mime": "image/png",
+    "label": "两积水盆地即将合并为连通域 q 时通过约束形态学膨胀构筑单像素分水坝（Dam points）的几何机制",
+    "sha256": "6fd6088bc5092c8f1967e4c2f5853c71c3fb695aa43a79fc360d6a295bc1b71c",
+    "bytes": 345819
+  },
+  {
+    "id": "iq-sky",
+    "file": "iq-sky.jpg",
+    "mime": "image/jpeg",
+    "label": "蓝天与建筑彩色原图",
+    "sha256": "a64fd1fd43cd2fc0063c48c2396dfdf3fd6b62887f72ea25560322e68fa7218c",
+    "bytes": 177168
+  },
+  {
+    "id": "bartlane-system",
+    "file": "bartlane-system.jpg",
+    "mime": "image/jpeg",
+    "label": "1920 年代巴特兰跨大西洋电缆传真系统收发原理示意图",
+    "sha256": "16e37fcc3df732b9ebd17e53bb7b48124dc898d3f3e4b7d026865ea282be2ed5",
+    "bytes": 442631
+  },
+  {
+    "id": "bartlane-tape",
+    "file": "bartlane-tape.png",
+    "mime": "image/png",
+    "label": "巴特兰系统用于编码图像明暗等级的五孔电报穿孔纸带样本",
+    "sha256": "268ba564fa3f44c4d80dc66b89aab1b5d5531133d3ed399bf3f9253abd4fae35",
+    "bytes": 207156
+  },
+  {
+    "id": "xray-narrow",
+    "file": "xray-narrow.png",
+    "mime": "image/png",
+    "label": "动态范围集中在 [82, 158] 的胸部 X 射线灰度图像（CC0 公共领域）",
+    "sha256": "53e9ab339e7615ec173cacf7e8ca9b876cf1d1a1fce556a3aab03e6d68264512",
+    "bytes": 74794
+  },
+  {
+    "id": "building-fft-linear",
+    "file": "building-fft-linear.png",
+    "mime": "image/png",
+    "label": "未对数化的频谱幅值 |F(u,v)| 直接线性显示",
+    "sha256": "c452c4b254119fd6dbcba5878792cfa1b781708b8cb328a4d2f480bdb54945c5",
+    "bytes": 584
+  },
+  {
+    "id": "building-fft-log",
+    "file": "building-fft-log.png",
+    "mime": "image/png",
+    "label": "对数变换 log(1+|F(u,v)|) 后的频谱显示",
+    "sha256": "dfa326f0c15603283965b794ed9352c53856b7cf3a0c8a9c036a695a4a855c3d",
+    "bytes": 37549
+  },
+  {
+    "id": "exp3-l8-portrait",
+    "file": "exp3-l8-portrait.png",
+    "mime": "image/png",
+    "label": "实验课 L=8（灰度级 0~7）低对比度人物与猫测试图像",
+    "sha256": "cd075230cdee77228e603476c18552d24b83229e0f6e150509a2371db8ba35c8",
+    "bytes": 174543
+  },
+  {
+    "id": "padding-four-modes",
+    "file": "padding-four-modes.png",
+    "mime": "image/png",
+    "label": "四种边界填充效果直观对比：从左至右依次为补零（Zero）、镜像对称（Symmetric）、复制（Replicate）与周期延拓（Circular）",
+    "sha256": "646dee57d4dbf2323d95a6fc5aeb1ae138bb1733bc1a0a4340c2adfe2cb0fd72",
+    "bytes": 150357
+  },
+  {
+    "id": "edge-1d-blur-strip",
+    "file": "edge-1d-blur-strip.png",
+    "mime": "image/png",
+    "label": "一维平滑斜坡边缘对应的灰度条带（过渡发虚）",
+    "sha256": "288b7fcdb237d84e5a23b1d9022eea142f1d7942a543b3f61ba1e557397c5fd6",
+    "bytes": 213
+  },
+  {
+    "id": "edge-1d-sharp-strip",
+    "file": "edge-1d-sharp-strip.png",
+    "mime": "image/png",
+    "label": "减去二阶差分 f − kΔ²f 后的灰度条带（边缘两侧产生暗亮马赫带反差，视觉轮廓显著锐化）",
+    "sha256": "3f3541d2cb529cbb18cb71a14008963e4601bcb2014eaf005829b211673c8399",
+    "bytes": 210
+  },
+  {
+    "id": "auto-hole-fill-anim",
+    "file": "auto-hole-fill-anim.gif",
+    "mime": "image/gif",
+    "label": "全自动孔洞填充动态演示：从外边框背景灌水做条件膨胀，收敛后取补集一次性填平内部封闭孔洞",
+    "sha256": "bdf1f8f4ed0f8e87b6dacc0ac792695bfed21a4605cb4054e42b0aebf8da47de",
+    "bytes": 39780
+  },
+  {
+    "id": "morph-duality-schematic",
+    "file": "morph-duality-schematic.png",
+    "mime": "image/png",
+    "sha256": "0caf87cba1d51da4b1a4726d361d8d05c9df44d0a0015c28b8e01a1c74ffc2b0",
+    "bytes": 25868,
+    "label": "腐蚀与膨胀的对偶性几何图解：前景腐蚀后再取补集 (A ⊖ B)ᶜ 与先对背景取补再膨胀 Aᶜ ⊕ B̂ 完全等价"
+  }
+]

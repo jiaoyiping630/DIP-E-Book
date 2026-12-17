@@ -1,0 +1,276 @@
+/* 第 10 章：图像分割 */
+'use strict';
+
+cp('10','1','point-line','孤立点与线检测','灰度不连续性 · 一二阶导数剖面 · 孤立点检测与四方向线检测核',reading(H`
+<p data-block-id="ch10-1-hook">前几章的增强、复原与形态学变换，输入是一幅图像，输出通常仍是一幅图像；从第 10 章<strong>图像分割（Image Segmentation）</strong>开始，我们的输出逐渐转向对场景结构的划分——把整幅像素网格 $R$ 拆分成若干互不重叠、各自连通且内部属性一致的子区域 $R_1, R_2, \dots, R_n$，从而回答“目标在哪里、边界长什么样”。人类视觉与经典算法把图像切分开来，依靠的都是两条最根本的线索：</p>
+<ul data-block-id="ch10-1-two-cues">
+  <li><strong>基于灰度的不连续性（Discontinuity）</strong>：寻找灰度发生剧烈跳变的局部位置（孤立点、细线与边缘），再把它们连接成物体轮廓（第 10.1–10.4 节）；</li>
+  <li><strong>基于灰度的相似性（Similarity）</strong>：按照预设的一致性准则，把灰度或局部统计相近的像素直接聚合成区域，如阈值处理、分水岭与区域生长/分裂合并（第 10.5–10.7 节）。</li>
+</ul>
+
+<h2 data-block-id="b-c0d121579081490a">一维灰度剖面：一阶导数与二阶导数的分工</h2>
+<p data-block-id="b-01771837cfac42ac">沿着一条水平扫描线穿过不同目标，像素灰度随坐标起伏构成一维剖面，常见的局部结构可归纳为三种基本边缘/线条模型：瞬间跳变的<strong>台阶边缘（Step Edge）</strong>、因光学模糊而平缓过渡的<strong>斜坡边缘（Ramp Edge）</strong>，以及两侧暗中间亮（或反之）的窄脉冲<strong>屋脊线（Roof / Line）</strong>。对比一阶差分 $f'(x) = f(x+1) - f(x)$ 与二阶差分 $f''(x) = f(x+1) + f(x-1) - 2f(x)$ 在这些剖面上的表现，可以清楚看到两者的特性差异：</p>
+<ul data-block-id="ch10-1-deriv-compare">
+  <li>在平坦灰度区，一阶导数与二阶导数恒为 $0$；</li>
+  <li>在<strong>斜坡边缘</strong>上，一阶导数在整个斜坡段都非零（形成一条较宽的响应带），用于判断边缘是否存在及其强弱；二阶导数仅在斜坡起点和终点产生一正一负的<strong>双峰脉冲</strong>，中间穿过零点（<strong>零交叉，Zero-crossing</strong>），便于精确定位边缘中心；</li>
+  <li>对于<strong>孤立点与窄细线</strong>，二阶导数两侧符号相反的差分叠加在一起，响应比一阶导数强烈得多，但同时也对高频随机噪声更加敏感。</li>
+</ul>
+
+<h2 data-block-id="b-8594bf007eb94424">孤立点检测与四方向线检测核</h2>
+<p data-block-id="b-2b3ef427dd324f93">检测<strong>孤立点</strong>直接使用第 3 章学过的各向同性二阶导数——拉普拉斯核（例如中心为 $-8$、周围 8 邻域全为 $1$ 的模板），并对响应绝对值设置门限 $|R(x,y)| \ge T$。在均匀背景中，模板系数之和为 $0$ 故输出为 $0$；唯有极小尺寸的突兀亮点或暗孔（如涡轮叶片 X 射线片中的微小气孔缺陷）会激发出远超门限的尖峰。</p>
+${cf('b-3c1b37e86597464c','C10-1-015-00','利用拉普拉斯响应与阈值检测涡轮叶片 X 射线图像中的孤立气孔缺陷')}
+<p data-block-id="b-267abf34aecb4d1a">若要检测特定朝向的单像素宽<strong>细线</strong>，则把二阶差分的思想做成各向异性模板：沿目标直线方向赋予正权重 $2$，在两侧平行邻居赋予负权重 $-1$（模板总和仍为 $0$）。工程上常用水平、$+45^\circ$、垂直、$-45^\circ$ 四组 $3 \times 3$ 线检测核。例如用水平核 $[-1,-1,-1;\; 2,2,2;\; -1,-1,-1]$ 扫过一条水平亮线（中间行灰度为 $5$、上下行为 $0$），乘加响应高达 $2\times(5+5+5) = 30$；若落到值为 $5$ 的均匀块上，正负抵消响应严格为 $0$。在下方实验中点击建筑图像的水平檐线、竖直窗框与平坦墙面，逐项核对九个位置的乘加贡献：</p>
+${formula('b-ch10-line-kernels',H`W_{\text{水平}} = \begin{bmatrix} -1 & -1 & -1 \\ 2 & 2 & 2 \\ -1 & -1 & -1 \end{bmatrix},\quad W_{+45^\circ} = \begin{bmatrix} -1 & -1 & 2 \\ -1 & 2 & -1 \\ 2 & -1 & -1 \end{bmatrix},\quad W_{\text{垂直}} = \begin{bmatrix} -1 & 2 & -1 \\ -1 & 2 & -1 \\ -1 & 2 & -1 \end{bmatrix},\quad W_{-45^\circ} = \begin{bmatrix} 2 & -1 & -1 \\ -1 & 2 & -1 \\ -1 & -1 & 2 \end{bmatrix}`,'四方向 3×3 线检测模板：每个核内所有系数之和均为 0，平坦区域响应恒为 0，仅在与正权重走向一致的单像素细线上产生强极值。')}
+${lab('line-response-lab','方向线核的九项乘加','在建筑图像上选取水平线、竖直线和均匀区域，切换四个方向模板核对响应来源。')}
+${keyCode('b-ch10-point-line-core','MATLAB 中的孤立点与方向细线检测',H`L  = [1 1 1; 1 -8 1; 1 1 1];              % 8-邻域拉普拉斯孤立点检测核
+Wh = [-1 -1 -1; 2 2 2; -1 -1 -1];          % 水平细线检测核（其余方向类推）
+Rp = abs(conv2(I, L, 'same')) >= T_point;  % 阈值化提取孤立点
+Rl = conv2(I, Wh, 'same');                 % 提取水平方向亮细线响应`)}
+`));
+
+cp('10','2','edge-detectors','一阶边缘检测与 Canny 算法','二维梯度向量 · 经典一阶梯度算子对比 · Canny 最优边缘检测',reading(H`
+<p data-block-id="ch10-2-first-hook">孤立点与单像素细线在自然图像中只是少数特殊结构，场景中最普遍、承载绝大多数物体轮廓信息的是不同灰度区域之间的交界——<strong>边缘（Edge）</strong>。由于光学聚焦、物体曲面遮挡和离散采样，真实图像中的边缘几乎都是跨越若干像素的<strong>斜坡过渡带（Ramp Edge）</strong>。一阶导数在斜坡段持续产生显著极值，对噪声的敏感度远低于二阶导数，因此成为边缘检测最核心的基础路线。</p>
+
+<h2 data-block-id="b-7d4a7eaeb9334d51">一阶梯度算子与边缘法向关系</h2>
+<p data-block-id="b-48933804ee624b83">在二维连续图像 $f(x,y)$ 中，描述灰度局部变化率与方向的主力工具是<strong>梯度向量（Gradient）</strong>：</p>
+${formula('b-3fe0a68a161f4787',H`\nabla f = \begin{bmatrix} g_x \\ g_y \end{bmatrix} = \begin{bmatrix} \partial f / \partial x \\ \partial f / \partial y \end{bmatrix},\qquad M(x,y) = \sqrt{g_x^2 + g_y^2},\qquad \alpha(x,y) = \operatorname{atan2}(g_y, g_x)`)}
+<p data-block-id="ch10-1-grad-dir">这里有两个初学者最容易混淆但至关重要的几何事实：第一，梯度幅值 $M(x,y)$（工程上有时用 $|g_x| + |g_y|$ 近似以加速计算）反映边缘强弱，具有旋转不变性；第二，梯度角 $\alpha(x,y)$ 指向<strong>灰度增长最快的法线方向</strong>，它与边缘本身的切线走向<strong>互相垂直（相差 $90^\circ$）</strong>——例如一条竖直的左暗右亮边界，边缘走向是竖直的，而梯度向量水平向右（$g_x > 0, g_y = 0$）。</p>
+<p data-block-id="b-b88b96785e954cda">离散图像中近似计算 $(g_x, g_y)$ 的模板从简到繁可分为四组：最基础的<strong>水平/垂直简单差分</strong>直接取相邻两像素相减，完全没有跨行或跨列平均；<strong>Roberts 交叉算子</strong>采用 $2 \times 2$ 对角差分，对 $\pm 45^\circ$ 斜边灵敏但同样缺乏抗噪能力；<strong>Prewitt 算子</strong>采用 $3 \times 3$ 模板（一个方向做中心差分求导、正交方向以 $[1, 1, 1]^T$ 等权平均），把“求导”与“正交平滑”结合起来；<strong>Sobel 算子</strong>进一步将正交方向的平滑权重改为 $[1, 2, 1]^T$，赋予中心行/列更高权重以抑制局部噪声并改善方向响应一致性。当图像含有较强噪声或细密背景纹理（如屋顶瓦片、砖墙灰缝）时，求导前仍需先做一次高斯低通平滑，否则微小的随机起伏也会被差分放大成满屏伪边缘。</p>
+${formula('b-ch10-grad-matrices',H`\begin{aligned}
+&\text{水平/垂直差分：} && D_x = \begin{bmatrix} -1 & 1 \end{bmatrix},\quad D_y = \begin{bmatrix} -1 \\ 1 \end{bmatrix} \\[6pt]
+&\text{Roberts：} && G_x = \begin{bmatrix} -1 & 0 \\ 0 & 1 \end{bmatrix},\quad G_y = \begin{bmatrix} 0 & -1 \\ 1 & 0 \end{bmatrix} \\[6pt]
+&\text{Prewitt：} && G_x = \begin{bmatrix} -1 & 0 & 1 \\ -1 & 0 & 1 \\ -1 & 0 & 1 \end{bmatrix},\quad G_y = \begin{bmatrix} -1 & -1 & -1 \\ 0 & 0 & 0 \\ 1 & 1 & 1 \end{bmatrix} \\[6pt]
+&\text{Sobel：}   && S_x = \begin{bmatrix} -1 & 0 & 1 \\ -2 & 0 & 2 \\ -1 & 0 & 1 \end{bmatrix},\quad S_y = S_x^T = \begin{bmatrix} -1 & -2 & -1 \\ 0 & 0 & 0 \\ 1 & 2 & 1 \end{bmatrix}
+\end{aligned}`,'四组一阶离散梯度模板：水平梯度核 Gₓ / Sₓ 检测列间灰度跳变（竖直边缘），垂直梯度核 Gᵧ / Sᵧ 检测行间灰度跳变（水平边缘）；Roberts 则沿 ±45° 对角方向求差。')}
+${keyCode('b-second-line-core','MATLAB 中的 Sobel 梯度与边缘强度计算',H`Sx = [-1 0 1; -2 0 2; -1 0 1];        % 水平方向 Sobel 算子（垂直方向为其转置 Sx'）
+Gx = conv2(I, Sx, 'same');            % 计算水平梯度
+Gy = conv2(I, Sx', 'same');           % 计算垂直梯度
+G = sqrt(Gx.^2 + Gy.^2);              % 合成梯度幅值（边缘强度）
+imshow(G, []);                        % 显示边缘检测结果`)}
+${fullCode('b-second-line-full','展开完整 MATLAB 代码',H`clear; close all;
+file = '输入图片.png'; % 修改为自己的图片路径
+I = double(imread(file));
+if size(I, 3) == 3, I = double(rgb2gray(uint8(I))); end
+
+Sx = [-1 0 1; -2 0 2; -1 0 1];        % 水平方向 Sobel 算子（垂直方向为其转置 Sx'）
+Gx = conv2(I, Sx, 'same');            % 计算水平梯度
+Gy = conv2(I, Sx', 'same');           % 计算垂直梯度
+G = sqrt(Gx.^2 + Gy.^2);              % 合成梯度幅值（边缘强度）
+
+subplot(1, 3, 1); imshow(I, []);      title('输入灰度原图');
+subplot(1, 3, 2); imshow(abs(Gx), []);title('水平梯度幅值 |Gx|');
+subplot(1, 3, 3); imshow(G, []);      title('Sobel 合成梯度幅值 G');`)}
+<p data-block-id="b-ch10-foe-lab-lead">下面在真实屋顶砖墙建筑图及其他典型场景上直接动手对比<strong>水平/垂直简单差分、Roberts、Prewitt、Sobel</strong> 四组算子在“两个正交方向滤波、合成梯度幅值与阈值二值化”四个阶段的完整输出。试着先在 $\sigma = 0$ 下观察细密砖缝与瓦片的差异，再拖动高斯预处理 $\sigma$ 滑块与二值化阈值滑块，体会“先平滑抑噪、再梯度求导阈值化”提取主体结构轮廓的效果：</p>
+${lab('first-order-edge-lab','四种一阶梯度算子的分向响应、梯度幅值与阈值化全流程对比','切换屋顶建筑等真实图像，调节高斯预处理 σ 与二值化阈值比例 τ，并排对比水平/垂直差分、Roberts、Prewitt 与 Sobel 的四阶段结果。')}
+
+<h2 data-block-id="b-981f75e8bf264f4f">从梯度单阈值到一阶最优边缘：Canny 算法</h2>
+<p data-block-id="ch10-2-hook">从上方的屋顶图实验可以直观看到，仅靠“高斯平滑 + Sobel 梯度幅值 + 单一阈值二值化”在真实照片上仍有两处明显缺憾：第一，斜坡过渡带会让二值化后的边缘变成<strong>好几个像素宽的粗边缘带</strong>；第二，单一阈值往往顾此失彼——阈值调高了，阴影处真实的弱边缘断成碎片；阈值调低了，屋顶瓦片纹理和背景噪点又成片涌出。1986 年，John Canny 在一阶梯度框架上将“好边缘”形式化为三条数学准则：<strong>低误检率</strong>、<strong>高定位精度</strong>以及<strong>单边缘单响应（不把一条边检成粗带或双线）</strong>，由此推导出环环相扣的标准流程：</p>
+<ol data-block-id="ch10-2-canny-steps">
+  <li><strong>高斯平滑与一阶梯度计算</strong>：先用高斯核 $G_\sigma$ 平滑抑制高频噪声，再用一阶导数算子求出每个像素的梯度幅值 $M(x,y)$ 与梯度法线角 $\alpha(x,y)$。</li>
+  <li><strong>非极大值抑制（Non-Maximum Suppression, NMS）——把粗脊线削成单像素</strong>：将梯度角 $\alpha$ 量化到水平、垂直、$\pm 45^\circ$ 四个法线方向之一；在每个像素 $(x,y)$ 处，<strong>沿着梯度方向（即横跨边缘的方向）</strong>与前后两个邻居比大小——如果 $M(x,y)$ 小于任一邻居，说明它只是山坡侧面而非山脊最高峰，直接置 $0$ 淘汰；只有真正的局部山脊峰顶才保留原值 $g_N(x,y)$。</li>
+  <li><strong>双阈值滞后连接（Hysteresis Thresholding）——保住弱边缘同时拒斥孤立噪点</strong>：设置高阈值 $T_H$ 与低阈值 $T_L$（通常取 $T_H : T_L \approx 2:1 \sim 3:1$）。凡是 $g_N \ge T_H$ 的像素标为可信的<strong>强边缘</strong>，无条件保留；凡是 $g_N < T_L$ 的像素直接剔除；介于 $[T_L, T_H)$ 之间的标为待定的<strong>弱边缘</strong>。随后从所有强边缘出发做 8-连通追踪：<strong>只要弱边缘能直接或经过一串弱边缘像素连到某条强边缘上，就整段救回</strong>；与任何强边缘都不相连的孤立弱响应则当作噪声彻底删去。</li>
+</ol>
+<p data-block-id="iq-20261108-canny-link">用一串简单的数字就能看懂滞后连接的妙处：假设沿某条轮廓各像素的 NMS 幅值为 <code>[1, 8, 4, 3, 1, 4]</code>，设低阈值 $T_L = 3$、高阈值 $T_H = 7$。其中 <code>8</code> 是强边缘锚点；紧挨着它的 <code>4</code> 和再往右的 <code>3</code> 虽然都没跨过 $7$，但顺着 $\ge 3$ 的路径与 <code>8</code> 相连，因此双双保留；而最右端的 <code>4</code> 被中间的 <code>1</code> 隔断，无法连接到任何强边缘，最终作为孤立噪声被果断舍弃。下面在同一张屋顶建筑图及人像图上，把原图、高斯平滑梯度幅值、非极大值抑制变细结果与双阈值滞后连接结果四张图同屏并列展示，对照上方单阈值结果验证每一环的作用：</p>
+${lab('canny-lab','Canny 四步全流程同屏对照','调节高斯尺度 σ 与高、低阈值，同屏对照原图、梯度幅值、NMS 单像素细化脊线与双阈值连接结果。')}
+${quiz('canny-weak','在 Canny 双阈值滞后连接中，如果一个弱边缘像素经过连续几个弱边缘像素最终连到了强边缘上，应当怎样处理？',['一律删除','沿连通路径保留为有效边缘','只有直接紧挨强边缘的第一圈弱像素才保留'],1,'滞后连接本质上是以强边缘为标记、以大于等于低阈值的像素为掩膜的 8-连通形态学重建：只要存在连通路径通向强边缘，整条弱边缘链都会保留；孤立不连通的弱响应才被剔除。')}
+${keyCode('b-ch10-canny-core','MATLAB 中的 Canny 边缘检测',H`sigma = 1.5;
+Ecanny = edge(I, 'canny', [0.10 0.28], sigma); % [低阈值 高阈值], 高斯平滑尺度 sigma
+imshow(Ecanny);`)}
+${fullCode('b-ch10-canny-full','展开完整 MATLAB 代码',H`clear; close all;
+file = '输入图片.png'; % 修改为自己的图片路径
+I = im2double(imread(file));
+if size(I, 3) == 3, I = rgb2gray(I); end
+
+Esobel = edge(I, 'sobel');                     % 默认单阈值 Sobel 边缘
+Ecanny = edge(I, 'canny', [0.10 0.28], 1.5);   % Canny 双阈值与高斯尺度
+
+subplot(1, 3, 1); imshow(I);      title('输入灰度原图');
+subplot(1, 3, 2); imshow(Esobel); title('单阈值 Sobel 边缘');
+subplot(1, 3, 3); imshow(Ecanny); title('Canny 边缘检测');`,'代码需要 Image Processing Toolbox。')}
+`));
+
+cp('10','3','log-dog','二阶边缘检测：LoG 与 DoG','高斯拉普拉斯（LoG）与零交叉 · 墨西哥草帽算子 · 高斯差分（DoG）近似',reading(H`
+<h2 data-block-id="ch10-2-log-dog">二阶路线：高斯拉普拉斯（LoG）、零交叉与 DoG 近似</h2>
+<p data-block-id="b-666231c7520d4b93">除了一阶梯度的极值路线，另一条经典的边缘定位思路是利用二阶导数的<strong>零交叉（Zero-crossing）</strong>。Marr 与 Hildreth 指出：图像中的灰度变化发生在不同的空间尺度上，二阶导数虽然能借零交叉精确定位斜坡中心，但必须先用尺度可调的二维高斯函数 $G_\sigma(x,y) = \exp\bigl(-(x^2+y^2)/(2\sigma^2)\bigr)$ 滤除小于 $\sigma$ 的高频噪声。得益于卷积与线性微分算子的交换律，无需先卷积一次再求导一次，可以直接把拉普拉斯作用在高斯核上，预先算好一个<strong>高斯拉普拉斯（Laplacian of Gaussian, LoG）</strong>滤波核：</p>
+${formula('b-d5fedd56945b448a',H`\nabla^2(G_\sigma * f) = (\nabla^2 G_\sigma) * f,\qquad \nabla^2 G_\sigma(x,y) = \left(\frac{x^2 + y^2 - 2\sigma^2}{\sigma^4}\right) e^{-\frac{x^2 + y^2}{2\sigma^2}}`)}
+<p data-block-id="b-482e36420b6c4922">$\nabla^2 G_\sigma$ 的三维曲面中心呈负尖峰、四周环绕一圈正隆起（或取反号），酷似一顶墨西哥草帽，积分总和严格为 $0$。卷积完成后，我们不在响应极值处找边缘，而是寻找相邻异号像素之间的<strong>零交叉（Zero-crossing）</strong>——例如连续三个采样点的 LoG 响应为 $[3, 1, -2]$，即便没有任何一个像素恰好等于 $0$，$1$ 与 $-2$ 之间的符号翻转也明确指出了边缘中心（按线性插值位于 $1$ 右侧 $1/(1+2) = 1/3$ 像素处）。同时，为了防止平坦区微弱噪声在 $0$ 附近正负抖动产生满屏假闭环（所谓“意大利面效应”），只保留<strong>正负跃变幅值差超过强度门限</strong>的零交叉点。</p>
+<p data-block-id="b-f6863ec2fcb84ddd">在神经科学与多尺度特征提取（如第 11.5 节的 SIFT）中，还常把两个不同尺度的高斯平滑图像直接相减，构造<strong>高斯差分（Difference of Gaussians, DoG）</strong>：$\operatorname{DoG}(x,y) = (G_{k\sigma} - G_\sigma) * f$（哺乳动物视网膜神经节细胞取尺度比约 $1.6:1$ 时能极好地逼近 LoG 的带通形状，计算却只需两次可分离一维高斯滤波与一次减法）。在下方实验中调节 $\sigma$ 与跨零门限，观察平滑尺度如何合并细小结构、强度门限又如何滤除微弱零交叉：</p>
+${lab('log-dog-lab','平滑尺度与零交叉','调节高斯尺度 σ 与跨零强度门限，对比全部零交叉、门限筛选后的零交叉以及 DoG 近似曲线。')}
+${keyCode('b-second-edges-core','MATLAB 中的 LoG 零交叉边缘检测',H`LoG = fspecial('log', 9, 1.5);
+R = imfilter(I, LoG, 'symmetric');
+Elog = edge(I, 'log', [], 1.5);`)}
+${fullCode('b-second-edges-full','展开完整 MATLAB 代码',H`clear; close all;
+file = '输入图片.png'; % 修改为自己的图片路径
+I = im2double(imread(file));
+if size(I, 3) == 3, I = rgb2gray(I); end
+LoG = fspecial('log', 9, 1.5);
+R = imfilter(I, LoG, 'symmetric');
+Elog = edge(I, 'log', [], 1.5);
+subplot(1, 2, 1); imagesc(R); axis image; colorbar; title('LoG 滤波响应');
+subplot(1, 2, 2); imshow(Elog);                     title('LoG 零交叉边缘');`,'代码需要 Image Processing Toolbox。')}
+`));
+
+cp('10','4','hough','边缘连接与 Hough 变换','参数空间对偶投票 · 极坐标法线方程 · 累加器寻峰与共线线段连接',reading(H`
+<p data-block-id="ch10-3-hook">即便经过 Canny 精心检测，真实照片（例如车道线、机场跑道或建筑外立面）提取出的边缘图依然常常被树木遮挡、局部阴影或反光切成断断续续的像素段。如果我们想把共线的边缘点重新认成一条完整的几何直线，最笨的穷举法是从 $n$ 个边缘点里任取两点连成约 $n^2/2$ 条候选直线，再逐一检查其余 $n$ 个点离每条线有多近——计算量高达 $O(n^3)$，几千个边缘点就会慢得难以承受。1962 年提出的 <strong>Hough 变换（霍夫变换）</strong>用一个漂亮的“坐标—参数对偶投票”思想，把计算复杂度一举降到了与点数成正比的线性级。</p>
+
+<h2 data-block-id="ch10-3-duality">从斜截式困境到极坐标法线式 $\rho = x\cos\theta + y\sin\theta$</h2>
+<p data-block-id="b-29e673ae5007469a">先看平面直线的斜截式 $y = mx + b$：在图像空间 $(x,y)$ 里已知一条直线，它对应参数空间 $(m,b)$ 里的<strong>一个点</strong>；反过来，固定图像里的一个边缘点 $(x_i, y_i)$，改写为 $b = -x_i m + y_i$，则穿过该点的无穷多条不同斜率的直线，恰好构成参数空间 $(m,b)$ 里的<strong>一条直线</strong>！于是，图像空间里共线的三个点 $(x_1,y_1), (x_2,y_2), (x_3,y_3)$，它们在参数空间里画出的三条直线必定<strong>相交于同一个参数点 $(m^*, b^*)$</strong>。</p>
+<p data-block-id="b-8b5c4256b8b54ebd">不过斜截式有一个致命缺陷：当直线接近竖直时，斜率 $m \to \pm\infty$，无法用有限大小的二维数组建表。为此，Duda 与 Hart 改用直线的<strong>极坐标法线方程（Normal Representation）</strong>：</p>
+${formula('b-6a36903b47ae4d4a',H`\rho = x\cos\theta + y\sin\theta`)}
+<p data-block-id="ch10-3-normal-meaning">式中 $\theta$ 是从原点向直线所作垂线（法线）与 $x$ 轴的夹角，$\rho$ 是原点沿该法线到直线的有向距离。这样一来，$\theta \in [-90^\circ, 90^\circ)$、$|\rho| \le \sqrt{M^2 + N^2}$ 全部有界！此时，图像空间中的每一个边缘点 $(x_i, y_i)$ 在 $(\theta, \rho)$ 参数平面上不再对应直线，而是画出一道优美的<strong>正弦曲线</strong>；而共线的若干边缘点画出的多条正弦曲线，依然会在代表那条公共直线的 $(\theta^*, \rho^*)$ 处汇聚相交！</p>
+${cf('b-cde0959f0300486a','C10-1-093-00','富含平行与正交直线边缘的建筑场景图像')}
+
+<h2 data-block-id="b-c44310c5a66f4431">离散累加器投票与线段提取</h2>
+<p data-block-id="b-second-hough-example">在计算机实现中，我们将 $(\theta, \rho)$ 平面划分成离散网格，称为<strong>累加器数组 $H(\theta, \rho)$</strong>（初值全为 $0$）。对每个边缘点 $(x_i, y_i)$，遍历所有离散角度 $\theta_k$ 算出 $\rho_k = x_i\cos\theta_k + y_i\sin\theta_k$，给对应的格子投上一票（$H(\theta_k, \rho_k) \leftarrow H + 1$）。不妨手算检验竖直线上的三个断开点 $(20, 10)$、$(20, 30)$、$(20, 50)$：当遍历到法线水平角 $\theta = 0^\circ$ 时，三点算出的 $\rho = x\cos 0^\circ + y\sin 0^\circ$ 全都等于 $20$，于是累加器格子 $(0^\circ, 20)$ 连收三票形成高亮峰值；而在其他角度下三票分散在不同格子里。点击下方实验逐步加入边缘点，观察正弦曲线束如何在累加器中叠出亮峰，并点击亮峰反查图像中的对应直线：</p>
+${lab('hough-voting-lab','边缘点怎样投票','从一个边缘点开始逐渐加入其余点，观察正弦曲线交汇成峰；点击累加器亮峰查看对应图像直线。')}
+<p data-block-id="b-92729955fb6f49df">实际工程中使用 Hough 变换还需兼顾两点：一是<strong>网格分辨率</strong>——格子太细会让原本共线的带噪点把票投散到邻格，格子太粗又会把相近的两条平行线混为一谈；二是<strong>从无限直线回到有限线段</strong>——累加器峰值 $(\theta^*, \rho^*)$ 只给出了一条贯穿全图的数学直线方程，后续需回到二值边缘图（如 MATLAB 的 <code>houghlines</code>），沿着该直线找出真正有边缘点支撑的起止端点，填补小于阈值的小缺口并剔除过短碎片。</p>
+${disclosure('拓展：圆的 Hough 变换与广义 Hough 变换',H`<p data-block-id="b-ad03aaba58b84acc">只要目标轮廓能写成参数方程，投票思想就能照搬。例如圆方程 $(x - a)^2 + (y - b)^2 = r^2$ 含有圆心 $(a,b)$ 与半径 $r$ 三个未知参数：若半径 $r$ 已知，每个边缘点在二维 $(a,b)$ 累加器上画一个圆来投票；若半径未知，则在三维累加器 $H(a, b, r)$ 中画圆锥面投票（计算量随参数维数指数增长，常结合边缘梯度方向来缩减搜索范围）。对于没有解析方程的任意刚性形状，还可以预先建立一张记录“边界梯度方向 $\to$ 参考中心相对位移”的 R-table，这就是<strong>广义 Hough 变换</strong>。</p>`)}
+${keyCode('b-second-hough-core','Canny 边缘 + Hough 累加器寻峰与线段恢复',H`E = edge(I, 'canny');
+[H, theta, rho] = hough(E);
+P = houghpeaks(H, 5);   % 提取票数最高的前 5 个参数峰
+lines = houghlines(E, theta, rho, P, 'FillGap', 5, 'MinLength', 15);`)}
+${fullCode('b-second-hough-full','展开完整 MATLAB 代码',H`clear; close all;
+file = '输入图片.png'; % 修改为自己的图片路径
+I = im2double(imread(file));
+if size(I, 3) == 3, I = rgb2gray(I); end
+E = edge(I, 'canny');
+[H, theta, rho] = hough(E);
+P = houghpeaks(H, 5);
+lines = houghlines(E, theta, rho, P, 'FillGap', 5, 'MinLength', 15);
+imshow(I); hold on;
+for k = 1:numel(lines)
+    xy = [lines(k).point1; lines(k).point2];
+    plot(xy(:, 1), xy(:, 2), 'g-', 'LineWidth', 2);
+end`,'代码需要 Image Processing Toolbox。')}
+`));
+
+cp('10','5','thresholding','全局阈值、Otsu 与局部阈值','全局迭代阈值 · Otsu 最大类间方差法 · 局部自适应阈值',reading(H`
+<p data-block-id="ch10-4-hook">离开“先找边界再连轮廓”的不连续性路线，从本节起我们转向直接按像素相似性划分区域的方法，其中最简洁、应用最广的当属<strong>阈值处理（Thresholding）</strong>：当亮目标位于暗背景上时，选定一个门限 $T$，凡满足 $f(x,y) > T$ 的像素直接归为前景 <code>1</code>，其余归为背景 <code>0</code>（若暗字符印在白纸上则取 $f(x,y) < T$）。当整幅图像共用同一个常数 $T$ 时称为<strong>全局阈值</strong>；当 $T(x,y)$ 随空间坐标自适应改变时称为<strong>可变（局部）阈值</strong>。</p>
+
+<h2 data-block-id="b-504f826000c54136">基础全局迭代阈值与 Otsu 最大类间方差法</h2>
+<p data-block-id="b-ec01eeadbc7843b0">如果图像的灰度直方图呈现清晰的<strong>双峰一谷</strong>，人眼很容易把阈值点在谷底；但计算机如何自动算出一个合理的 $T$？最直观的启发式算法是<strong>基础全局迭代法</strong>：先以整幅图的平均灰度作为初值 $T_0$，把像素分成 $G_1 (> T_k)$ 和 $G_2 (\le T_k)$ 两组，分别算出两组像素的平均灰度 $\mu_1, \mu_2$，再取两均值正中间 $T_{k+1} = \frac{1}{2}(\mu_1 + \mu_2)$ 更新阈值；通常只需迭代三五轮，$|T_{k+1} - T_k|$ 就会收敛稳定。</p>
+<p data-block-id="b-5b8070b3544b4c72">比启发式迭代更严谨、完全无需初值参数的标准方法是 1979 年大津展之提出的 <strong>Otsu 方法（最大类间方差法）</strong>。它的核心思想非常符合统计学直觉：一个好的阈值把直方图切分成背景 $C_0$（灰度 $\le T$）和前景 $C_1$（灰度 $> T$）两类后，应当让<strong>类内各自尽可能紧凑、两类之间拉开最大差距</strong>。设归一化直方图为 $p_i$，全图总平均灰度为 $\mu_G = \sum_i i\,p_i$，全图总方差 $\sigma_G^2$ 恒等于加权<strong>类内方差（Within-class Variance）$\sigma_W^2(T)$</strong> 与<strong>类间方差（Between-class Variance）$\sigma_B^2(T)$</strong> 之和：</p>
+${formula('b-e368261f25a84453',H`\sigma_G^2 = \sigma_W^2(T) + \sigma_B^2(T),\qquad \sigma_B^2(T) = \omega_0(T)\,\omega_1(T)\bigl[\mu_0(T) - \mu_1(T)\bigr]^2`)}
+<p data-block-id="b-270a6e4778b94004">式中 $\omega_0 = \sum_{i \le T} p_i$ 与 $\omega_1 = 1 - \omega_0$ 分别是两类所占像素比例，$\mu_0, \mu_1$ 是两类各自的均值。由于全图总方差 $\sigma_G^2$ 与阈值无关，<strong>最大化类间方差 $\sigma_B^2(T)$ 完全等价于最小化类内方差 $\sigma_W^2(T)$</strong>！而且 $\sigma_B^2(T)$ 只依赖一维直方图（对于 8 位图像只需遍历 $0 \sim 254$ 共 255 个候选值），无需反复扫描二维图像即可瞬间算出全局最优解 $T^*$。</p>
+<p data-block-id="b-0843dbcf94264633">在下方交互实验中左右滑动候选阈值 $T$，同步观察灰度直方图的切分位置、两类均值 $\mu_0, \mu_1$ 的移动，以及类间方差 $\sigma_B^2(T)$ 登顶与加权类内方差 $\sigma_W^2(T)$ 触底在同一最优阈值 $T^*$ 处精确吻合的过程：</p>
+${lab('otsu-calculation-lab','Otsu 候选阈值与直方图、类内/类间方差联动','滑动候选阈值 T，同步观察直方图切分以及类内方差 σ²_W(T)、类间方差 σ²_B(T) 曲线的极值联动。')}
+
+<h2 data-block-id="b-baf46a49e965479a">全局阈值失效的三大杀手与局部自适应阈值</h2>
+<p data-block-id="b-8031f9552e5a46a6">以下三种常见情形会让全局阈值（包括 Otsu）陷入困境：①<strong>强随机噪声</strong>会把原本清晰的双峰直方图抹成单峰宽钟形（可先用均值/高斯平滑压低噪声恢复谷底）；②<strong>前景面积占比极小</strong>时，$\omega_1$ 极微弱，Otsu 会偏向把大背景一分为二（可只提取梯度较高的边缘邻域像素统计直方图，让前景与背景采样数拉平）；③日常拍摄中最常见的<strong>不均匀照明或阴影遮挡</strong>——例如一张右侧洒满阳光、左侧笼罩阴影的文稿，阴影里白纸的灰度（如 $90$）比阳光下黑字的灰度（如 $110$）还要低，整张图的灰度区间已经严重交叉重叠，世上根本不存在任何一个常数 $T$ 能同时分开两侧字迹！</p>
+<p data-block-id="b-5bb954e303fb4089">应对不均匀照明，除了第 9.5 节的形态学顶帽背景减法，另一条直接路线是<strong>局部自适应阈值（Local / Adaptive Thresholding）</strong>：以每个像素 $(x,y)$ 为中心开一个略大于笔画或目标宽度的局部窗口 $S_{xy}$，算出局部平均灰度 $m_L(x,y)$（必要时还可结合局部标准差 $\sigma_L(x,y)$），再只判断当前像素比<strong>它自己身边的局部背景</strong>亮还是暗：</p>
+${formula('ch10-4-local-formula',H`T(x,y) = \gamma\, m_L(x,y) \quad\text{或}\quad T(x,y) = m_L(x,y) - C`)}
+<p data-block-id="b-429924ce9bf74541">面对左侧笼罩浓重阴影的印刷文稿这一具体问题，直接套用全局单阈值 Otsu 会因为左侧纸面整体低于全局门限而将整片阴影区涂黑淹没文字；而采用局部均值比例方案（取 $29\times 29$ 邻域均值，判据 $f(x,y) < 0.86\,m_L(x,y)$ 为深色笔迹）时，无论身处明亮区还是浓重阴影里，笔墨总比紧挨着它的局部纸面暗一截，全文得以干净利落地分离：</p>
+<div class="image-triple">${cf('ch10-4-doc-raw','C10-2-028-00','① 非均匀光照印刷文稿原图（左侧浓重阴影、右侧明亮）')}${cf('ch10-4-doc-otsu','thresh-doc-otsu','② 直接全局 Otsu 阈值（失败基线）：阴影区纸面低于全局门限而整片涂黑淹没字迹')}${cf('ch10-4-doc-local','thresh-doc-local','③ 局部均值自适应阈值（f < 0.86·m_L）：逐像素对比局部纸面均值，全文字迹清晰分离')}</div>
+${keyCode('b-second-threshold-core','MATLAB 中的 Otsu 全局阈值与局部均值阈值',H`T = graythresh(I);                % Otsu 自动求归一化阈值 T
+BW_global = I > T;                % 亮前景全局分割
+localMean = imboxfilt(I, 31);     % 31x31 窗口局部均值
+BW_dark   = I < 0.85 * localMean; % 阴影文档暗前景自适应分割`)}
+${fullCode('b-second-threshold-full','展开完整 MATLAB 代码',H`clear; close all;
+file = '输入图片.png'; % 修改为自己的图片路径
+I = im2double(imread(file));
+if size(I, 3) == 3, I = rgb2gray(I); end
+T = graythresh(I);
+BW_global = I > T;
+localMean = imboxfilt(I, 31);
+BW_dark   = I < 0.85 * localMean;
+subplot(1, 3, 1); imshow(I);         title('原图');
+subplot(1, 3, 2); imshow(BW_global); title('Otsu 亮前景全局阈值');
+subplot(1, 3, 3); imshow(BW_dark);   title('局部均值暗前景阈值');`,'代码需要 Image Processing Toolbox。')}
+`));
+
+cp('10','6','watershed','分水岭与粘连目标分离','汇水盆地与筑坝直觉 · 梯度过分割抑制 · 负距离变换标记分水岭',reading(H`
+<p data-block-id="ch10-5-hook">经过背景校正与阈值分割，米粒、细胞或硬币已经从背景中剥离成了干净的白色二值掩膜。但紧接着又会撞上工业与生物显微图像中最棘手的拦路虎——<strong>粘连目标（Touching Objects）</strong>：只要两粒米或两枚硬币边缘轻轻挨在一起，连通分量标记就会把它们当成同一个大连通块，导致计数少算、面积翻倍！<strong>形态学分水岭（Watershed Segmentation）</strong>借用自然界山川蓄水筑坝的直觉，为切开粘连目标提供了闭合且符合几何颈部特征的分界线。</p>
+
+<h2 data-block-id="ch10-5-topography">地形淹没与筑坝：分水岭的物理直觉</h2>
+<p data-block-id="b-51526332e4964c44">把任意一幅二维标量图像想象成高低起伏的地形地貌：每个像素的数值代表<strong>海拔高度</strong>，局部最低凹处称为<strong>区域极小值（Regional Minima）</strong>。现在设想在每一个区域极小值的谷底扎一个小孔，让地下水以完全相同的速度从所有谷底缓缓往外涌出、水位逐级抬升：</p>
+<ul data-block-id="ch10-5-flooding">
+  <li>起初，各个谷底各自积成互不相干的浅水洼，称为各自的<strong>汇水盆地（Catchment Basins）</strong>；</li>
+  <li>随着水位继续升高，当来自<strong>两个不同盆地</strong>的水面即将在某条山鞍脊线上汇合漫流时，我们在交界处修筑一道比最高山峰还要高的单像素<strong>水坝（Dam）</strong>阻止两股水混合；</li>
+  <li>等水位漫过整幅地形最高点时，所有水坝连成的闭合网络就是<strong>分水岭脊线（Watershed Lines）</strong>，它不留缺口地将整张图划分成一个个独立区域。</li>
+</ul>
+<figure class="figure-stage" data-block-id="ch10-5-flood-anim-box">
+  <span class="figure-label">动态演示：水位逐级上涨与汇合处分水坝（Dam）的自动构筑</span>
+  <canvas id="watershed-flood-canvas" aria-label="分水岭水位上涨与筑坝动画" role="img"></canvas>
+  <div class="controls" style="margin-top:8px"><button id="watershed-flood-play" type="button" class="primary">暂停动画</button><div class="control" style="flex:1"><label for="watershed-flood-slider">手动拖动水位进度</label><input id="watershed-flood-slider" type="range" min="0" max="100" step="1" value="58"></div></div>
+  <figcaption id="watershed-flood-status">随着谷底水位上涨，不同颜色的积水在山鞍交界处相遇并筑起红色单像素分水坝。</figcaption>
+</figure>
+<p data-block-id="ch10-5-dam-analysis">计算机没有人眼，它是怎样从水淹区域的变化中自动判断“刚才发生了什么、需不需要筑坝”的？设高度不高于第 $n$ 级水位的全部淹没像素集合为 $T[n] = \{(x,y) : g(x,y) < n\}$。当水位从 $n-1$ 抬升一级到 $n$ 时，算法逐一提取 $T[n]$ 中的每一个连通区域 $q$，回头检查 $q$ 覆盖了上一层已登记的哪几个汇水盆地 $C_i$（对照下方两幅区域演化与形态学筑坝示意图），只可能出现以下<strong>三种拓扑情形</strong>：</p>
+<div class="image-pair">${cf('ch10-5-dam-t123','watershed-dam-stages','水位从 T[1] 升至 T[2]、T[3] 时的连通区域演化：对照已有盆地扩张、新局部极小盆地涌现与双盆地汇合')}${cf('ch10-5-dam-points','watershed-dam-dilation','两盆地 C₁、C₂ 即将在连通域 q 内合并时，利用受限形态学膨胀定位单像素分水坝（Dam points）')}</div>
+<ol data-block-id="ch10-5-dam-three-cases">
+  <li><strong>$q$ 与上一层淹没区完全不相交（$q \cap T[n-1] = \varnothing$，如左图 $T[2]$ 中的 $q_2$）</strong>：说明水位刚刚漫过一个新的局部极小谷底，立即将 $q$ 登记为一个<strong>全新的汇水盆地</strong>（记为 $C_3$）。</li>
+  <li><strong>$q$ 恰好只包含上一层某一个盆地（如左图 $T[2]$ 中 $q_1 \supseteq C_1$、$q_3 \supseteq C_2$）</strong>：说明只是原有盆地顺着山坡正常向外漫延扩大，没有发生盆地碰撞，直接把该盆地的版图更新为 $q$。</li>
+  <li><strong>$q$ 同时吞并了上一层两个或更多不同的盆地（如左图 $T[3]$ 与右图中连通域 $q$ 同时包含两个原有盆地）</strong>：警报拉响——两股来自不同谷底的积水已经漫过山鞍即将混合！此时如右下图所示，将这两个原有盆地限制在连通域 $q$ 内部，用 $3\times 3$ 结构元一轮轮做形态学膨胀；凡是在某一步膨胀中<strong>会令两片盆地首次接触连通的临界像素（标有 <code>☒</code> 的 Dam points）</strong>，一律禁止并入任何一方，而是原地修筑成单像素宽的<strong>分水坝</strong>！</li>
+</ol>
+
+<h2 data-block-id="b-770fcb6fdf924348">梯度分水岭的过分割与标记控制（Marker-Controlled Watershed）</h2>
+<p data-block-id="b-6c563aacfe1a40bf">在实际分割灰度图时，物体内部灰度平缓、边界处梯度高耸，因此自然应当把<strong>梯度幅值图</strong>当作地形送入分水岭——理想情况下物体内部是盆地，高梯度边界正好成为筑坝的分水线。然而一旦直接对真实梯度图运行分水岭，往往会看到触目惊心的<strong>过分割（Over-segmentation）</strong>：图像噪声和表面细小纹理会在梯度图里制造出成百上千个微小的局部极小坑，每一个小坑都向外冒水筑坝，结果整张图碎成了密密麻麻的马赛克网格！</p>
+<div class="image-pair">${cf('b-d3e2616922914889','C10-2-043-01','电泳凝胶斑点灰度原图')}${cf('b-7f572cec340e45a6','C10-2-043-02','未加标记控制直接对梯度图执行分水岭造成的严重过分割')}</div>
+<p data-block-id="b-28b7691debde45b0">根治过分割的法宝是<strong>标记控制（Marker Control）</strong>：不允许随便哪个微小低坑都自己出水，而是由我们先通过平滑、形态学重建或距离峰值指定<strong>内部标记（Internal Markers，每个待测目标内部给一块可靠种子）</strong>与<strong>外部标记（External Markers，代表背景）</strong>，再用极小值强加运算（如 MATLAB <code>imimposemin</code>）修改地形，强制规定<strong>只有这些合法标记处才是允许涌水的区域极小值</strong>。如此一来，有多少个目标标记就只产生多少个目标盆地，杂乱的伪分界线一扫而空。</p>
+
+<h2 data-block-id="b-b2a4dfa660f2486d">粘连二值目标怎样切开？负距离变换地形 <code>-bwdist(~BW)</code></h2>
+<p data-block-id="b-b14b8ff2787944ae">回到本节开头的两枚粘连硬币或两粒接触米粒：输入既然已经是只有 <code>0</code> 和 <code>1</code> 的二值掩膜 <code>BW</code>，内部平坦一片，去哪里找高低起伏的地形？这里最经典的技巧是<strong>欧氏距离变换（Distance Transform）</strong>：对每个前景像素 $p \in A$，计算它到<strong>最近背景像素</strong>的欧氏距离：</p>
+${formula('b-16a16f9ed3834592',H`D(p) = \min_{q \notin A} \|p - q\|_2,\qquad p \in A`)}
+<p data-block-id="b-9b471c530d304336">不妨顺着穿过两枚粘连圆盘中心的一条直线看距离变化：贴近外边界处距离为 $1$，越往第一枚圆盘中心走越厚（如 $1 \to 2 \to 4$），到了两盘轻轻接触的狭窄“颈部”处，因为离上下两侧凹进来的背景很近，距离重新跌落（如降回 $2$），随后进入第二枚圆盘中心又升高到 $4$！此时只需给距离图<strong>添上一个负号取反（$-D$，对应 MATLAB 里的 <code>-bwdist(~BW)</code>）</strong>：两枚圆盘各自最厚实的中心瞬间变成两座深邃的<strong>谷底盆地</strong>（$-4$），而粘连颈部恰好变成横亘在两盆地之间的<strong>鞍部山脊</strong>（$-2$）！水从两个中心谷底涌起，自然而然就在最窄的粘连颈部筑起一道干净利落的分水坝。</p>
+<div class="image-pair">${cf('b-dd52add92ed44f63','C10-2-049-01','彼此接触粘连的二值圆盘掩膜')}${cf('b-2de69f9337b24f24','C10-2-054-01','基于负距离变换地形的分水岭自动切分结果')}</div>
+<p data-block-id="b-2231f53c773449de">然而在真实的“彼此接触粘连的二值圆盘掩膜”上，如果直接对原始负距离地形 $-D$ 寻找局部极小值打洞出水，仍然会出现局部过切分：由于离散圆盘边缘存在像素级锯齿，或是圆盘略微拉长偏扁，单枚圆盘的谷底往往不是唯一一个平滑最低点，而是分裂出两三个深度相近的微小浅坑（全图多达 153 处局部极小值！），结果同一枚圆盘内部多处同时冒水筑坝，把完整圆盘硬生生横腰切碎。解决之道正是结合第 9.5 节学过的<strong>“填谷”预处理</strong>：先对负距离地形 $-D$ 做一次小半径<strong>灰度闭运算 $( -D ) \bullet B_r$</strong>（或等价的 <strong>H-minima 测地腐蚀重建</strong> <code>imextendedmin</code>），把谷底微小的锯齿浅坑抹平合并，再去寻找局部极小值打洞！在下方高分辨率实验中切换填谷档位并按住鼠标拖拽旋转右侧的三维负距离地形图，亲眼观察谷底多余的出水孔如何消失、过切分伪线又如何迎刃而解：</p>
+${lab('watershed-process-lab','高分辨率粘连圆盘与三维负距离地形填谷预处理','对比 0 档（未填谷）与闭运算/H-minima 填谷后的局部极小值打洞数量，拖拽旋转右侧三维盆地地形观察过分割是如何消除的。')}
+${keyCode('b-second-watershed-core','负距离变换 + 标记控制切分粘连二值目标',H`D = bwdist(~BW);                       % 前景像素到最近背景的欧氏距离
+markers = imextendedmin(-D, 1) & BW;   % 抑制浅极小值，提取稳健中心标记
+terrain = imimposemin(-D, markers | ~BW);
+L = watershed(terrain);
+separated = BW; separated(L == 0) = false; % 沿分水岭脊线 L==0 切开粘连块`)}
+${fullCode('b-second-watershed-full','展开完整 MATLAB 代码',H`clear; close all;
+file = '输入图片.png'; % 修改为自己的图片路径
+I = im2double(imread(file));
+if size(I, 3) == 3, I = rgb2gray(I); end
+BW = I > 0.5;
+D = bwdist(~BW);
+markers = imextendedmin(-D, 1) & BW;
+terrain = imimposemin(-D, markers | ~BW);
+L = watershed(terrain);
+separated = BW; separated(L == 0) = false;
+subplot(1, 3, 1); imshow(D, []);        title('欧氏距离变换 D');
+subplot(1, 3, 2); imshow(markers);      title('内部中心标记');
+subplot(1, 3, 3); imshow(separated);    title('分水岭切分结果');`,'代码需要 Image Processing Toolbox。')}
+`));
+
+cp('10','7','region-growing','区域生长与分裂合并','种子区域生长 · 相似性谓词与渐变泄漏 · 四叉树分裂与相邻合并',reading(H`
+<p data-block-id="ch10-6-hook">第 10.5 节的阈值分割只管每个像素自己的灰度，完全不问空间上连不连通——假如照片里摄影师大衣的深灰色与远处阴影墙根的灰色一模一样，全局阈值会把它们统统归为一类；但如果我们只想提取<strong>摄影师身上这件大衣</strong>呢？这就需要把<strong>灰度相似性</strong>与<strong>空间邻接性</strong>直接绑定进区域构造过程，由此引出本节一“自底向上”、一“自顶向下”的两种经典区域分割算法：<strong>区域生长（Region Growing）</strong>与<strong>区域分裂合并（Region Splitting and Merging）</strong>。</p>
+
+<h2 data-block-id="ch10-6-growing">自底向上：种子区域生长与三种相似性准则</h2>
+<p data-block-id="b-2a7ec4cad8eb4c10"><strong>区域生长</strong>从人工指定或自动检出（例如焊缝 X 射线缺陷检测中选取最高亮度的前 $1\%$ 像素）的一组<strong>种子点（Seeds）</strong>出发，每一轮检查当前区域四周紧邻的 4-邻域或 8-邻域候选像素：只要候选邻居满足预设的<strong>相似性谓词 $Q$</strong>，就将其吸纳进当前区域，如此向外扩张直到四周再无符合条件的邻居为止。</p>
+<p data-block-id="b-9e2dbe654e124b28">设计区域生长时，相似性谓词 $Q$ 的写法直接决定了生长边界会不会“泄漏”：</p>
+<ul data-block-id="ch10-6-predicates">
+  <li><strong>与固定种子灰度比较 $|f(p) - f(p_0)| \le T$</strong>：所有允许进入的候选像素集合 $M$ 在生长前就已经固定，区域生长在数学上完全等价于第 9.3 节“以种子 $p_0$ 为标记、在允许掩膜 $M$ 内做连通分量形态学重建”：
+  ${formula('b-796064d224284b62',H`M = \{p : |f(p) - f(p_0)| \le T\},\qquad R = \operatorname{Recon}_M(\{p_0\})`)}
+  哪怕远处另一块区域灰度与 $p_0$ 完全相同，只要中间隔着一条灰度超出容差的隔离带，生长就绝不会跳过去。</li>
+  <li><strong>与当前已生长区域的动态均值 $\bar{f}_R$ 比较 $|f(p) - \bar{f}_R| \le T$</strong>：每吸纳一批新像素就更新区域均值，能适应轻微的照明渐变，但生长结果与像素访问次序有关。</li>
+  <li><strong>仅比较相邻两像素之差 $|f(p) - f(q)| \le T$（需警惕渐变泄漏！）</strong>：设想一条平缓过渡的灰度链 <code>[10, 12, 14, 16, ..., 200]</code>，相邻两像素每一步只差 $2$，若容差设为 $T = 2$，只看相邻差的生长就会像温水煮青蛙一样顺着缓坡一路泄漏到亮区！</li>
+</ul>
+<p data-block-id="ch10-6-lab1-lead">在下方摄影师图实验中点击不同位置播下种子并调节灰度容差 $T$，左右对比“全图满足灰度条件的像素掩膜 $M$”与“真正从种子连通生长出的区域 $R$”：</p>
+${lab('region-lab','摄影师图像的种子区域生长','点击选取种子并调节灰度容差，对比“全图满足灰度条件的像素”与“从种子连通可达的区域”。')}
+
+<h2 data-block-id="b-cde7cdf0a52044a2">自顶向下再聚合：四叉树区域分裂与合并</h2>
+<p data-block-id="b-3be600ced8d14d20">当我们事先并不知道该把种子点在哪里时，可以反过来从整幅图像 $R$ 出发，采用<strong>区域分裂与合并（Split and Merge）</strong>。先选定一个衡量区域内部是否均匀的逻辑谓词 $Q(R_i)$（例如“块内像素标准差 $\sigma(R_i) \le \sigma_{\max}$ 且均值处于目标范围”），整个算法分两步配合完成：</p>
+<ol data-block-id="ch10-6-split-merge-steps">
+  <li><strong>四叉树递归分裂（Splitting）</strong>：若当前方形区域 $R_i$ 不满足均匀性谓词（$Q(R_i) = \text{false}$），就将其一分为四切成四个象限子块，并对不均匀的子块继续递归四等分，形成一棵<strong>四叉树（Quadtree）</strong>，直到每个叶节点要么已经均匀，要么达到最小允许块尺寸。</li>
+  <li><strong>相邻同质块合并（Merging）</strong>：纯靠方形网格切分，同一个大背景或大目标必然被四叉树硬生生切碎成许多大小不一的相邻方块。因此必须补充合并步骤：对任意两个空间相邻的叶区域 $R_j$ 与 $R_k$，<strong>检查它们合并后的并集是否仍满足均匀性谓词 $Q(R_j \cup R_k) = \text{true}$</strong>——若满足则合为一体，反复执行直到没有任何相邻对还能合并。</li>
+</ol>
+${cf('b-f076ae8fc75340ee','C10-2-068-07','图像象限递归划分及其对应的四叉树（Quadtree）节点结构')}
+<p data-block-id="b-00db89ec62ac43ed">注意合并检验必须针对<strong>并集 $R_j \cup R_k$</strong> 计算统计量，绝不能写成“$Q(R_j)$ 为真且 $Q(R_k)$ 为真就合并”——一块纯黑区域（灰度全 $0$，方差为 $0$）和一块纯白区域（灰度全 $255$，方差也为 $0$）各自都均匀到了极致，但把它们拼在一起后并集方差巨大，显然属于两个截然不同的物体！在下方实验中逐层增加最大分裂深度，观察四叉树方块网格如何一步步贴近物体轮廓、合并步骤又如何消除人工网格缝隙：</p>
+${lab('split-merge-lab','四叉树分裂与相邻区域合并','逐步增加允许分裂层数，对比纯四叉树叶节点方块与联合方差检验合并后的区域。')}
+${keyCode('b-second-grow-core','基于形态学重建实现固定种子区域生长',H`row = round(size(I, 1) / 2); col = round(size(I, 2) / 2);
+mask = abs(I - I(row, col)) <= 0.10;   % 满足灰度容差的候选掩膜 M
+marker = false(size(I));
+marker(row, col) = true;               % 单点种子标记
+region = imreconstruct(marker, mask, 8); % 8-邻接连通生长`)}
+${fullCode('b-second-grow-full','展开完整 MATLAB 代码',H`clear; close all;
+file = '输入图片.png'; % 修改为自己的图片路径
+I = im2double(imread(file));
+if size(I, 3) == 3, I = rgb2gray(I); end
+row = round(size(I, 1) / 2); col = round(size(I, 2) / 2);
+mask = abs(I - I(row, col)) <= 0.10;
+marker = false(size(I)); marker(row, col) = true;
+region = imreconstruct(marker, mask, 8);
+imshowpair(mask, region, 'montage'); % 左：全图灰度相似像素；右：种子连通生长区域`,'代码需要 Image Processing Toolbox。')}
+`));

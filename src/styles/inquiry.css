@@ -1,0 +1,15 @@
+.inquiry{margin:22px 0 4px;border:1px solid #cad9d0;border-radius:6px;background:#fbfcf8;padding:0 14px;min-width:0;scroll-margin-top:84px}
+.inquiry>summary{font-size:14px;font-weight:600;line-height:1.7;padding:13px 0;color:#245f56;cursor:pointer}
+.inquiry-question,.inquiry-note{font-size:13px;line-height:1.8;color:#466158}
+.inquiry-body{padding-bottom:14px;min-width:0}.inquiry-body .controls{margin-top:15px}.inquiry-body .figure-stage{min-width:0}
+.inquiry-body .figure-stage canvas,#log-dog-lab .figure-stage canvas,#adaptive-median-lab .figure-stage canvas{display:block;width:100%;height:auto;max-height:none;image-rendering:pixelated;touch-action:pan-y}
+#iq-roi-in{touch-action:none!important;cursor:crosshair}#iq-color-in,#iq-log-input,#iq-harris-input,#iq-harris-exact{cursor:crosshair}
+#inquiry-phase .figure-stage canvas{max-height:240px;object-fit:contain}
+#inquiry-harris .figure-stage canvas{max-height:230px;object-fit:contain}
+#inquiry-normalization .figure-stage canvas{max-height:220px;object-fit:contain}
+.inquiry-grid{display:grid;grid-template-columns:repeat(var(--grid-n),minmax(0,1fr));gap:2px;width:100%;max-width:420px;margin:16px auto}
+.inquiry-grid button{min-width:0;padding:0;aspect-ratio:1;border:1px solid #adbbb2;border-radius:2px;font-size:11px;background:rgb(var(--cell-gray),var(--cell-gray),var(--cell-gray));color:#147b7f;font-weight:600;line-height:1.2}
+.inquiry-grid button:focus-visible{outline:3px solid #217eab!important;outline-offset:1px!important}
+.inquiry-buttons{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.inquiry-buttons button{font-size:12px;padding:7px 10px}.inquiry-body .calc,#iq-moore-codes{overflow-wrap:anywhere;word-break:break-word}
+@media(max-width:600px){.inquiry{padding:0 8px}.inquiry-body .image-pair,#log-dog-lab .image-pair{grid-template-columns:1fr}.inquiry-body .image-triple,#log-dog-lab .image-triple,#adaptive-median-lab .image-triple{grid-template-columns:1fr}.inquiry-body .image-triple>.figure-stage:first-child,#log-dog-lab .image-triple>.figure-stage:first-child,#adaptive-median-lab .image-triple>.figure-stage:first-child{max-width:none}.inquiry-grid button{font-size:9px}.inquiry .control{min-width:0;flex-basis:100%}}
+@media print{.inquiry-buttons{display:none}.inquiry{border-color:#bbb}.inquiry>summary{break-after:avoid}.inquiry-body .figure-stage canvas{max-height:220px;object-fit:contain}.inquiry-grid{max-width:300px}}
