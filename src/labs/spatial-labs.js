@@ -20,7 +20,7 @@ root.registerSpatialLabs = function ({
       ['gamma', '幂律（Gamma）'],
       ['log', '对数变换'],
     ];
-    const root = mount(section, `<div class="controls">${select('map-source','测试图像',imageChoices,'bird')}${select('map-mode','变换类型（从简到繁）',transformOrder,'gain')}</div><div class="controls">${select('map-gamma','固定 γ 值',[['0.133','0.133'],['0.33','0.33'],['0.5','0.5'],['0.75','0.75'],['1','1.0'],['1.333','1.333'],['2','2.0'],['3.03','3.03'],['7.52','7.52']],'0.5')}${range('map-gain','线性斜率 a',.333,3,.001,1.8)}${range('map-threshold','阈值 T',0,255,1,128)}${range('map-low','第一控制点 / 区间下限',1,120,1,64)}${range('map-high','第二控制点 / 区间上限',135,254,1,192)}${range('map-log','对数参数 a',.2,30,.2,5)}</div><div class="image-pair">${figure('map-input','输入原图','点击图像，检查对应像素。')}${figure('map-output','实时计算结果','与输入使用相同的 0–255 显示范围。')}</div><div class="source-credit" id="map-credit"></div><div class="result-strip" id="map-result" aria-live="polite"></div><div class="plots">${plot('map-curve','灰度映射：横轴 r，纵轴 s（固定 0–255）')}${plot('map-hist','前后直方图：横轴灰度，纵轴频数')}</div>`);
+    const root = mount(section, `<div class="controls">${select('map-source','测试图像',imageChoices,'bird')}${select('map-mode','变换类型（从简到繁）',transformOrder,'gain')}</div><div class="controls">${select('map-gamma','固定 γ 值',[['0.133','0.133'],['0.33','0.33'],['0.5','0.5'],['0.75','0.75'],['1','1.0'],['1.333','1.333'],['2','2.0'],['3.03','3.03'],['7.52','7.52']],'0.5')}${range('map-gain','线性斜率 a',.333,3,.001,1.8)}${range('map-threshold','阈值 T',0,255,1,128)}${range('map-low','第一控制点 / 区间下限',1,120,1,64)}${range('map-high','第二控制点 / 区间上限',135,254,1,192)}${range('map-log','对数参数 a',.2,30,.2,5)}</div><div class="image-pair">${figure('map-input','输入原图','点击图像，检查对应像素。')}${figure('map-output','实时计算结果','与输入使用相同的 0–255 显示范围。')}</div><div class="source-credit" id="map-credit"></div><div class="result-strip" id="map-result" aria-live="polite"></div><div style="max-width:520px;margin:10px auto 0">${plot('map-curve','灰度映射曲线 s = T(r)：横轴输入 r，纵轴输出 s（固定 0–255）')}</div>`);
     let im, point, run = 0;
     async function update() {
       const id = ++run;
@@ -47,7 +47,6 @@ root.registerSpatialLabs = function ({
       g(root, 'map-credit').textContent = credit(im);
       g(root, 'map-result').textContent = `${g(root,'map-mode').selectedOptions[0].textContent}${mode==='gamma'?' · γ='+p.gamma:mode==='gain'?' · a='+p.gain:''}｜选中像素（列 ${point.x}，行 ${point.y}）：${im.gray[i]} → 计算值 ${fmt(out[i])} → 显示值 ${C.byte(out[i])}；越界截断像素 ${clipped} 个。${mode==='piecewise'?'控制点为 (0,0)、('+p.low+',20)、('+p.high+',235)、(255,255)。':''}`;
       chart(g(root, 'map-curve'), [{values: Array.from({length: 256}, (_, i) => i), label: '恒等', color: '#b4bdb3'}, {values: lut, label: '当前映射'}], {min: 0, max: 255, xEnd: 255, selected: im.gray[i]});
-      chart(g(root, 'map-hist'), [{values: C.histogram(im.gray), label: '输入'}, {values: C.histogram(out), label: '输出'}], {bars: true});
       root.dataset.ready = 'true';
     }
     onControls(root, update);

@@ -1,6 +1,48 @@
 /* 第 11 章：特征提取 */
 'use strict';
 
+cp('11','0','ch11-intro','特征提取导读','从分割区域到紧凑数值描述 · 轮廓区域特征与局部不变量匹配',reading(H`
+<p data-block-id="b-ch11-intro-lead">走完第 10 章的图像分割，计算机已经能够把目标所在的像素块或边缘轮廓从背景里圈出来；但对后续的<strong>自动测量、零件分类识别或跨视角图像拼接</strong>来说，直接抱着几千个原始像素坐标仍然寸步难行——同一个齿轮在传送带上平移几厘米、转过一个角度，或者相机稍微拉近一点，所有像素的坐标都会面目全非。<strong>特征提取（Feature Extraction）</strong>就是全书从“处理图像”走向“理解视觉内容”的最后一环：把冗长易变的像素集合，提炼成紧凑、稳定且尽量不受平移、旋转与尺度缩放干扰的数值向量（称为<strong>描述子 Descriptor</strong>）。</p>
+
+<figure data-block-id="b-ch11-intro-svg" data-block-kind="object" class="reading-figure">
+<svg viewBox="0 0 740 164" style="width:100%;max-width:730px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="第11章特征提取按是否依赖预先分割划分为形状特征与局部关键点匹配两大篇章">
+  <g font-family="Segoe UI, system-ui, sans-serif" text-anchor="middle">
+    <!-- Left Half: Post-segmentation shape features (11.1 - 11.3) -->
+    <rect x="18" y="18" width="342" height="128" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.6"/>
+    <text x="189" y="42" font-size="13" font-weight="700" fill="#176d67">上篇 · 基于已分割目标的形状特征（11.1–11.3）</text>
+    <text x="189" y="61" font-size="10.8" fill="#3b6158">前提：已由第 10 章获得干净的二值目标掩膜</text>
+    <line x1="36" y1="71" x2="342" y2="71" stroke="#cde0d9"/>
+    <text x="189" y="91" font-size="11.2" fill="#223e37"><tspan font-weight="700">看外轮廓（11.1–11.2）</tspan>：Moore 边界追踪 → Freeman 链码</text>
+    <text x="189" y="109" font-size="11" fill="#35584f">与形状数 · 多边形近似 · 极径标记 · 复数傅里叶描述子</text>
+    <text x="189" y="131" font-size="11.2" fill="#223e37"><tspan font-weight="700">看实心区域（11.3）</tspan>：面积/周长/圆度 · 欧拉数 · Hu 不变矩</text>
+
+    <!-- Right Half: Segmentation-free local features (11.4 - 11.5) -->
+    <rect x="380" y="18" width="342" height="128" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.6"/>
+    <text x="551" y="42" font-size="13" font-weight="700" fill="#9c4c27">下篇 · 免分割的局部关键点与匹配（11.4–11.5）</text>
+    <text x="551" y="61" font-size="10.8" fill="#78533f">前提：复杂自然场景或存在局部遮挡，直接在灰度图上提取</text>
+    <line x1="398" y1="71" x2="704" y2="71" stroke="#e6d5c8"/>
+    <text x="551" y="91" font-size="11.2" fill="#473226"><tspan font-weight="700">找显著地标（11.4）</tspan>：克服直线孔径歧义 → FAST 极速角点</text>
+    <text x="551" y="109" font-size="11" fill="#5e4537">· Harris 结构张量特征值角点 · MSER 最大稳定极值区域</text>
+    <text x="551" y="131" font-size="11.2" fill="#473226"><tspan font-weight="700">建指纹配对（11.5）</tspan>：BRIEF 二值串 · SIFT 主方向梯度 · 比率匹配</text>
+  </g>
+</svg>
+<figcaption>第 11 章上下两篇分工：目标能完整分割出来时量“整体轮廓与区域几何”（左）；场景复杂或有遮挡时抓“局部角点地标与邻域指纹”（右）</figcaption>
+</figure>
+
+<h2 data-block-id="b-ch11-intro-logic">什么时候用形状特征，什么时候用局部关键点？</h2>
+<p data-block-id="b-ch11-intro-p1">初学者可以把本章的五节看作应对两类不同视觉工况的工具箱：</p>
+<p data-block-id="b-ch11-intro-p2"><strong>工况一：背景可控、目标已被完整分割为独立连通块</strong>（例如工业流水线上的零件分拣、显微镜下的米粒与细胞统计）。此时既可以只沿着目标的<strong>一维闭合外边界</strong>提取特征——在 <a href="#chain-codes">11.1 节</a>用 Moore 追踪排好边界像素顺序，压成紧凑的 Freeman 方向链码，再通过一阶模差分和最小循环移位算出对起点与整步旋转不变的<strong>形状数</strong>；在 <a href="#boundary-descriptors">11.2 节</a>进一步用最小周长多边形（MPP）削去网格锯齿，或把二维边界坐标写成复数序列 $s(k)=x(k)+jy(k)$ 做一维 DFT，仅凭寥寥数个低频<strong>傅里叶描述子</strong>便能抓牢整体形状轮廓。也可以直接统计<strong>二维实心区域</strong>的所有内部像素——在 <a href="#region-features">11.3 节</a>计算面积、周长、圆度、不随橡皮膜拉伸改变的拓扑<strong>欧拉数（连通分量数减去孔洞数）</strong>，以及对平移、缩放和旋转均保持不变的归一化中心矩与 <strong>Hu 七阶不变矩</strong>。</p>
+<p data-block-id="b-ch11-intro-p3"><strong>工况二：自然场景复杂多变、存在视角缩放或局部遮挡，根本无法预先把整个物体干净抠出来</strong>（例如把两张手持拍摄的风景照自动拼成全景图，或在杂乱桌面上认出被挡住一半的书封）。既然整体轮廓靠不住，我们就改走<strong>“检测局部关键点 → 生成局部邻域指纹 → 跨图配对校验”</strong>路线：<a href="#keypoints">11.4 节</a>首先解释为什么平坦区和单一直线边缘存在滑动“孔径歧义”，唯有在两个正交方向灰度都剧烈变化的<strong>角点（Corner）</strong>或斑块才能充当稳固地标，依次剖析像素环快速测试的 <strong>FAST</strong>、基于梯度结构张量双特征值的 <strong>Harris 角点</strong>以及抗仿射光照变化的 <strong>MSER</strong>；<a href="#local-descriptors">11.5 节</a>在每个关键点周围生成极具辨识度的局部描述子（轻量极速的二值点对比较串 <strong>BRIEF</strong>，与具备多尺度极值定位和梯度主方向对齐的经典 <strong>SIFT</strong>），最后用最近邻距离比检验（Lowe 比率准则）与几何变换内点筛选剔除误匹配，完成稳健的跨视角视觉关联。</p>
+
+<h2 data-block-id="b-ch11-intro-goals">本章核心掌握目标</h2>
+<ul>
+  <li data-block-id="b-ch11-goal-1">理解形状“表示”与“描述子”的区别，能够按 4-方向或 8-方向约定写出闭合轮廓的 Freeman 链码、一阶模差分与唯一形状数。</li>
+  <li data-block-id="b-ch11-goal-2">理解极径边界标记与复数轮廓傅里叶描述子的构造原理，明确平移、旋转、缩放在傅里叶描述子上的变换规律及低频截断平滑效应。</li>
+  <li data-block-id="b-ch11-goal-3">掌握区域面积、周长、圆度、质心、中心矩以及拓扑欧拉数 $E = C - H$ 的计算方法。</li>
+  <li data-block-id="b-ch11-goal-4">理解 Harris 结构张量两个特征值大小与“平坦区 / 边缘 / 角点”三类局部结构的对应关系，掌握 BRIEF 汉明距离匹配、SIFT 主方向旋转不变原理以及最近邻距离比筛选准则。</li>
+</ul>
+`));
+
 cp('11','1','chain-codes','边界追踪与链码','Moore 顺时针边界追踪 · Freeman 方向链码 · 一阶模差分与形状数',reading(H`
 <p data-block-id="ch11-1-hook">经过第 10 章的分割，我们已经把感兴趣的目标从背景中分离出来，得到了它的像素集合或边缘点。但计算机要进一步完成<strong>测量、分类识别或跨视角匹配</strong>（例如判断传送带上的零件是六角螺母还是圆垫片，或者把两张照片拼接成全景图），不能直接拿成千上万个原始像素坐标去硬比，而必须把分割结果提炼成紧凑、稳定且富有判别力的数值属性——这就是第 11 章<strong>特征提取（Feature Extraction）</strong>的任务。本章分为上下两篇：第 11.1–11.3 节围绕已分割目标讨论<strong>边界与区域形状特征</strong>，第 11.4–11.5 节则面向无需预先分割图像的场景讨论<strong>局部关键点与特征匹配</strong>。</p>
 <p data-block-id="b-d9b911463fb4417d">在研究形状时，我们常区分一对紧密衔接的概念：<strong>表示（Representation）</strong>关注怎样用更规整的数据结构组织目标（例如把无序边界像素排成有序闭合链码或多边形顶点），而<strong>描述子（Descriptor）</strong>则从表示中算出少量可量化比较的特征向量（例如周长、圆度、不变矩或形状数），并且希望这些特征对平移、缩放和旋转尽可能不敏感。</p>
@@ -21,12 +63,16 @@ ${lab('chain-walk-lab','链码序列逐步追踪','移动点序号核对坐标�
   <li><strong>最小循环整数消除起点依赖（形状数，Shape Number）</strong>：把闭合的一阶差分序列看作一个环，列出它所有可能的循环移位写法，挑出<strong>按十进制字典序最小</strong>的那一串，称为该边界的<strong>形状数（Shape Number，其位数称为阶）</strong>。这样无论从轮廓哪个顶点出发、也无论按网格对齐旋转多少个离散步，同一个形状都会收敛到唯一的形状数！（当然，若图像发生任意非整倍角度的连续旋转，重栅格化会改变阶梯像素个数，此时更适合采用下一节的傅里叶描述子。）</li>
 </ol>
 `)+lab('chain-lab','链码的起点与旋转归一化','沿用闭合链码序列 00056664442131，改变起点与整步方向偏移，比较原始链码、一阶差分与唯一形状数。')+reading(H`
-${keyCode('b-second-chain-core','提取闭合边界并换算 8-方向 Freeman 链码',H`B = bwboundaries(BW, 8, 'noholes');
+${codeExample('b-second-chain-core', {
+  title: '提取闭合边界并换算 8-方向 Freeman 链码',
+  matlab: {
+    filename: 'chain_demo.m',
+    key: H`B = bwboundaries(BW, 8, 'noholes');
 p = B{1}; delta = diff(p, 1, 1); % 相邻边界点的行列位移 [dy, dx]
 dirs = [0 1; -1 1; -1 0; -1 -1; 0 -1; 1 -1; 1 0; 1 1]; % 0~7 方向表
 [valid, idx] = ismember(delta, dirs, 'rows');
-chain = idx(valid) - 1;`)}
-${fullCode('b-second-chain-full','展开完整 MATLAB 代码',H`clear; close all;
+chain = idx(valid) - 1;`,
+    full: H`clear; close all;
 file = '输入图片.png'; % 修改为自己的图片路径
 I = im2double(imread(file));
 if size(I, 3) == 3, I = rgb2gray(I); end
@@ -38,7 +84,10 @@ dirs = [0 1; -1 1; -1 0; -1 -1; 0 -1; 1 -1; 1 0; 1 1];
 [valid, idx] = ismember(delta, dirs, 'rows');
 chain = idx(valid) - 1;
 disp(chain');
-plot(p(:, 2), p(:, 1), '.-'); axis equal ij; title('有序追踪边界');`,'代码需要 Image Processing Toolbox。')}
+plot(p(:, 2), p(:, 1), '.-'); axis equal ij; title('有序追踪边界');`,
+    env: '代码需要 Image Processing Toolbox。'
+  }
+})}
 `));
 
 cp('11','2','boundary-descriptors','多边形、边界标记与傅里叶描述子','最小周长多边形（MPP） · 极径边界标记函数 · 复数轮廓傅里叶描述子',reading(H`
@@ -65,13 +114,17 @@ ${formula('b-bd9bf04e99f14446',H`a[u] = \sum_{k=0}^{K-1} s[k]\,e^{-j2\pi uk/K},\
 ${cf('b-18dcd543d6c340a0','C11-1-056-01','将二维闭合轮廓表示为复平面有序序列 s(k) = x(k) + jy(k)')}
 <p data-block-id="b-50f11833567d407d">更令人惊喜的是，哪怕一条染色体或叶片轮廓有近三千个边界点，往往只需保留正负最低频的十几项系数（其余高频统统置零再做 IDFT），就能以不到 $1\%$ 的数据量平滑重建出几乎不失真的整体形状！同时，整体缩放只给所有 $|a[u]|$ 乘上常数因子（除以 $|a[1]|$ 即可归一化尺度），整体旋转和更换追踪起点只改变复系数的相位角而不改变幅值 $|a[u]|$。下面在交互实验中从仅留直流项开始，逐对增加保留的低频傅里叶描述子，亲眼看着一个静止质心如何“长”成圆滑椭圆、再一步步还原出目标轮廓的全部棱角：</p>
 ${lab('contour-process-lab','复数边界的 DFT 与重建','沿用闭合轮廓序列，从直流项开始逐步增加保留的低频系数对，观察轮廓如何由粗到细重建。')}
-${keyCode('b-second-contour-core','复数轮廓构建与低频傅里叶描述子重建',H`B = bwboundaries(BW, 8, 'noholes'); p = B{1}(1:end-1, :); % 去掉重复闭合末点
+${codeExample('b-second-contour-core', {
+  title: '复数轮廓构建与低频傅里叶描述子重建',
+  matlab: {
+    filename: 'contour_demo.m',
+    key: H`B = bwboundaries(BW, 8, 'noholes'); p = B{1}(1:end-1, :); % 去掉重复闭合末点
 z = p(:, 2) + 1i * p(:, 1);       % 构造复数轮廓序列 s = x + j*y
 F = fft(z); N = numel(z);
 k = (0:N-1)';
 keep = min(k, N - k) <= 5;        % 仅保留直流与正负前 5 阶低频项
-z_rec = ifft(F .* keep);          % 逆变换得到平滑近似轮廓`)}
-${fullCode('b-second-contour-full','展开完整 MATLAB 代码',H`clear; close all;
+z_rec = ifft(F .* keep);          % 逆变换得到平滑近似轮廓`,
+    full: H`clear; close all;
 file = '输入图片.png'; % 修改为自己的图片路径
 I = im2double(imread(file));
 if size(I, 3) == 3, I = rgb2gray(I); end
@@ -83,7 +136,10 @@ F = fft(z); N = numel(z);
 k = (0:N-1)'; keep = min(k, N - k) <= 5;
 z_rec = ifft(F .* keep);
 plot(real(z), imag(z), 'k-', real(z_rec), imag(z_rec), 'r-', 'LineWidth', 1.5);
-axis equal ij; legend('原始数字边界', '低频傅里叶重建');`,'代码需要 Image Processing Toolbox。')}
+axis equal ij; legend('原始数字边界', '低频傅里叶重建');`,
+    env: '代码需要 Image Processing Toolbox。'
+  }
+})}
 `));
 
 cp('11','3','region-features','区域形状、矩与拓扑特征','面积、周长与圆度 · 质心与中心矩/不变矩 · 拓扑欧拉数',reading(H`
@@ -130,19 +186,27 @@ ${formula('ch11-3-euler',H`E = C - H`)}
 </svg>
 <figcaption>三种典型二维拓扑构型的连通分量数 C、孔洞数 H 与欧拉数 E = C − H 对照</figcaption>
 </figure>
-${keyCode('b-second-moments-core','使用 regionprops 统计连通区域面积、质心、周长与欧拉数',H`CC = bwconncomp(BW, 8);
+${codeExample('b-second-moments-core', {
+  kind: 'library',
+  title: '使用 regionprops 统计连通区域面积、质心、周长与欧拉数',
+  matlab: {
+    filename: 'moments_demo.m',
+    key: H`CC = bwconncomp(BW, 8);
 S = regionprops(CC, 'Area', 'Centroid', 'Perimeter', 'Circularity', 'EulerNumber');
 [y, x] = find(BW);
 cx = mean(x); cy = mean(y);
-mu20 = sum((x - cx).^2); % 手算二阶水平中心矩`)}
-${fullCode('b-second-moments-full','展开完整 MATLAB 代码',H`clear; close all;
+mu20 = sum((x - cx).^2); % 手算二阶水平中心矩`,
+    full: H`clear; close all;
 file = '输入图片.png'; % 修改为自己的图片路径
 I = im2double(imread(file));
 if size(I, 3) == 3, I = rgb2gray(I); end
 BW = I > 0.5;
 CC = bwconncomp(BW, 8);
 S = regionprops(CC, 'Area', 'Centroid', 'Perimeter', 'EulerNumber');
-disp(struct2table(S));`,'代码需要 Image Processing Toolbox。')}
+disp(struct2table(S));`,
+    env: '代码需要 Image Processing Toolbox。'
+  }
+})}
 `));
 
 cp('11','4','keypoints','FAST、Harris 与稳定区域','局部孔径问题 · FAST 圆周连续弧检测 · Harris 结构张量与 MSER',reading(H`
@@ -175,10 +239,15 @@ ${formula('ch11-4-harris-r',H`R = \det M - k\,(\operatorname{tr} M)^2 = \lambda_
 `)+lab('harris-lab','建筑图像的 Harris 角点响应','调节统计窗口与响应阈值，点击图像读取局部结构张量特征值 (λ₁, λ₂)，并对照窗口平移灰度差探究。')+reading(H`
 <h2 data-block-id="b-833800c7c81f4551">最大稳定极值区域（MSER）：跨阈值扫掠中的稳态斑块</h2>
 <p data-block-id="b-c49250e24abe4431">除了点状角点，车牌字符、招牌标志等对比鲜明的闭合斑块也是极佳的跨视角锚点。<strong>MSER（Maximally Stable Extremal Regions）</strong>像第 10.6 节分水岭漫水一样，让二值化阈值 $T$ 从 $0$ 一级级扫到 $255$，持续跟踪每个连通暗区域（及反相亮区域）的面积 $A(T)$ 随阈值升高的扩张速度 $|A(T+\Delta) - A(T-\Delta)| / A(T)$：对于边界对比度陡峭的稳定区域（例如白底上的黑字），阈值在很大一段区间内连续升高时，水流被陡峭边缘挡住，区域面积几乎不变（如连续三个阈值下面积为 $100 \to 102 \to 105$，相对变化率仅约 $5\%$）；直到阈值漫过边缘才突然并入大背景（如 $50 \to 100 \to 220$）。MSER 挑选面积相对变化率取局部极小值的连通区域输出，对透视仿射形变和光照单调变化都具有出色的稳定性。</p>
-${keyCode('b-second-corners-core','MATLAB 中的 FAST、Harris 与 MSER 特征检测',H`ptsFAST   = detectFASTFeatures(I);
+${codeExample('b-second-corners-core', {
+  kind: 'library',
+  title: 'MATLAB 中的 FAST、Harris 与 MSER 特征检测',
+  matlab: {
+    filename: 'corners_demo.m',
+    key: H`ptsFAST   = detectFASTFeatures(I);
 ptsHarris = detectHarrisFeatures(I);
-regMSER   = detectMSERFeatures(I);`)}
-${fullCode('b-second-corners-full','展开完整 MATLAB 代码',H`clear; close all;
+regMSER   = detectMSERFeatures(I);`,
+    full: H`clear; close all;
 file = '输入图片.png'; % 修改为自己的图片路径
 I = im2double(imread(file));
 if size(I, 3) == 3, I = rgb2gray(I); end
@@ -187,7 +256,10 @@ ptsHarris = detectHarrisFeatures(I);
 regMSER   = detectMSERFeatures(I);
 subplot(1, 3, 1); imshow(I); hold on; plot(ptsFAST.selectStrongest(100));   title('FAST 角点');
 subplot(1, 3, 2); imshow(I); hold on; plot(ptsHarris.selectStrongest(100)); title('Harris 角点');
-subplot(1, 3, 3); imshow(I); hold on; plot(regMSER);                        title('MSER 稳定区域');`,'代码需要 Image Processing Toolbox 与 Computer Vision Toolbox。')}
+subplot(1, 3, 3); imshow(I); hold on; plot(regMSER);                        title('MSER 稳定区域');`,
+    env: '代码需要 Image Processing Toolbox 与 Computer Vision Toolbox。'
+  }
+})}
 `));
 
 cp('11','5','local-descriptors','局部描述与特征匹配','BRIEF 二值描述与汉明距离 · SIFT 尺度旋转不变描述 · 比率检验与几何验证',reading(H`
@@ -214,12 +286,17 @@ ${lab('descriptor-compare-lab','同源双图的描述与对应','在左图选择
 </ul>
 ${table('b-9041ded953174a06',['流水线阶段','核心任务与代表方法','输出形式','解决的关键问题'],[['1. 关键点检测','FAST / Harris / DoG / MSER','二维坐标（及特征尺度）','避开平坦区与直边孔径歧义，跨图可重复定位'],['2. 局部描述','BRIEF 二值串 / SIFT 128维向量 / SURF','紧凑位串或归一化浮点向量','对亮度变化、旋转、尺度及轻微视角形变保持稳定'],['3. 初步匹配','汉明距离 / 欧氏距离 + 最近邻比率检验','高区分度候选匹配点对','以 d₁/d₂ < τ 淘汰重复纹理造成的模糊多解'],['4. 几何验证','RANSAC 拟合仿射或透视变换','满足全局几何一致的内点集','彻底剔除局部外观酷似但物理位置错误的离群误配']])}
 ${quiz('feature-matching','在满是相同规格窗户的建筑立面上，两处局部窗口算出的描述子距离非常小，能否仅凭这一点断言它们是同一个物理窗户？',['完全足够','不够，重复纹理会导致多处外观高度相似，还需结合最近邻距离比筛选与全局几何变换验证'],1,'局部描述子只衡量邻域外观像不像；面对规则重复结构时必须借助比率检验（排除次近邻过近的歧义点）以及跨图几何一致性模型（如仿射或单应变换）共同确认对应关系。')}
-${keyCode('b-second-matching-core','局部特征提取、比率匹配与几何内点筛选（以 SURF 为例）',H`p1 = detectSURFFeatures(I1); p2 = detectSURFFeatures(I2);
+${codeExample('b-second-matching-core', {
+  kind: 'library',
+  title: '局部特征提取、比率匹配与几何内点筛选（以 SURF 为例）',
+  matlab: {
+    filename: 'matching_demo.m',
+    key: H`p1 = detectSURFFeatures(I1); p2 = detectSURFFeatures(I2);
 [f1, v1] = extractFeatures(I1, p1);
 [f2, v2] = extractFeatures(I2, p2);
 pairs = matchFeatures(f1, f2, 'Unique', true, 'MaxRatio', 0.7); % 距离比检验
-a = v1(pairs(:, 1)); b = v2(pairs(:, 2));`)}
-${fullCode('b-second-matching-full','展开完整 MATLAB 代码',H`clear; close all;
+a = v1(pairs(:, 1)); b = v2(pairs(:, 2));`,
+    full: H`clear; close all;
 I1 = imread('第一幅图片.png'); I2 = imread('第二幅图片.png');
 if size(I1, 3) == 3, I1 = rgb2gray(I1); end
 if size(I2, 3) == 3, I2 = rgb2gray(I2); end
@@ -235,5 +312,8 @@ if size(pairs, 1) >= 3
         figure; showMatchedFeatures(I1, I2, a(inliers), b(inliers), 'montage');
         title('RANSAC 仿射几何验证后的内点');
     end
-end`,'代码需要 Image Processing Toolbox 与 Computer Vision Toolbox。')}
+end`,
+    env: '代码需要 Image Processing Toolbox 与 Computer Vision Toolbox。'
+  }
+})}
 `));

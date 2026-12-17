@@ -2123,7 +2123,6 @@ window.registerStructureRevisionLabs = function(A) {
  // 11. 10.2 Enhanced Canny 4-Stage Lab with Multi-Image Selector ("canny-lab")
  initializers['canny-lab'] = async section => {
   const scale = a => { let m = 0; for (const v of a) m = Math.max(m, Math.abs(v)); return Float64Array.from(a, v => 255 * v / (m || 1)); };
-  const binary = a => Float64Array.from(a, v => v ? 255 : 0);
   const r = mount(section,
    `<div class="controls">` +
    select('canny-src', '测试图像', [
@@ -2137,7 +2136,7 @@ window.registerStructureRevisionLabs = function(A) {
    range('canny-high', '高阈值比例 T_H', 0.10, 0.80, 0.02, 0.28) +
    `</div>` +
    `<div class="image-pair">${figure('canny-in', '① 输入灰度原图')}${figure('canny-mag', '② 高斯平滑后的 Sobel 梯度幅值')}</div>` +
-   `<div class="image-pair" style="margin-top:10px">${figure('canny-thin', '③ 非极大值抑制（NMS）单像素细化脊线')}${figure('canny-out', '④ 双阈值滞后连接最终边缘')}</div>` +
+   `<div class="image-pair" style="margin-top:10px">${figure('canny-thin', '③ 非极大值抑制（NMS）单像素细化脊线')}${figure('canny-out', '④ 双阈值滞后连接（红：强边缘｜绿：救回的弱边缘）')}</div>` +
    `<div class="result-strip" id="canny-info"></div>`
   );
   let curKey = '', curIm = null, serial = 0;
@@ -2153,12 +2152,29 @@ window.registerStructureRevisionLabs = function(A) {
    const low = num(r, 'canny-low'), high = Math.max(low, num(r, 'canny-high'));
    if (high !== num(r, 'canny-high')) { g(r, 'canny-high').value = high; ranges(r); }
    const res = X.canny(curIm.gray, curIm.w, curIm.h, num(r, 'canny-sigma'), low, high);
+   const thLow = low * res.maximum, thHigh = high * res.maximum;
+   const n = curIm.w * curIm.h, edgeRgb = new Uint8ClampedArray(n * 4);
+   let strongCount = 0, rescuedCount = 0, rejectedWeak = 0;
+   for (let i = 0; i < n; i++) {
+    edgeRgb[i * 4 + 3] = 255;
+    if (res.values[i]) {
+     if (res.thin[i] >= thHigh) {
+      edgeRgb[i * 4] = 242; edgeRgb[i * 4 + 1] = 62; edgeRgb[i * 4 + 2] = 54;
+      strongCount++;
+     } else {
+      edgeRgb[i * 4] = 46; edgeRgb[i * 4 + 1] = 218; edgeRgb[i * 4 + 2] = 98;
+      rescuedCount++;
+     }
+    } else if (res.thin[i] > 0 && res.thin[i] >= thLow) {
+     rejectedWeak++;
+    }
+   }
    paint(g(r, 'canny-in'), curIm.gray, curIm.w, curIm.h);
    paint(g(r, 'canny-mag'), scale(res.mag), curIm.w, curIm.h);
    paint(g(r, 'canny-thin'), scale(res.thin), curIm.w, curIm.h);
-   paint(g(r, 'canny-out'), binary(res.values), curIm.w, curIm.h);
-   g(r, 'canny-info').textContent = `四步同屏对照：② 梯度幅值边缘呈多像素粗带；③ NMS 沿梯度法向削成单像素宽脊线；④ 双阈值（T_L = ${fmt(low * res.maximum, 1)}，T_H = ${fmt(high * res.maximum, 1)}）从强边缘出发沿 8-邻接救回连通弱边缘并剔除孤立碎点，最终保留单像素边缘 ${res.values.reduce((s, v) => s + v, 0)} 个像素。`;
-   finish(r, res.values);
+   paint(g(r, 'canny-out'), edgeRgb, curIm.w, curIm.h, null, true);
+   g(r, 'canny-info').textContent = `四步同屏对照：② 梯度幅值呈多像素粗带；③ NMS 沿梯度法向削成单像素宽脊线；④ 双阈值（T_L = ${fmt(thLow, 1)}，T_H = ${fmt(thHigh, 1)}）直接保留强边缘 ${strongCount} 像素（红色），沿 8-邻接追踪救回连通弱边缘 ${rescuedCount} 像素（绿色），并剔除孤立弱响应 ${rejectedWeak} 像素（合计输出 ${strongCount + rescuedCount} 像素）。`;
+   finish(r, [strongCount, rescuedCount, rejectedWeak]);
   }
   onControls(r, update);
   await update();

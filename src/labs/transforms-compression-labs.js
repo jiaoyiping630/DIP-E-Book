@@ -32,7 +32,7 @@ window.registerTransformsCompressionLabs=function(A){
 
  // ==================== 7.1 四类 8×8 正交变换基图像图谱 ====================
  initializers['basis-images-lab']=async section=>{
-  const root=mount(section,`<div class="controls">${select('bi-kind','正交变换基类型',[['dct','离散余弦基（DCT）'],['wht','沃尔什—阿达玛方波基（WHT）'],['haar','哈尔多尺度局部基（Haar）'],['standard','标准单位脉冲基（I）']],'dct')}</div><div class="image-pair">${figure('bi-atlas','全套 64 幅 8×8 基图像 S_{u,v}（点击任意子块）','行号 u 向下递增（0→7），列号 v 向右递增（0→7）；中灰表示 0，白正黑负。')}${figure('bi-zoom','选中基图像的外积分解 S_{u,v} = aᵤ · aᵥᵀ','上方为列方向基向量 aᵥᵀ，左侧为行方向基向量 aᵤ。')}</div><div class="result-strip" id="bi-info" aria-live="polite"></div>`);
+  const root=mount(section,`<div class="controls">${select('bi-kind','正交变换基类型',[['standard','标准单位脉冲基（A = I，逐像素表示）'],['dct','余弦波正交基（7.2 节 DCT 预览）'],['wht','正负方波正交基（7.2 节 WHT 预览）'],['haar','多尺度局部阶跃基（7.3 节 Haar 预览）']],'dct')}</div><div class="image-pair">${figure('bi-atlas','全套 64 幅 8×8 基图像 S_{u,v}（点击任意子块）','行号 u 向下递增（0→7），列号 v 向右递增（0→7）；中灰表示 0，白正黑负。')}${figure('bi-zoom','选中基图像的外积分解 S_{u,v} = aᵤ · aᵥᵀ','上方为列方向基向量 aᵥᵀ，左侧为行方向基向量 aᵤ。')}</div><div class="result-strip" id="bi-info" aria-live="polite"></div>`);
   let selU=1,selV=2;
   const atlasCv=g(root,'bi-atlas'),zoomCv=g(root,'bi-zoom');
   atlasCv.classList.add('clickable');
@@ -99,7 +99,7 @@ window.registerTransformsCompressionLabs=function(A){
 
    let energy=0,sumVal=0;
    for(const v of tile){energy+=v*v;sumVal+=v;}
-   g(root,'bi-info').textContent=`当前选中 S_{${selU},${selV}}｜64 个像素平方和（单位范数检验）∑S² = ${energy.toFixed(4)}；元素代数和 ∑S = ${Math.abs(sumVal)<1e-10?'0（正负严格抵消，仅响应变化细节）':sumVal.toFixed(4)+'（全正直流均值基）'}。`;
+   g(root,'bi-info').textContent=`当前选中 S_{${selU},${selV}}｜64 个像素平方和（单位范数检验）∑S² = ${energy.toFixed(4)}；元素代数和 ∑S = ${kind==='standard'?'1.0000（仅单像素非零的标准脉冲基）':Math.abs(sumVal)<1e-10?'0（正负严格抵消，仅响应变化细节）':sumVal.toFixed(4)+'（全正直流均值基）'}。`;
    root.dataset.ready='true';
   }
 

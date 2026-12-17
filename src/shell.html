@@ -13,7 +13,25 @@
 <div id="shade"></div>
 <div class="book"><header class="topbar"><div><button id="menu" class="icon-button" aria-label="打开目录" aria-expanded="false">☰</button><span>数字图像处理</span><span class="divider">/</span><span id="breadcrumb">课程目录</span></div><div class="top-actions"><button id="font-size" title="切换正文字号">Aa</button><button id="print">打印本节 / PDF</button></div></header>
 <main id="main" tabindex="-1"></main><footer class="book-footer"><span>数字图像处理 · 交互式数字教材</span><span><!-- FOOTER_EDITION --></span></footer></div>
-<dialog id="image-view" aria-label="插图放大查看"><button id="image-close" aria-label="关闭大图">关闭 ×</button><img id="image-large" alt=""><p id="image-caption"></p></dialog>
+<dialog id="image-view" aria-label="插图放大查看"><button id="image-close" aria-label="关闭大图">关闭 ×</button><img id="image-large" alt=""><div id="svg-large" hidden></div><p id="image-caption"></p></dialog>
+<dialog id="code-modal" aria-label="完整可运行实验脚本">
+ <div class="code-modal-box">
+  <header class="code-modal-head">
+   <div class="code-modal-title-wrap">
+    <span class="code-modal-eyebrow">完整实验脚本模板</span>
+    <strong id="code-modal-title"></strong>
+   </div>
+   <div class="code-modal-actions">
+    <div id="code-modal-langs" class="code-lang-switch" role="group" aria-label="代码语言切换"></div>
+    <button id="code-modal-copy" type="button" class="primary">复制完整代码</button>
+    <button id="code-modal-download" type="button">下载脚本</button>
+    <button id="code-modal-close" type="button" aria-label="关闭代码窗口">关闭 ×</button>
+   </div>
+  </header>
+  <div id="code-modal-env" class="code-modal-env" hidden></div>
+  <div class="code-modal-body"><pre id="code-modal-pre"></pre></div>
+ </div>
+</dialog>
 <div id="toast" role="status"></div>
 <noscript>请启用浏览器 JavaScript 以阅读本教材与运行交互实验。</noscript>
 <!-- BOOK_SCRIPTS -->

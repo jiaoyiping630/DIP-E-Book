@@ -1,6 +1,71 @@
 /* 第 4 章：频率域滤波 */
 'use strict';
 
+cp('4','0','ch4-intro','频率域滤波导读','空间—频率变换闭环 · 正交分解、频谱判读与补零滤波',reading(H`
+<p data-block-id="b-ch4-intro-lead">第 3 章的所有运算都直接在像素网格 $(x,y)$ 上调灰度或滑窗口，直观好懂；初学第 4 章时，许多同学心里都会冒出一个疑问：<strong>“既然空间域滑窗卷积就能做平滑和锐化，为什么还要费力气把图像变到看不见摸不着的频率域去处理？”</strong></p>
+<p data-block-id="b-ch4-intro-why">不妨想两个空间域很难下手的真实场景：第一，如果整张照片被周期性的扫描横纹或摩尔纹污染，条纹铺满每一个角落，空间域的小窗口走到哪儿都分不清条纹和景物；可一旦换到频率域，整片规则条纹会自动浓缩成频谱上孤立的几颗亮星，抹掉亮星再变回来，条纹便应声消失（第 5.3 节）。第二，空间域用大尺寸核（如 $43\times 43$）做卷积要逐像素做上千次乘加，而在频率域里，<strong>繁琐的二维卷积直接变成了同位置逐元素相乘</strong>！这种“先借傅里叶变换绕道频率域按快慢筛分量，再逆变换回空间域”的思路，就是<strong>频率域滤波</strong>的核心逻辑：</p>
+
+<figure data-block-id="b-ch4-intro-svg" data-block-kind="object" class="reading-figure">
+<svg viewBox="0 0 740 166" style="width:100%;max-width:730px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="空间域卷积与频率域逐点相乘的绕道等价闭环框图">
+  <defs>
+    <marker id="ch4-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M1 1L9 5L1 9Z" fill="#176d67"/>
+    </marker>
+    <marker id="ch4-arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M1 1L9 5L1 9Z" fill="#8b9a92"/>
+    </marker>
+  </defs>
+  <g font-family="Segoe UI, system-ui, sans-serif" text-anchor="middle">
+    <!-- Left & Right Spatial Boxes -->
+    <rect x="20" y="96" width="142" height="52" rx="7" fill="#ffffff" stroke="#b9c7bf" stroke-width="1.5"/>
+    <text x="91" y="119" font-size="13" font-weight="600" fill="#1c3039">空间域原图 f(x, y)</text>
+    <text x="91" y="137" font-size="10.5" fill="#6b7c74">补零扩展至 P × Q</text>
+
+    <rect x="578" y="96" width="142" height="52" rx="7" fill="#ffffff" stroke="#b9c7bf" stroke-width="1.5"/>
+    <text x="649" y="119" font-size="13" font-weight="600" fill="#1c3039">滤波结果 g(x, y)</text>
+    <text x="649" y="137" font-size="10.5" fill="#6b7c74">取实部并裁回 M × N</text>
+
+    <!-- Bottom direct convolution arrow -->
+    <line x1="162" y1="122" x2="572" y2="122" stroke="#8b9a92" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ch4-arr-muted)"/>
+    <text x="370" y="142" font-size="11" fill="#6b7c74">第 3 章空间域直接滑动窗口卷积：(f * h)(x, y)</text>
+
+    <!-- Top Frequency Detour -->
+    <path d="M91,96 L91,42 L196,42" fill="none" stroke="#176d67" stroke-width="2" marker-end="url(#ch4-arr)"/>
+    <text x="136" y="32" font-size="11" font-weight="600" fill="#176d67">2D FFT + 中心化</text>
+
+    <rect x="202" y="16" width="136" height="52" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.6"/>
+    <text x="270" y="39" font-size="12.5" font-weight="700" fill="#176d67">中心化频谱 F(u, v)</text>
+    <text x="270" y="57" font-size="10.5" fill="#35584f">中心低频 · 外围高频</text>
+
+    <line x1="338" y1="42" x2="394" y2="42" stroke="#176d67" stroke-width="2" marker-end="url(#ch4-arr)"/>
+
+    <rect x="400" y="16" width="148" height="52" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.6"/>
+    <text x="474" y="39" font-size="12.5" font-weight="700" fill="#9c4c27">逐点相乘 G = H · F</text>
+    <text x="474" y="57" font-size="10.5" fill="#6e4b3a">低通平滑 / 高通提边缘</text>
+
+    <path d="M548,42 L649,42 L649,90" fill="none" stroke="#176d67" stroke-width="2" marker-end="url(#ch4-arr)"/>
+    <text x="602" y="32" font-size="11" font-weight="600" fill="#176d67">去中心化 + 2D IFFT</text>
+  </g>
+</svg>
+<figcaption>本章核心闭环：借助二维卷积定理，将空间域复杂的滑动乘加转化为频率域直观的逐元素相乘</figcaption>
+</figure>
+
+<h2 data-block-id="b-ch4-intro-roadmap">从一维正弦波到二维图像滤波的五步阶梯</h2>
+<p data-block-id="b-ch4-intro-p1">为了让没有信号处理背景的同学也能顺畅走通上面的闭环，本章没有一上来就抛二维大公式，而是拆成五级平缓的台阶：</p>
+<p data-block-id="b-ch4-intro-p2"><strong>第一级：建立“正交投影”直觉与采样频谱观（<a href="#fourier-series">4.1</a>–<a href="#dft">4.2 节</a>）</strong>。4.1 节从用正弦波叠加合成方波出发，用“三维几何向量点乘求坐标”类比傅里叶系数求解，并解释空间采样为何会令频谱周期重复、采样过稀为何会引发无法事后消除的<strong>混叠（Aliasing）</strong>；4.2 节落到计算机真正执行的有限长<strong>离散傅里叶变换（DFT）</strong>与快速算法 <strong>FFT</strong>，通过四点序列手算把复数实虚部、振幅与初相位彻底算透。</p>
+<p data-block-id="b-ch4-intro-p3"><strong>第二级：学会“看谱识图”（<a href="#spectrum">4.3 节</a>）</strong>。跨入二维图像后，频谱上的每一个坐标 $(u,v)$ 都对应一幅特定疏密和朝向的<strong>二维平面条纹波</strong>。理解为什么直接画 $|F|$ 只见一颗白点而必须做 $\log(1+|F|)$ 对数拉伸，为什么要用 <code>fftshift</code> 把分散在四角的低频搬到画面正中央，以及为什么<strong>幅度谱只管每种条纹有多强、相位谱才决定物体的轮廓边缘出现在哪里</strong>。</p>
+<p data-block-id="b-ch4-intro-p4"><strong>第三级：打通补零规范与频域高低通滤波器（<a href="#frequency-padding">4.4</a>–<a href="#frequency-filters">4.5 节</a>）</strong>。4.4 节揭示初学者最常踩的坑——DFT 默认图像周期循环平铺，不补零直接相乘会让左右上下边缘互相“串色”，因此必须先补零隔开相邻周期；4.5 节在此基础上总结出标准的<strong>六步频域滤波流程</strong>，系统对比理想、巴特沃斯与高斯低通/高通滤波器，并反推回空间域看清“一刀切”的理想滤波器为何会激发出明暗交替的<strong>振铃波纹（Ringing）</strong>。</p>
+
+<h2 data-block-id="b-ch4-intro-goals">本章核心掌握目标</h2>
+<ul>
+  <li data-block-id="b-ch4-goal-1">能用正交基内积投影解释 DFT 系数的物理意义，独立完成 4 点序列 DFT 手算以及直流分量、最高频分量的快速判读。</li>
+  <li data-block-id="b-ch4-goal-2">掌握二维频谱中心化（空域乘 $(-1)^{x+y}$ 与频域 <code>fftshift</code> 二选一）、对数显示、旋转同步性以及相位谱的主导作用。</li>
+  <li data-block-id="b-ch4-goal-3">理解循环卷积交叠误差的成因，能写出最小补零尺寸条件 $P \ge A+C-1,\; Q \ge B+D-1$ 及频域滤波的完整六步流程。</li>
+  <li data-block-id="b-ch4-goal-4">掌握理想、巴特沃斯与高斯低通/高通传递函数的特性差异，能从空间域 $\operatorname{sinc}$ 旁瓣角度解释理想滤波器的振铃效应。</li>
+</ul>
+${callout('b-ch4-intro-note','编程与符号约定','本章讨论的频率域滤波器 H(u,v) 均为非负实值中心对称矩阵（只按比例缩放各频点模长，不改变相位）。编写 MATLAB / Python 代码时务必保持移位配对：正变换后用 fftshift 将零频移至中心与 H 相乘，逆变换 ifft2 前必须先调用 ifftshift 还原至四角，最后取 real 消除浮点舍入虚部并裁剪左上角 M×N 原图区域。')}
+`));
+
 cp('4','1','fourier-series','离散傅里叶变换的理论基础','傅里叶级数展开 · 连续与离散时间变换 · 采样混叠与 DFT',reading(H`
 <p data-block-id="b-5594bbcb201c4425">频率域图像处理从一个奇妙又朴素的想法出发：<strong>无论一个信号看起来多么复杂曲折，能不能把它拆解成若干个简单正弦波、余弦波的叠加？</strong>如果能拆开，原本在像素网格上纠缠不清的周期条纹、柔和背景与锐利边缘，就会按“变化快慢（频率）”各就各位。本节从<strong>连续周期信号的傅里叶级数分解</strong>出发，依次过渡到连续傅里叶变换（FT）、离散时间傅里叶变换（DTFT），直至本章将广泛用于数字图像的<strong>离散傅里叶变换（DFT）</strong>。</p>
 ${callout('b-ch4-reading-guide','阅读路标：如何轻松跨过数学门槛？','初次接触傅里叶体系的同学不必在连续积分细节上纠结。第一遍阅读只需抓牢三个核心直觉：① 求频率系数本质上就是像三维向量求坐标一样做“正交基内积投影”；② 对连续图像做空间采样，会导致频谱周期性重复（采样太稀就会混叠）；③ 有限像素阵列最终使用的是求和形式的 DFT。')}
@@ -49,12 +114,16 @@ ${formula('b-ac7510a3c95f44ab',H`\operatorname{Re}X[k]=\sum_{n=0}^{99}x[n]\cos\!
 <p data-block-id="b-dft-formula-intro">用欧拉公式 $\cos\theta - j\sin\theta = e^{-j\theta}$ 把刚才的余弦求和（实部）与负正弦求和（虚部）拼成一个复数，离散傅里叶正变换（DFT）与逆变换（IDFT）的公式便水到渠成：</p>
 ${formula('b-d38ce5766ff3493e',H`X[k]=\sum_{n=0}^{N-1}x[n]e^{-j2\pi kn/N},\qquad x[n]=\frac1N\sum_{k=0}^{N-1}X[k]e^{j2\pi kn/N}`)}
 <p data-block-id="b-a16f6286a2fd42dc">在正变换中，$n$ 是输入样本的位置下标，$k$ 是正在探测的<strong>频率</strong>下标（表示在全长 $N$ 个点内震荡 $k$ 周）。尽管这个公式乍看符号繁多，但仔细观察就会发现：一旦序列长度 $N$ 和当前要计算的频率点 $k$ 固定下来，随着 $n=0,1,\ldots,N-1$ 变化算出的那一串复指数 $e^{-j2\pi kn/N}$，不过是一组均匀分布在<strong>复平面单位圆</strong>上的固定权重系数，拿它们和输入序列 $x[n]$ 做一次内积点乘，就得到了 $X[k]$。写成 MATLAB 代码其实只有短短三四行：</p>
-${keyCode('b-code-dft-core','按定义直接计算单个频率点 X[k]',H`N = numel(x);
+${codeExample('b-code-dft-core', {
+  title: '按定义直接计算单个频率点 X[k] 与内置 FFT 对照',
+  matlab: {
+    filename: 'dft_definition_vs_fft.m',
+    key: H`N = numel(x);
 n = 0:N-1;
 k = 2;                         % 指定要探测的频率下标 k
 basis = exp(-1j*2*pi*k*n/N);   % 单位圆上的复指数基向量
-Xk = sum(x .* basis);          % 逐项相乘再求和（内积投影）`,'把 k 从 0 循环到 N−1，就算出了全部 N 个 DFT 系数，结果与内置 fft(x) 完全一致。')}
-${fullCode('b-code-dft-idft','展开完整 MATLAB 代码：对照手写 DFT/IDFT 定义与内置 fft/ifft',H`% ===== 输入 4 点测试序列 =====
+Xk = sum(x .* basis);          % 逐项相乘再求和（内积投影）`,
+    full: H`% ===== 输入 4 点测试序列 =====
 x = [1, 2, 4, 4];
 N = numel(x);
 n = 0:N-1;
@@ -79,7 +148,42 @@ end
 % ===== 4. 调用 IFFT 恢复原序列并核对数值误差 =====
 x_recovered = ifft(X);
 fprintf('DFT 定义与 fft 的最大差异：%.3g\n', max(abs(X_by_definition - X)));
-fprintf('IDFT 定义与 ifft 的最大差异：%.3g\n', max(abs(x_by_definition - x_recovered)));`,'运行可见两者差异在 10⁻¹⁵ 浮点机器精度量级：FFT 改变的只是计算速度，数学结果与 DFT 定义完全等同。')}
+fprintf('IDFT 定义与 ifft 的最大差异：%.3g\n', max(abs(x_by_definition - x_recovered)));`,
+    env: '基础 MATLAB 即可运行：可见定义求和与内置 fft 的差异在 10⁻¹⁵ 机器精度量级。',
+    note: '把 k 从 0 循环到 N−1，就算出了全部 N 个 DFT 系数，结果与内置 fft(x) 完全一致。'
+  },
+  python: {
+    filename: 'dft_definition_vs_fft.py',
+    env: '仅依赖 numpy：pip install numpy',
+    key: H`N = len(x)
+n = np.arange(N)
+k = 2                                   # 指定要探测的频率下标 k
+basis = np.exp(-1j * 2 * np.pi * k * n / N)
+Xk = np.sum(x * basis)                  # 复指数基向量内积投影`,
+    full: H`import numpy as np
+
+x = np.array([1, 2, 4, 4], dtype=float)
+N = len(x)
+n = np.arange(N)
+
+# 1. 按求和定义逐项计算 DFT
+X_by_def = np.array([np.sum(x * np.exp(-1j * 2 * np.pi * k * n / N)) for k in range(N)])
+
+# 2. 调用 NumPy 快速傅里叶变换
+X_fft = np.fft.fft(x)
+
+# 3. 按求和定义逐项计算 IDFT 并与 np.fft.ifft 核对
+k_idx = np.arange(N)
+x_by_def = np.array([np.sum(X_fft * np.exp(1j * 2 * np.pi * k_idx * n0 / N)) / N for n0 in range(N)])
+x_ifft = np.fft.ifft(X_fft)
+
+for k in range(N):
+    print(f'k={k}: X[k] = {X_by_def[k]:.4f}, |X[k]| = {np.abs(X_by_def[k]):.4f}')
+print('DFT 定义与 np.fft.fft 最大差异:', np.max(np.abs(X_by_def - X_fft)))
+print('IDFT 定义与 np.fft.ifft 最大差异:', np.max(np.abs(x_by_def - x_ifft)))`,
+    note: 'NumPy 的 np.fft.fft / ifft 与教材及 MATLAB 采用完全一致的正逆变换归一化约定（1/N 放在逆变换前）。'
+  }
+})}
 
 <h2 data-block-id="b-23e5c12c924c47d2">3. 为什么必须同时保留正弦虚部？（相位与共轭对称）</h2>
 <p data-block-id="b-b7749d80daf34954">这里顺便回答一个关键疑问：如果只拿余弦波 $\cos(2\pi kn/N)$ 去投影，遇到像分量 2 那样纯正弦的 $2\sin(2\pi\cdot 4n/100)$，一乘一加居然等于 $0$，整条波就漏检了！哪怕是对带初相 $\pi/3$ 的分量 1，只看余弦投影也无从得知波形左右平移了多少角度。唯有让余弦（实部）和负正弦（虚部）配成复数协同工作，才能完整锁定该频率分量的<strong>振幅 $A_k$</strong> 与<strong>初相位 $\phi_k$</strong>。</p>
@@ -93,8 +197,33 @@ ${formula('b-d48f3ae2f56440a9',H`A_k=\frac{2}{N}|X[k]|,\qquad \phi_k=\operatorna
 <li data-block-id="b-4pt-k0">当 $k=0$（直流分量）时，四个权重全是 $e^0 = 1$，直接把样本加起来：$X[0] = 1 + 2 + 4 + 4 = 11$；</li>
 <li data-block-id="b-4pt-k1">当 $k=1$ 时，权重依次转 $90^\circ$ 取 $1, -j, -1, j$，逐项相乘相加：$X[1] = 1(1) + 2(-j) + 4(-1) + 4(j) = -3 + 2j$。</li>
 </ul>
-<p data-block-id="b-one-dft-intro">剩下的 $X[2]$ 和 $X[3]$ 是多少（别忘了还可以直接用共轭对称性秒出 $X[3]=X^*[1]$！）？先心算一下，再点击下方实验按钮核对完整结果：</p>
-`)+lab('dft-lab','四点序列 [1, 2, 4, 4] 的 DFT 手算核对','先独立写出 k = 0, 1, 2, 3 四个复数系数，再点击“查看完整解答”对照各频点的复数值、模长及 IDFT 逆变换验证。')+reading(H`
+<p data-block-id="b-one-dft-intro">剩下的 $X[2]$ 和 $X[3]$ 是多少（别忘了还可以直接用共轭对称性秒出 $X[3]=X^*[1]$！）？先独立动笔写出完整结果，再点击下方按钮展开核对：</p>
+${exercise('dft-4pt', {
+  badge: '手算推演题',
+  title: '四点离散序列 x = [1, 2, 4, 4] 的 DFT 完整手算与逆变换核对',
+  prompt: H`
+    <p>对长度 $N = 4$ 的实序列 $x = [1, 2, 4, 4]$，按一维 DFT 正变换公式：</p>
+    ${formula('b-ex-dft4-eq', H`X[k] = \sum_{n=0}^{3} x[n]\,e^{-j2\pi kn/4},\qquad k = 0, 1, 2, 3`)}
+    <p>试分别写出 $X[0],\, X[1],\, X[2],\, X[3]$ 的复数值及对应的幅值 $|X[k]|$，并检验 $\frac{1}{4}\sum_{k=0}^{3} X[k]$ 是否还原首项 $x[0]=1$。</p>
+  `,
+  hint: '当 k = 2 时，旋转因子 e^{−jπn} = (−1)ⁿ 依次为 [1, −1, 1, −1]；当 k = 3 时，既可代入 [1, j, −1, −j]，也可直接用实序列共轭对称 X[4−1] = X*[1]。',
+  answer: H`
+    <p><strong>解：</strong>将 $N=4$ 时各频点在单位圆上的旋转因子逐项代入求和：</p>
+    <ul>
+      <li>$k=0$（权重 $[1, 1, 1, 1]$）：$X[0] = 1 + 2 + 4 + 4 = 11$；</li>
+      <li>$k=1$（权重 $[1, -j, -1, j]$）：$X[1] = 1 - 2j - 4 + 4j = -3 + 2j$，幅值 $|X[1]| = \sqrt{(-3)^2 + 2^2} = \sqrt{13} \approx 3.606$；</li>
+      <li>$k=2$（奈奎斯特交替权重 $[1, -1, 1, -1]$）：$X[2] = 1 - 2 + 4 - 4 = -1$，幅值 $|X[2]| = 1$；</li>
+      <li>$k=3$（权重 $[1, j, -1, -j]$，或由共轭对称 $X[3] = X^*[1]$）：$X[3] = 1 + 2j - 4 - 4j = -3 - 2j$，幅值 $|X[3]| = \sqrt{13} \approx 3.606$。</li>
+    </ul>
+    ${table('b-ex-dft4-table', ['频率下标 k', '旋转因子序列 e^{−jπkn/2}', '复系数 X[k]', '幅值 |X[k]|'], [
+      ['0（直流）', '[1, 1, 1, 1]', '11', '11'],
+      ['1（基频）', '[1, −j, −1, j]', '−3 + 2j', '√13 ≈ 3.606'],
+      ['2（最高频）', '[1, −1, 1, −1]', '−1', '1'],
+      ['3（共轭负基频）', '[1, j, −1, −j]', '−3 − 2j', '√13 ≈ 3.606']
+    ])}
+    <p><strong>IDFT 首项核验：</strong>当 $n=0$ 时逆变换所有旋转因子均为 $1$，故 $x[0] = \frac{1}{4}(X[0]+X[1]+X[2]+X[3]) = \frac{1}{4}(11 - 3 + 2j - 1 - 3 - 2j) = \frac{4}{4} = 1$，虚部精准抵消，与原序列首项严丝合缝。</p>
+  `
+})}
 <p data-block-id="b-ch4-mental-dft-lead">你可能不相信，一些特殊情况下的 DFT 可以直接口算——哪怕序列长度扩展到 8 点甚至更长，只要抓住直流项（$k=0$）与最高频奈奎斯特项（$k=N/2$）在单位圆上的特殊旋转因子，完全不用列任何三角函数就能一秒心算出来。试试下面这道题：</p>
 ${quiz('dft-8pt-mental','给定长度为 N = 8 的整数序列 x = [3, 1, 4, 2, 5, 1, 2, 2]，试直接口算它的直流分量 X[0] 与最高频分量 X[4] 分别是多少？',['X[0] = 20，X[4] = 8','X[0] = 20，X[4] = -8','X[0] = 10，X[4] = 8 - 2j','X[0] = 20，X[4] = 4'],0,'口算规律：① 当 k = 0 时，旋转因子恒为 e⁰ = 1，故 X[0] 就是全部 8 项直接求和：3+1+4+2+5+1+2+2 = 20；② 当 k = N/2 = 4 时，旋转因子为 e^{−j2π·4n/8} = e^{−jπn} = (−1)ⁿ，即交替正负的 [1, −1, 1, −1, 1, −1, 1, −1]，完全没有虚部！只需把相邻两项两两相减再相加：(3−1)+(4−2)+(5−1)+(2−2) = 2+2+4+0 = 8。')}
 
@@ -160,7 +289,85 @@ ${lab("spectrum-reconstruct-lab","按幅度从大到小逐组叠加二维基函�
 <figure class="reading-figure" data-block-id="b-watermark-ppt-result"><img data-asset="sp-watermark-result" alt="写入频域水印后的空间图像"><figcaption>写入频域水印后的空间图像</figcaption></figure>
 <figure class="reading-figure" data-block-id="b-watermark-ppt-spectrum"><img data-asset="sp-watermark-spectrum" alt="含标记的对数幅度谱"><figcaption>做二维 FFT 后清晰浮现的对称水印字样</figcaption></figure></div>
 ${lab("spectrum-paint-lab","在频谱画布上亲手绘制对称数字水印","在第二幅“中心化对数幅度谱”上按住鼠标写字或画线（先试着画在外围高频区，再试着画在靠近中心低频区），对比反变换图像的外观变化与 10 倍放大的差值图。")}
-${quiz('spectrum-phase','如果完整保留一幅人物照片的二维 DFT 幅度谱 |F(u,v)|，但把所有频点的相位 φ(u,v) 全部清零后再做逆变换，能否看清原来的人物轮廓？',['能看清，幅度谱已经记录了主要结构','不能看清，失去相位对齐后各正弦波峰谷错位，原有空间边缘结构彻底瓦解'],1,'幅度只说明每种条纹有多强，相位才决定成千上万条正弦波在哪个空间坐标同相叠加拼出鼻子、眼睛和轮廓；丢掉相位后能量虽在，空间结构已完全丧失。')}</div>`);
+${quiz('spectrum-phase','如果完整保留一幅人物照片的二维 DFT 幅度谱 |F(u,v)|，但把所有频点的相位 φ(u,v) 全部清零后再做逆变换，能否看清原来的人物轮廓？',['能看清，幅度谱已经记录了主要结构','不能看清，失去相位对齐后各正弦波峰谷错位，原有空间边缘结构彻底瓦解'],1,'幅度只说明每种条纹有多强，相位才决定成千上万条正弦波在哪个空间坐标同相叠加拼出鼻子、眼睛和轮廓；丢掉相位后能量虽在，空间结构已完全丧失。')}
+${exercise('ch4-double-shift-bug', {
+  badge: '代码诊断题',
+  title: '频谱中心化排错：同时乘 (−1)^(x+y) 又调用 fftshift 会发生什么？',
+  prompt: H`<p>某同学在编写二维频谱可视化程序时，既按照教科书移位公式在空间域给图像乘上了棋盘符号因子 $(-1)^{x+y}$，又在变换后习惯性地调用了一次 <code>fftshift</code>（设图像高 $M$、宽 $N$ 均为偶数）：</p>
+    ${codeExample('b-ex-ch4-double-shift-code', {
+      title: '待诊断的频谱可视化代码片段（观察两处移位操作）',
+      matlab: {
+        filename: 'double_shift_bug_demo.m',
+        key: H`[M, N] = size(f);
+[X, Y] = meshgrid(0:N-1, 0:M-1);
+f_mod = f .* (-1).^(X + Y);               % 操作 ①：空域乘 (-1)^(x+y)
+F_vis = fftshift(fft2(f_mod));            % 操作 ②：频域再调用 fftshift
+imshow(log(1 + abs(F_vis)), []);`,
+        full: H`clear; close all;
+file = 'input.png';
+f = im2double(imread(file));
+if size(f, 3) == 3, f = rgb2gray(f); end
+[M, N] = size(f);
+M = M - mod(M, 2); N = N - mod(N, 2);     % 取偶数尺寸以便直观对照
+f = f(1:M, 1:N);
+
+[X, Y] = meshgrid(0:N-1, 0:M-1);
+f_mod = f .* (-1).^(X + Y);
+
+F_bug  = fftshift(fft2(f_mod));           % 错误：双重移位相互抵消，低频退回四角
+F_ok1  = fftshift(fft2(f));               % 正确写法 A：仅在频域用 fftshift
+F_ok2  = fft2(f_mod);                     % 正确写法 B：仅在空域乘 (-1)^(x+y)
+
+subplot(1, 3, 1); imshow(log(1 + abs(F_bug)), []); title('双重移位（低频重回四角）');
+subplot(1, 3, 2); imshow(log(1 + abs(F_ok1)), []); title('仅 fftshift（常规中心化）');
+subplot(1, 3, 3); imshow(log(1 + abs(F_ok2)), []); title('仅乘 (-1)^{x+y}（常规中心化）');`
+      },
+      python: {
+        filename: 'double_shift_bug_demo.py',
+        env: '仅依赖 numpy, pillow, matplotlib：pip install numpy pillow matplotlib',
+        key: H`M, N = f.shape
+X, Y = np.meshgrid(np.arange(N), np.arange(M))
+f_mod = f * ((-1.0) ** (X + Y))                   # 操作 ①：空域乘 (-1)^(x+y)
+F_vis = np.fft.fftshift(np.fft.fft2(f_mod))       # 操作 ②：频域再调用 fftshift
+plt.imshow(np.log1p(np.abs(F_vis)), cmap='gray')`,
+        full: H`import numpy as np
+from PIL import Image
+import matplotlib.pyplot as plt
+
+plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
+plt.rcParams['axes.unicode_minus'] = False
+
+f = np.array(Image.open('input.png').convert('L'), dtype=float) / 255.0
+M, N = f.shape[0] // 2 * 2, f.shape[1] // 2 * 2
+f = f[:M, :N]
+
+X, Y = np.meshgrid(np.arange(N), np.arange(M))
+f_mod = f * ((-1.0) ** (X + Y))
+
+F_bug = np.fft.fftshift(np.fft.fft2(f_mod))   # 错误：双重移位抵消
+F_ok1 = np.fft.fftshift(np.fft.fft2(f))       # 正确写法 A：仅用 fftshift
+F_ok2 = np.fft.fft2(f_mod)                    # 正确写法 B：仅空域乘 (-1)^(x+y)
+
+fig, axes = plt.subplots(1, 3, figsize=(11.5, 3.8))
+axes[0].imshow(np.log1p(np.abs(F_bug)), cmap='gray'); axes[0].set_title('双重移位（低频重回四角）')
+axes[1].imshow(np.log1p(np.abs(F_ok1)), cmap='gray'); axes[1].set_title('仅 fftshift（常规中心化）')
+axes[2].imshow(np.log1p(np.abs(F_ok2)), cmap='gray'); axes[2].set_title('仅乘 (-1)^(x+y)（常规中心化）')
+for ax in axes: ax.axis('off')
+plt.tight_layout()
+plt.show()`
+      }
+    })}
+    <p>运行后发现，得到的并不是中心明亮、四周渐暗的常规中心化频谱，反而<strong>四个角落异常明亮、正中央一片暗淡</strong>。请分析出现这一异常现象的原因，并说明应如何修正。</p>`,
+  hint: H`利用欧拉公式将 $(-1)^{x+y}$ 写成复指数 $e^{j\pi(x+y)} = e^{j2\pi(x\cdot\frac{N/2}{N} + y\cdot\frac{M/2}{M})}$，先看 <code>fft2(f_mod)</code> 算出的零频已经移到了哪个坐标，再想对它做一次四象限对角互换 <code>fftshift</code> 会移到哪里。`,
+  answer: H`<p><strong>原因分析（双重半周期移位相互抵消）</strong>：</p>
+    <ol>
+      <li><strong>空域乘 $(-1)^{x+y}$ 已经完成了中心化</strong>：由 $(-1)^{x+y} = e^{j\pi(x+y)} = e^{j2\pi\left(\frac{N/2}{N}x + \frac{M/2}{M}y\right)}$ 及二维 DFT 的频率平移性质，有
+      $$f[x,y](-1)^{x+y} \;\Longleftrightarrow\; F\!\left[u - \frac{N}{2},\, v - \frac{M}{2}\right]$$
+      因此执行完 <code>fft2(f_mod)</code> 时，零频直流项 $F[0,0]$ <strong>就已经位于矩阵正中心 $(N/2, M/2)$</strong> 了。</li>
+      <li><strong>再调用 <code>fftshift</code> 造成二次移位</strong>：<code>fftshift</code> 把四个象限对角互换，等价于在频域再循环平移一次 $(N/2, M/2)$。两次平移叠加后的总位移为 $(N/2 + N/2,\, M/2 + M/2) = (N, M)$；由于离散频谱以 $(N, M)$ 为周期（$F[u-N, v-M] = F[u, v]$），两次半周期移位恰好凑成整周期而<strong>完全抵消</strong>，中心低频又被重新搬回了四个角落，正中央反而变回了最高频 $(N/2, M/2)$。</li>
+    </ol>
+    <p><strong>修正方法</strong>：两种中心化手段<strong>二选一即可，切勿混用</strong>。实际编程推荐删去空域乘法，直接写 <code>F_vis = fftshift(fft2(f))</code>；若保留空域乘 <code>(-1).^(X + Y)</code>，则频域直接取 <code>fft2(f_mod)</code> 而不再调用 <code>fftshift</code>（可点击上方代码卡的“完整脚本 ↗”运行三图对照验证）。</p>`
+})}</div>`);
 
 cp('4','4','frequency-padding','卷积定理与补零','二维卷积定理 · 循环交叠伪影 · 最小补零尺寸与核中心对齐',reading(H`
 <p data-block-id="b-44ec4d38a38e4b2e">费力气把图像变换到频率域，真正的重头戏现在开场——<strong>二维卷积定理（2D Convolution Theorem）</strong>告诉我们：空间域里繁琐的二维滑动窗口卷积 $f * h$，变换到频率域后居然变成了极其简单的<strong>同位置逐元素相乘 $F \cdot H$</strong>！</p>
@@ -177,7 +384,16 @@ ${formula('b-padding-min-formula',H`P \ge A + C - 1,\qquad Q \ge B + D - 1`)}
 <p data-block-id="b-double-padding-note">例如用 $7\times 7$ 高斯核在频域滤 $512\times 512$ 图像，至少需补零到 $518\times 518$（此时频域核 $H(u,v)$ 的尺寸同样是 $518\times 518$！）。而下一节我们直接在频率域用公式写出理想、巴特沃斯或高斯传递函数 $H(u,v)$ 时，对应的空间响应往往遍布整个画布，工程上统一采用<strong>双倍尺寸补零（$P=2M,\; Q=2N$）</strong>，滤波完成后再把左上角 $M\times N$ 的原图区域裁剪出来，就能干净地抑制周期边界串扰。</p>
 <h3 data-block-id="b-574a9beb304748e1">MATLAB 实战细节：空间核转频域时的中心原点对齐</h3>
 <p data-block-id="b-67813b0910644040">如果把一个 $15\times 15$ 的空间高斯核放到大画布左上角 <code>1:15, 1:15</code> 后直接 <code>fft2</code>，核的正中心其实落在 <code>(8, 8)</code> 而不是 DFT 认定的零位移原点 <code>(1, 1)</code>，滤出来的图像就会整体向右下偏移 7 个像素。如下方代码所示，用 <code>circshift(kernel_pad, [-7, -7])</code>（或直接调用 MATLAB 的 <code>psf2otf</code> 函数）把核中心平移对齐到 <code>(1, 1)</code>，空域卷积与频域相乘的结果就能逐像素精确对齐：</p>
-${fullCode('b-padding-kernel-wrong-code','展开 MATLAB 代码：复现白色矩形边界交叠与核中心对齐',H`clear; close all;
+${codeExample('b-padding-kernel-wrong-code', {
+  title: '复现白色矩形边界交叠与核中心对齐',
+  matlab: {
+    filename: 'padding_kernel_wrong_code_demo.m',
+    key: H`P = 142; Q = 142;                              % P >= A + C - 1 (128 + 15 - 1)
+f_pad = zeros(P, Q); f_pad(1:128, 1:128) = image;
+h_pad = zeros(P, Q); h_pad(1:15, 1:15) = kernel;
+h_pad = circshift(h_pad, [-7, -7]);            % 将 15×15 核中心 (8,8) 对齐至原点 (1,1)
+g = real(ifft2(fft2(f_pad) .* fft2(h_pad)));   % 频域相乘逆变换，再取 g(1:128, 1:128)`,
+    full: H`clear; close all;
 
 % 1. 构造 128×128 双白块测试图（紧贴左右边界）
 image = zeros(128, 128);
@@ -212,7 +428,10 @@ function kernel = gaussian_kernel(sigma, kernel_size)
     [x, y] = meshgrid(-r:r, -r:r);
     kernel = exp(-(x.^2 + y.^2) / (2 * sigma^2));
     kernel = kernel / sum(kernel, 'all');
-end`,'对比第二幅与第三幅子图左侧边缘，可以非常直观地看到未补零时右侧白块渗过来的灰影是如何被补零彻底消除的。')}
+end`,
+    env: '对比第二幅与第三幅子图左侧边缘，可以非常直观地看到未补零时右侧白块渗过来的灰影是如何被补零彻底消除的。'
+  }
+})}
 `));
 
 cp('4','5','frequency-filters','图像的频率域滤波','六步频域滤波流程 · 理想/巴特沃斯/高斯低通与高通 · 振铃效应溯源',reading(H`
@@ -231,25 +450,35 @@ cp('4','5','frequency-filters','图像的频率域滤波','六步频域滤波流
 </ol></div>
 <div class="image-triple"><figure class="reading-figure" data-block-id="b-frequency-process-p64"><img data-asset="sp-filter-process-p64" alt="第1步补零后的图像"><figcaption>步骤 1：图像补零至 2M×2N</figcaption></figure><figure class="reading-figure" data-block-id="b-frequency-process-p65"><img data-asset="sp-filter-process-p65" alt="第2步中心化后的频谱"><figcaption>步骤 2：FFT 并中心化频谱 F</figcaption></figure><figure class="reading-figure" data-block-id="b-frequency-process-p66"><img data-asset="sp-filter-process-p66" alt="第3步高斯低通传递函数"><figcaption>步骤 3：中心对称低通函数 H</figcaption></figure></div>
 <div class="image-triple"><figure class="reading-figure" data-block-id="b-frequency-process-p67"><img data-asset="sp-filter-process-p67" alt="第4步频域逐点相乘结果"><figcaption>步骤 4：逐点相乘 G = H .* F</figcaption></figure><figure class="reading-figure" data-block-id="b-frequency-process-p68"><img data-asset="sp-filter-process-p68" alt="第5步逆变换后的补零图"><figcaption>步骤 5：逆变换回 2M×2N 空域</figcaption></figure><figure class="reading-figure" data-block-id="b-frequency-process-p69"><img data-asset="sp-filter-process-p69" alt="第6步裁剪回原尺寸结果"><figcaption>步骤 6：裁剪左上角还原 M×N</figcaption></figure></div>
-${keyCode('b-code-frequency-filter-core','六步频域滤波的核心 MATLAB 骨架',H`[M, N] = size(f); P = 2*M; Q = 2*N;
+
+<h2 data-block-id="b-low-pass-heading">2. 三种经典径向低通滤波器（ILPF、BLPF、GLPF）</h2>
+<p data-block-id="b-bcf2ee18147f4077">因为图像里的平缓色块集中在中心低频，尖锐边缘和噪点分布在四周高频，所以<strong>保留中心低频、衰减外围高频的低通滤波器（Lowpass Filter）</strong>就能起到平滑去噪的作用。设频点 $(u,v)$ 到频谱中心的距离为 $D(u,v)$，以截止频率 $D_0$ 控制通带半径，最常用的三种低通滤波器（理想、巴特沃斯、高斯）响应都只取决于半径 $D$ 而与角度无关，因此统称为<strong>径向滤波器</strong>。其中理想低通的形式最简单、最容易理解——你可以把它想象成平面上的矩形门函数绕着纵轴旋转一周扫出来的圆柱台；而巴特沃斯（由阶数 $n$ 控制陡峭度）和高斯低通则是边缘平滑滑落的钟形曲面：</p>
+${formula('b-ed84970a8edb40e0',H`H_{\mathrm{ILPF}}(D)=\begin{cases}1,&D\le D_0\\0,&D > D_0\end{cases},\qquad H_{\mathrm{BLPF}}(D)=\frac{1}{1+(D/D_0)^{2n}},\qquad H_{\mathrm{GLPF}}(D)=e^{-D^2/(2D_0^2)}`)}
+<p data-block-id="b-d9798c7e41954d13">注意在恰好等于截止半径 $D=D_0$ 的圆周上：理想低通从 $1$ 垂直断崖跳到 $0$；巴特沃斯低通不论阶数 $n$ 取多少，响应恒为半功率点 $0.5$；高斯低通则平滑衰减至 $e^{-0.5}\approx 0.607$。把上式的高斯低通函数 $H_{\mathrm{GLPF}}(D)$ 代入第 1 小节的标准六步流程，即可写出完整的频率域低通滤波代码骨架，随后在下方交互实验中对比这三种低通滤波器处理字符测试图时的奇特差异：</p>
+${codeExample('b-code-frequency-filter-core', {
+  title: '标准六步频率域滤波骨架（以高斯低通 GLPF 为例）',
+  matlab: {
+    filename: 'frequency_glpf_6steps.m',
+    key: H`[M, N] = size(f); P = 2*M; Q = 2*N;
 F = fftshift(fft2(f, P, Q));          % 步骤1+2：自动补零至 P×Q 并中心化
-H = makeFilter(P, Q, D0);             % 步骤3：构造 P×Q 中心对称滤波器
+H = exp(-(D.^2) ./ (2 * D0^2));       % 步骤3：构造 P×Q 中心对称高斯低通 H
 G = H .* F;                           % 步骤4：频域逐元素相乘
 gp = real(ifft2(ifftshift(G)));       % 步骤5：去中心化后逆变换取实部
-g = gp(1:M, 1:N);                     % 步骤6：裁剪回原图像尺寸`,'fft2(f, P, Q) 会自动在右下方补零至 P×Q；逆变换前务必先用 ifftshift 把零频移回左上角。')}
-${fullCode('b-code-frequency-filter-full','展开完整可运行 MATLAB 代码：按标准六步实现高斯低通滤波',H`imagePath = 'input.png';              % 替换为你的图像路径
+g = gp(1:M, 1:N);                     % 步骤6：裁剪左上角还原原图像尺寸`,
+    full: H`clear; clc; close all;
+imagePath = 'input.png';              % 替换为你的图像路径
 f = im2double(imread(imagePath));
 if ndims(f) == 3, f = rgb2gray(f); end
 
 [M, N] = size(f);
-P = 2 * M; Q = 2 * N;                 % 双倍画布尺寸
+P = 2 * M; Q = 2 * N;                 % 双倍画布尺寸防循环交叠
 
 % 建立以中心点为原点的频率距离网格 D(u,v)
 [u, v] = meshgrid((-floor(Q/2)):(ceil(Q/2)-1), ...
                   (-floor(P/2)):(ceil(P/2)-1));
 D = sqrt(u.^2 + v.^2);
 
-D0 = 50;                              % 截止频率（在 P×Q 网格上的像素半径；若换算为实验中的“周期/像素”，约等于 D0/P）
+D0 = 50;                              % 截止频率（在 P×Q 网格上的像素半径）
 H = exp(-(D.^2) ./ (2 * D0^2));       % 高斯低通传递函数 GLPF
 
 F = fftshift(fft2(f, P, Q));
@@ -257,12 +486,56 @@ G = H .* F;
 gp = real(ifft2(ifftshift(G)));
 g = gp(1:M, 1:N);
 
-figure; imshowpair(f, g, 'montage'); title('原图 vs. 六步频域高斯低通结果');`,'注：网页下方实验中的截止频率 D₀ 采用归一化单位“周期/像素”（取值 0.01~0.45），与代码中像素半径 D0 的换算关系为 D₀_归一化 = D0 / P。')}
+figure('Name', '六步频域高斯低通滤波');
+subplot(1, 3, 1); imshow(f);               title('输入灰度原图');
+subplot(1, 3, 2); imshow(log(1+abs(G)),[]);title('滤波后对数频谱');
+subplot(1, 3, 3); imshow(g);               title('裁剪还原低通结果');`,
+    env: '注：网页下方实验中的截止频率 D₀ 采用归一化单位“周期/像素”（取值 0.01~0.45），与代码中像素半径 D0 的换算关系为 D₀_归一化 = D0 / P。',
+    note: 'fft2(f, P, Q) 会自动在右下方补零至 P×Q；逆变换前务必先用 ifftshift 把零频移回左上角。'
+  },
+  python: {
+    filename: 'frequency_glpf_6steps.py',
+    env: '仅依赖 numpy, pillow, matplotlib：pip install numpy pillow matplotlib',
+    key: H`M, N = f.shape; P, Q = 2 * M, 2 * N
+F = np.fft.fftshift(np.fft.fft2(f, s=(P, Q)))     # 步骤1+2：右下补零至 P×Q 并中心化
+H = np.exp(-(D ** 2) / (2.0 * D0 ** 2))           # 步骤3：中心对称高斯低通传递函数
+G = H * F                                         # 步骤4：频域逐元素相乘
+gp = np.real(np.fft.ifft2(np.fft.ifftshift(G)))   # 步骤5：去中心化并逆变换取实部
+g = gp[:M, :N]                                    # 步骤6：裁剪左上角还原 M×N`,
+    full: H`import numpy as np
+from PIL import Image
+import matplotlib.pyplot as plt
 
-<h2 data-block-id="b-low-pass-heading">2. 三种经典径向低通滤波器（ILPF、BLPF、GLPF）</h2>
-<p data-block-id="b-bcf2ee18147f4077">因为图像里的平缓色块集中在中心低频，尖锐边缘和噪点分布在四周高频，所以<strong>保留中心低频、衰减外围高频的低通滤波器（Lowpass Filter）</strong>就能起到平滑去噪的作用。设频点 $(u,v)$ 到频谱中心的距离为 $D(u,v)$，以截止频率 $D_0$ 控制通带半径，最常用的三种低通滤波器（理想、巴特沃斯、高斯）响应都只取决于半径 $D$ 而与角度无关，因此统称为<strong>径向滤波器</strong>。其中理想低通的形式最简单、最容易理解——你可以把它想象成平面上的矩形门函数绕着纵轴旋转一周扫出来的圆柱台；而巴特沃斯（由阶数 $n$ 控制陡峭度）和高斯低通则是边缘平滑滑落的钟形曲面：</p>
-${formula('b-ed84970a8edb40e0',H`H_{\mathrm{ILPF}}(D)=\begin{cases}1,&D\le D_0\\0,&D > D_0\end{cases},\qquad H_{\mathrm{BLPF}}(D)=\frac{1}{1+(D/D_0)^{2n}},\qquad H_{\mathrm{GLPF}}(D)=e^{-D^2/(2D_0^2)}`)}
-<p data-block-id="b-d9798c7e41954d13">注意在恰好等于截止半径 $D=D_0$ 的圆周上：理想低通从 $1$ 垂直断崖跳到 $0$；巴特沃斯低通不论阶数 $n$ 取多少，响应恒为半功率点 $0.5$；高斯低通则平滑衰减至 $e^{-0.5}\approx 0.607$。先在下方实验中对比这三种低通滤波器处理字符测试图时的奇特差异：</p>
+plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
+plt.rcParams['axes.unicode_minus'] = False
+
+f = np.array(Image.open('input.png').convert('L'), dtype=float) / 255.0
+M, N = f.shape
+P, Q = 2 * M, 2 * N
+
+u = np.arange(-Q // 2, Q - Q // 2)
+v = np.arange(-P // 2, P - P // 2)
+U, V = np.meshgrid(u, v)
+D = np.hypot(U, V)
+
+D0 = 50.0
+H = np.exp(-(D ** 2) / (2.0 * D0 ** 2))
+
+F = np.fft.fftshift(np.fft.fft2(f, s=(P, Q)))
+G = H * F
+gp = np.real(np.fft.ifft2(np.fft.ifftshift(G)))
+g = np.clip(gp[:M, :N], 0.0, 1.0)
+
+fig, axes = plt.subplots(1, 3, figsize=(11.5, 3.8))
+axes[0].imshow(f, cmap='gray');                  axes[0].set_title('输入灰度原图')
+axes[1].imshow(np.log1p(np.abs(G)), cmap='gray');axes[1].set_title('滤波后对数幅度谱')
+axes[2].imshow(g, cmap='gray');                  axes[2].set_title(f'六步频域高斯低通 (D0={D0:g})')
+for ax in axes: ax.axis('off')
+plt.tight_layout()
+plt.show()`,
+    note: 'np.fft.fft2(f, s=(P, Q)) 同样自动在数组右下侧补零扩展至 (P, Q)，注意去中心化必须调用 ifftshift（在奇数尺寸下与 fftshift 不同）。'
+  }
+})}
 ${lab('frequency-lowpass-lab','频域低通滤波对比：理想、巴特沃斯与高斯','保持默认字符测试图与 D₀ = 0.08，依次切换“理想”“巴特沃斯（试着把阶数 n 从 1 调到 8）”和“高斯”，重点观察字母 a 和白色方块四周是否出现一圈圈虚假波纹！')}
 `)+reading(H`
 <h2 data-block-id="b-dc83ec98d7ba4eb6">3. 破案“振铃效应（Ringing）”：为什么一刀切的理想低通反而画蛇添足？</h2>
@@ -276,4 +549,88 @@ ${formula('b-high-pass-complement-formula',H`H_{\mathrm{HP}}(u,v)=1-H_{\mathrm{L
 ${lab('frequency-highpass-lab','频域高通滤波与边缘提取实验','切换三种高通滤波器并调节截止频率 D₀，观察中心直流被挖空后的滤波频谱，以及反变换图像中凸显出的边缘轮廓（留意理想高通同样伴随边缘振铃）。')}
 <p data-block-id="b-f5eb70c7b39f43bf">注意，由于高通滤波器在原点处 $H_{\mathrm{HP}}(0,0)=0$，整幅图像的平均亮度被清零，反变换结果既有正值也有负值。为了便于可视化，高通滤波实验部分我们采用零中心显示，即数值 $0$ 可视化为 $128$ 级别的灰（正值偏亮、负值偏暗）；这与 3.10 节显示拉普拉斯响应的做法完全一致（实际上，拉普拉斯算子搬到频域正是简洁的抛物面高通 $H(u,v)=-4\pi^2 D^2(u,v)$！）。</p>
 ${quiz('frequency-constant','一幅所有像素值全相等的非零常量灰度图，在理想周期边界下通过 H(0,0) = 0 的纯高通滤波器，输出图像是什么？',['仍然是原来的常量灰度图','全零图像（所有像素值均为 0）','亮度翻倍的常量图'],1,'常量图像没有任何空间起伏，它的全部能量 100% 集中在零频直流项 F(0,0) 上，其余频率全为 0；高通滤波器令 H(0,0) = 0 把唯一的直流项也抹掉了，因此逆变换结果恒为 0。')}
+${exercise('ch4-ilpf-workflow', {
+  badge: '综合简答与编程题',
+  title: '512 × 512 图像的理想低通滤波（ILPF）完整流程描述',
+  prompt: H`<p>设有一张尺寸为 $512\times 512$ 的灰度图像，现希望使用截止频率 $D_0 = 100$（按补零扩展后频率网格上的距离计）的<strong>理想低通滤波器（ILPF）</strong>对该图像进行频率域滤波。请按先后顺序完整描述滤波的具体步骤，并写出核心实现代码。</p>`,
+  hint: H`围绕“双倍补零防交叠 → 正变换与中心化 → 构造理想圆盘掩膜相乘 → 逆移位、逆变换取实部并裁回左上角原尺寸”四个关键环节组织表述，留意补零后画布尺寸变为 $1024\times 1024$。`,
+  answer: H`<p>按题设截止频率 $D_0 = 100$ 定义在补零后的 $1024\times 1024$ 频率网格上，完整步骤如下：</p>
+    <ol>
+      <li><strong>转浮点与双倍补零</strong>：将 $512\times 512$ 输入灰度图像转为双精度浮点型（<code>double</code>），在图像右侧和下侧补零扩展至 $1024\times 1024$（原图位于左上角 <code>1:512, 1:512</code>），以避免循环卷积边界交叠误差。</li>
+      <li><strong>计算中心化频谱与频率距离网格</strong>：对补零图像执行二维 DFT 并调用 <code>fftshift</code> 将零频移至中心；同时在 $[-512, 511]\times[-512, 511]$ 频率坐标网格上计算各频点到中心的欧氏距离 $D(u,v) = \sqrt{u^2 + v^2}$。</li>
+      <li><strong>构造理想低通传递函数并逐元素相乘</strong>：令圆盘内 $D(u,v) \le 100$ 处 $H(u,v) = 1$、其余位置 $H(u,v) = 0$，将 $H(u,v)$ 与中心化频谱 $F(u,v)$ 逐元素相乘得 $G(u,v) = F(u,v)\cdot H(u,v)$。（注：若截止频率原本按未补零 $512\times 512$ 频率格点给定，补零到 $1024\times 1024$ 后截止半径须同步乘 $2$ 换算，避免改变实际截止频率。）</li>
+      <li><strong>逆移位、逆 DFT 取实部并裁剪还原</strong>：对乘积频谱先做 <code>ifftshift</code> 去中心化，再做二维逆 DFT <code>ifft2</code> 并取实部 <code>real</code> 消除数值舍入虚部，最后裁剪左上角 $512\times 512$ 区域即得滤波图像。</li>
+    </ol>
+    ${codeExample('b-ex-ch4-ilpf-code', {
+      title: '512 × 512 图像理想低通滤波（D₀ = 100）标准实现',
+      matlab: {
+        filename: 'ilpf_512_demo.m',
+        key: H`f = double(image);                           % 512×512 输入图像转浮点
+fp = zeros(1024, 1024); fp(1:512, 1:512) = f;% 步骤 1：右下补零至 1024×1024
+F = fftshift(fft2(fp));                      % 步骤 2：计算中心化频谱
+[U, V] = meshgrid(-512:511, -512:511);
+H = double(hypot(U, V) <= 100);              % 步骤 3：D <= 100 处 H=1，其余为 0
+gp = real(ifft2(ifftshift(F .* H)));         % 步骤 4：逆移位、逆 DFT 并取实部
+g = gp(1:512, 1:512);                        % 裁回原尺寸 512×512`,
+        full: H`clear; close all;
+file = 'input.png';
+image = imread(file);
+if size(image, 3) == 3, image = rgb2gray(image); end
+image = imresize(image, [512 512]);
+
+f = double(image);
+assert(isequal(size(f), [512 512]));
+fp = zeros(1024, 1024);
+fp(1:512, 1:512) = f;
+
+F = fftshift(fft2(fp));
+[U, V] = meshgrid(-512:511, -512:511);
+H = double(hypot(U, V) <= 100);
+
+gp = real(ifft2(ifftshift(F .* H)));
+g = gp(1:512, 1:512);
+
+subplot(1, 3, 1); imshow(f, [0 255]);              title('512×512 输入原图');
+subplot(1, 3, 2); imshow(log(1 + abs(F .* H)), []);title('ILPF 截断后对数频谱');
+subplot(1, 3, 3); imshow(g, [0 255]);              title('理想低通结果 (D0 = 100)');`
+      },
+      python: {
+        filename: 'ilpf_512_demo.py',
+        env: '仅依赖 numpy, pillow, matplotlib：pip install numpy pillow matplotlib',
+        key: H`f = np.asarray(image, dtype=float)           # 512×512 输入图像转浮点
+fp = np.zeros((1024, 1024), dtype=float); fp[:512, :512] = f
+F = np.fft.fftshift(np.fft.fft2(fp))         # 步骤 2：计算中心化频谱
+U, V = np.meshgrid(np.arange(-512, 512), np.arange(-512, 512))
+H = (np.hypot(U, V) <= 100).astype(float)    # 步骤 3：构造 D0=100 理想低通掩膜
+gp = np.real(np.fft.ifft2(np.fft.ifftshift(F * H)))
+g = gp[:512, :512]                           # 步骤 4：取实部并裁回 512×512`,
+        full: H`import numpy as np
+from PIL import Image
+import matplotlib.pyplot as plt
+
+plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
+plt.rcParams['axes.unicode_minus'] = False
+
+img = Image.open('input.png').convert('L').resize((512, 512))
+f = np.asarray(img, dtype=float)
+fp = np.zeros((1024, 1024), dtype=float)
+fp[:512, :512] = f
+
+F = np.fft.fftshift(np.fft.fft2(fp))
+U, V = np.meshgrid(np.arange(-512, 512), np.arange(-512, 512))
+H = (np.hypot(U, V) <= 100).astype(float)
+
+gp = np.real(np.fft.ifft2(np.fft.ifftshift(F * H)))
+g = np.clip(gp[:512, :512], 0, 255)
+
+fig, axes = plt.subplots(1, 3, figsize=(11.5, 3.8))
+axes[0].imshow(f, cmap='gray', vmin=0, vmax=255);  axes[0].set_title('512×512 输入原图')
+axes[1].imshow(np.log1p(np.abs(F * H)), cmap='gray'); axes[1].set_title('ILPF 截断后对数频谱')
+axes[2].imshow(g, cmap='gray', vmin=0, vmax=255);  axes[2].set_title('理想低通结果 (D0 = 100)')
+for ax in axes: ax.axis('off')
+plt.tight_layout()
+plt.show()`
+      }
+    })}`
+})}
 `));

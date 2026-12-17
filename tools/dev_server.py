@@ -43,7 +43,6 @@ SCRIPT_ORDER = [
     'src/chapters/ch09-morphology.js',
     'src/chapters/ch10-segmentation.js',
     'src/chapters/ch11-features.js',
-    'src/chapters/ch12-review.js',
     'src/framework/assemble-book.js',
     'src/framework/textbook-references.js',
     'src/labs/spatial-labs.js',
@@ -83,13 +82,17 @@ def compute_revision() -> str:
 
 def build_live_index_html() -> bytes:
     manifest = json.loads((ROOT / 'assets' / 'manifest.json').read_text(encoding='utf-8'))
-    assets_map = {
-        item['id']: {
+    assets_map = {}
+    for item in manifest:
+        entry = {
             'src': f"/assets/images/{item['file']}",
             'label': item['label'],
         }
-        for item in manifest
-    }
+        if item.get('source_url'):
+            entry['sourceUrl'] = item['source_url']
+        if item.get('source_name'):
+            entry['sourceName'] = item['source_name']
+        assets_map[item['id']] = entry
     meta = {
         'id': BOOK_ID,
         'title': '数字图像处理',

@@ -1,12 +1,108 @@
-.key-code{margin:22px 0;padding:14px 16px;background:#f7f9f5;border:1px solid #dce5dd;border-left:3px solid var(--teal)}
-.key-code-label{font-size:12px;font-weight:600;color:#48675a;margin-bottom:10px}
-.key-code pre{margin:0;background:#fff}
-.key-code-note{font-size:11px;color:var(--muted);line-height:1.8;margin:9px 0 0}
-.code-disclosure{background:#fbfcfa}
-.code-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:9px;color:var(--muted);font-size:11px}
-.code-toolbar button{font-size:11px;padding:4px 10px;white-space:nowrap}
-.code-disclosure pre{margin:0;tab-size:4}
-.question-box{padding:16px 18px;background:#f7f9f5;border:1px solid #dce5dd;border-left:3px solid var(--teal);line-height:1.9}
-.formula-inline{padding:9px 12px;background:#fff;border:1px solid #e4e9e4;font:13px/1.8 Consolas,monospace;overflow-x:auto}
-.dft-answer{margin-top:15px;padding:13px 15px;background:#fbfcfa;border:1px solid #dce5dd}
-@media(max-width:560px){.code-toolbar{align-items:flex-start;flex-direction:column;gap:8px}.code-toolbar button{width:100%}}
+/* ==================== 标准代码组件（关键代码卡 + 完整脚本弹窗） ==================== */
+.code-card{margin:24px 0;background:#f7f9f6;border:1px solid #d8e2da;border-left:3px solid var(--teal);border-radius:6px;overflow:hidden;max-width:850px}
+.code-card-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:9px 14px;background:#eef3ee;border-bottom:1px solid #dde6df}
+.code-card-title{display:flex;align-items:center;gap:8px;min-width:0}
+.code-badge{font-size:10px;font-weight:700;letter-spacing:.8px;color:var(--teal);background:#dfece6;padding:2px 7px;border-radius:3px;white-space:nowrap}
+.code-card-title strong{font-size:12.5px;color:#27473e;font-weight:600}
+.code-card-tools{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.code-lang-switch{display:inline-flex;background:#dfe7e1;padding:2px;border-radius:5px;gap:2px}
+.code-lang-switch button{border:0;background:transparent;color:#4a6158;font-size:11px;font-weight:600;padding:3px 10px;border-radius:4px;line-height:1.4}
+.code-lang-switch button:hover{background:rgba(255,255,255,.55)}
+.code-lang-switch button.active{background:#fff;color:var(--teal);box-shadow:0 1px 2px rgba(24,54,44,.12)}
+.code-lang-single{font-size:10.5px;font-weight:600;color:#566e64;background:#e4ece6;padding:2px 8px;border-radius:4px}
+.code-tool-btn{font-size:11px;padding:3px 10px;border-radius:4px;background:#fff;border:1px solid #cad6ce;color:#2c4d43;line-height:1.45;white-space:nowrap}
+.code-tool-btn:hover{border-color:var(--teal);background:#f2f7f4}
+.code-tool-btn.code-open-full{background:var(--teal);color:#fff;border-color:var(--teal);font-weight:600}
+.code-tool-btn.code-open-full:hover{background:#125954;border-color:#125954}
+.code-card pre.code-key-pre{margin:0;padding:14px 16px;background:#fbfcfa;border:0;font:12.5px/1.82 Consolas,"JetBrains Mono","Courier New",monospace;color:#213d34;tab-size:4;overflow-x:auto}
+.key-code-note{font-size:11.5px;color:var(--muted);line-height:1.75;margin:0;padding:8px 15px 10px;background:#f3f6f2;border-top:1px solid #e3ebe4}
+
+/* “库函数使用”灰色系变体（与青绿系“核心代码/原理手写”形成清晰视觉区分） */
+.code-card.is-library{background:#f7f8fa;border-color:#d8dce3;border-left:3px solid #64707e}
+.code-card.is-library .code-card-head{background:#edf0f4;border-bottom-color:#dce0e7}
+.code-card.is-library .code-badge{color:#46515f;background:#dce1e8}
+.code-card.is-library .code-card-title strong{color:#2c3642}
+.code-card.is-library .code-lang-switch{background:#dce1e8}
+.code-card.is-library .code-lang-switch button{color:#525e6c}
+.code-card.is-library .code-lang-switch button.active{color:#2c3642}
+.code-card.is-library .code-lang-single{color:#505c6a;background:#e1e5ec}
+.code-card.is-library .code-tool-btn{border-color:#c8cfd8;color:#394452}
+.code-card.is-library .code-tool-btn:hover{border-color:#64707e;background:#f0f2f6}
+.code-card.is-library .code-tool-btn.code-open-full{background:#556170;color:#fff;border-color:#556170}
+.code-card.is-library .code-tool-btn.code-open-full:hover{background:#404b59;border-color:#404b59}
+.code-card.is-library pre.code-key-pre{background:#fafbfc;color:#28313b}
+.code-card.is-library .key-code-note{background:#f1f3f6;border-top-color:#e1e5ec;color:#5a6572}
+.code-card.is-library .tok-kw{color:#3c5473}
+
+#code-modal.is-library{border-color:#cbd1da}
+#code-modal.is-library .code-modal-head{background:#eef1f5;border-bottom-color:#dce1e8}
+#code-modal.is-library .code-modal-eyebrow{color:#556170}
+#code-modal.is-library .code-modal-title-wrap strong{color:#26303c}
+#code-modal.is-library .code-modal-env{background:#f5f6f9;border-bottom-color:#e1e5ec;color:#465260}
+#code-modal.is-library .code-lang-switch{background:#dce1e8}
+#code-modal.is-library .code-lang-switch button.active{color:#2c3642}
+#code-modal.is-library #code-modal-copy.primary{background:#556170;border-color:#556170;color:#fff}
+#code-modal.is-library #code-modal-copy.primary:hover{background:#404b59;border-color:#404b59}
+#code-modal.is-library #code-modal-pre{background:#fafbfc;color:#28313b}
+#code-modal.is-library .tok-kw{color:#3c5473}
+
+/* 轻量语法着色（MATLAB & Python 低饱和护眼配色） */
+.tok-com{color:#6f8479;font-style:italic}
+.tok-kw{color:#15655f;font-weight:600}
+.tok-str{color:#a8552b}
+.tok-num{color:#28598a}
+
+/* 完整实验脚本模态弹窗 */
+#code-modal{border:1px solid #cbd7cf;border-radius:9px;padding:0;max-width:860px;width:calc(100vw - 32px);max-height:86vh;background:#fff;color:var(--ink);box-shadow:0 18px 50px rgba(18,40,34,.28)}
+#code-modal::backdrop{background:rgba(19,36,31,.46);backdrop-filter:blur(1.5px)}
+.code-modal-box{display:flex;flex-direction:column;max-height:86vh}
+.code-modal-head{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 18px;background:#f3f6f2;border-bottom:1px solid #dce4de}
+.code-modal-title-wrap{min-width:0}
+.code-modal-eyebrow{display:block;font-size:10px;font-weight:700;letter-spacing:1.4px;color:var(--teal);margin-bottom:2px}
+.code-modal-title-wrap strong{font-size:15px;color:#1c3039}
+.code-modal-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.code-modal-actions button{font-size:11.5px;padding:5px 11px}
+.code-modal-env{padding:9px 18px;background:#edf4ef;border-bottom:1px solid #dce6df;font-size:11.5px;color:#35594e;line-height:1.6}
+.code-modal-body{overflow:auto;padding:0;background:#fbfcfa;flex:1}
+#code-modal-pre{margin:0;padding:14px 18px 16px 0;background:#fbfcfa;border:0;font:12.5px/1.82 Consolas,"JetBrains Mono","Courier New",monospace;color:#213d34;tab-size:4;counter-reset:codeline;white-space:pre;overflow-x:auto}
+#code-modal-pre .code-line{display:block;padding:0 16px 0 0}
+#code-modal-pre .code-line::before{counter-increment:codeline;content:counter(codeline);display:inline-block;width:42px;padding-right:12px;margin-right:12px;text-align:right;color:#93a39b;border-right:1px solid #e2e9e4;user-select:none;-webkit-user-select:none}
+
+/* ==================== 标准富媒体解答题组件（exercise） ==================== */
+.exercise{margin:28px 0;background:#fff;border:1px solid #d7e1da;border-left:3px solid #2b6f66;border-radius:7px;overflow:hidden;max-width:850px;box-shadow:0 3px 12px rgba(34,58,48,.05)}
+.exercise-head{padding:12px 18px;background:#f4f7f4;border-bottom:1px solid #e1e8e2;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.exercise-head h3{margin:0;font-size:14.5px;font-family:var(--serif);color:#1f3831;display:flex;align-items:center;gap:9px}
+.exercise-badge{font-family:var(--sans);font-size:10px;font-weight:700;letter-spacing:1px;color:#176d67;background:#dfece6;padding:2px 8px;border-radius:3px;white-space:nowrap}
+.exercise-prompt{padding:14px 18px 6px;font-size:14.5px;line-height:1.95}
+.exercise-prompt p{margin:8px 0}
+.exercise-actions{padding:8px 18px 15px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.exercise-actions button{font-size:12px;padding:6px 14px}
+.exercise-hint{margin:0 18px 14px;padding:10px 14px;background:#f8f5ec;border:1px solid #e6dec8;border-radius:5px;font-size:12.5px;color:#5c4d2c;line-height:1.8}
+.exercise-answer{padding:15px 18px 18px;background:#f8fbf9;border-top:1px dashed #cad8cf;font-size:14px;line-height:1.95}
+.exercise-answer-label{font-size:11px;font-weight:700;letter-spacing:1px;color:var(--teal);margin-bottom:8px}
+.exercise-answer-body p{margin:8px 0}
+.exercise-answer-body .code-card{margin:14px 0}
+.exercise-answer-body .reading-figure{margin:14px auto}
+
+/* SVG 弹窗放大适配与穿插式自测题闭合间距 */
+#svg-large{background:#fbfcfa;padding:14px;border-radius:6px;max-width:min(900px,88vw);max-height:78vh;overflow:auto;margin:0 auto}
+#svg-large svg{width:min(780px,82vw);height:auto;max-height:72vh;display:block;margin:0 auto}
+.reading-figure svg,.curve-card svg{cursor:zoom-in}
+.fig-source-link{display:inline-block;margin-left:6px;font-size:10.5px;color:#62786f;text-decoration:none;border-bottom:1px dotted #9eb0a7;line-height:1.3;white-space:nowrap}
+.fig-source-link:hover{color:var(--teal);border-bottom-color:var(--teal)}
+@media print{.fig-source-link{display:none}}
+.figure-stage .col-control,.figure-stage .col-baseline{margin-top:10px;padding:9px 11px 8px;background:#f5f8f5;border:1px solid #dce5de;border-radius:5px}
+.figure-stage .col-control .control{min-width:0;gap:5px}
+.figure-stage .col-control .control input[type=range]{margin:3px 0 3px}
+.figure-stage .col-subnote{font-size:11px;color:#5d7067;line-height:1.55;margin-top:2px}
+.figure-stage .col-baseline{font-size:11px;color:#5c6f66;line-height:1.65}
+.figure-stage .col-baseline strong{display:block;font-size:11px;color:#3d554b;margin-bottom:2px}
+@media print{.figure-stage .col-control{display:none}}
+.quiz:not(:last-child){border-bottom:1px solid var(--line);padding-bottom:22px;margin-bottom:28px}
+.quiz-question p{font-size:13px;margin:0 0 10px}
+.quiz-question .curve-card{max-width:240px;margin:12px 0}
+
+@media(max-width:560px){
+ .code-card-head,.code-modal-head{align-items:flex-start;flex-direction:column;gap:8px}
+ #code-modal-pre .code-line::before{width:32px;padding-right:8px;margin-right:8px}
+}

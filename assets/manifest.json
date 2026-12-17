@@ -1005,7 +1005,9 @@
     "mime": "image/jpeg",
     "label": "1920 年代巴特兰跨大西洋电缆传真系统收发原理示意图",
     "sha256": "16e37fcc3df732b9ebd17e53bb7b48124dc898d3f3e4b7d026865ea282be2ed5",
-    "bytes": 442631
+    "bytes": 442631,
+    "source_url": "https://commons.wikimedia.org/wiki/File:Science_and_Invention_April_1926_-_How_Photos_Are_Cabled_Across_Atlantic.png",
+    "source_name": "Wikimedia Commons"
   },
   {
     "id": "bartlane-tape",
@@ -1013,7 +1015,9 @@
     "mime": "image/png",
     "label": "巴特兰系统用于编码图像明暗等级的五孔电报穿孔纸带样本",
     "sha256": "268ba564fa3f44c4d80dc66b89aab1b5d5531133d3ed399bf3f9253abd4fae35",
-    "bytes": 207156
+    "bytes": 207156,
+    "source_url": "https://www.hffax.de/history/html/bartlane.html",
+    "source_name": "HF-Fax Archive"
   },
   {
     "id": "xray-narrow",
@@ -1021,7 +1025,9 @@
     "mime": "image/png",
     "label": "动态范围集中在 [82, 158] 的胸部 X 射线灰度图像（CC0 公共领域）",
     "sha256": "53e9ab339e7615ec173cacf7e8ca9b876cf1d1a1fce556a3aab03e6d68264512",
-    "bytes": 74794
+    "bytes": 74794,
+    "source_url": "https://commons.wikimedia.org/wiki/File:Normal_posteroanterior_(PA)_chest_radiograph_(X-ray).jpg",
+    "source_name": "Wikimedia Commons"
   },
   {
     "id": "building-fft-linear",
@@ -1086,5 +1092,37 @@
     "sha256": "0caf87cba1d51da4b1a4726d361d8d05c9df44d0a0015c28b8e01a1c74ffc2b0",
     "bytes": 25868,
     "label": "腐蚀与膨胀的对偶性几何图解：前景腐蚀后再取补集 (A ⊖ B)ᶜ 与先对背景取补再膨胀 Aᶜ ⊕ B̂ 完全等价"
+  },
+  {
+    "id": "watch-dpi-930",
+    "file": "watch-dpi-930.png",
+    "mime": "image/png",
+    "label": "(a) 930 dpi：精细印刷分辨率，表盘秒针刻度与微缩字母清晰锐利",
+    "sha256": "3e9486acc2c05dfa3cb1fde6d2c17b320e69f20b256d61c90d7e63b93a4f7cf5",
+    "bytes": 127938
+  },
+  {
+    "id": "watch-dpi-300",
+    "file": "watch-dpi-300.png",
+    "mime": "image/png",
+    "label": "(b) 300 dpi：常规激光打印分辨率，表盘主体清晰，极细微文字略软化",
+    "sha256": "fd309bba5a7ae22866011ac1be32213e4f550aebe4a1eeaa64ac959e38f626e0",
+    "bytes": 128455
+  },
+  {
+    "id": "watch-dpi-150",
+    "file": "watch-dpi-150.png",
+    "mime": "image/png",
+    "label": "(c) 150 dpi：指针斜边与表圈圆弧开始出现肉眼可见的阶梯锯齿",
+    "sha256": "240d491efedd6c0c31a587bc72b20a4b2bb724fbc13894039095849a3c2876b6",
+    "bytes": 134405
+  },
+  {
+    "id": "watch-dpi-72",
+    "file": "watch-dpi-72.png",
+    "mime": "image/png",
+    "label": "(d) 72 dpi：低采样密度，细刻度与小字彻底淹没在粗大像素方格中",
+    "sha256": "2a181f82edd90899cb26531c988e9f6250d87d711f7bd3e2d2aa66cdadca436e",
+    "bytes": 105939
   }
 ]

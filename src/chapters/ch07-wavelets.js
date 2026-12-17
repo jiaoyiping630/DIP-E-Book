@@ -1,6 +1,57 @@
 /* 第 7 章：小波与其他图像变换 */
 'use strict';
 
+cp('7','0','ch7-intro','正交变换与小波导读','更换基图像拼图 · 能量紧致化、时频局部化与多尺度分解',reading(H`
+<p data-block-id="b-ch7-intro-lead">第 4 章的傅里叶变换让我们第一次体会到“换一套坐标系看图像”的威力：把像素矩阵投影到二维正弦平面波上后，平缓背景与锐利边缘便按频率快慢分离开来。但随着任务走向高倍率图像压缩与保边去噪，傅里叶变换暴露出两处明显的不便：第一，它的系数是复数，且默认信号首尾周期硬接，在子块边界处极易激发出虚假高频；第二，每一条正弦波都从头铺到尾横跨整幅画面，<strong>频谱只告诉你“图里出现过哪些频率”，却弄丢了“高频突变究竟发生在画面的哪个位置”</strong>。</p>
+<p data-block-id="b-ch7-intro-thread">本章就顺着<strong>“能不能换一套更好的标准图案（正交基）来拆解图像？”</strong>这条线索，把散见于不同年代的实值正交变换与多尺度小波体系串成一条清晰的进化链：</p>
+
+<figure data-block-id="b-ch7-intro-svg" data-block-kind="object" class="reading-figure">
+<svg viewBox="0 0 740 144" style="width:100%;max-width:730px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="从全局复正弦基到实余弦基再到局部多尺度小波基的演进路线">
+  <defs>
+    <marker id="ch7-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M1 1L9 5L1 9Z" fill="#176d67"/>
+    </marker>
+  </defs>
+  <g font-family="Segoe UI, system-ui, sans-serif" text-anchor="middle">
+    <rect x="16" y="24" width="214" height="96" rx="7" fill="#ffffff" stroke="#cbd6ce" stroke-width="1.5"/>
+    <text x="123" y="49" font-size="13" font-weight="700" fill="#1c3039">7.1 统一正交矩阵框架</text>
+    <text x="123" y="71" font-size="11.5" fill="#4f6159">T = A · F · Aᵀ，逆变换即转置</text>
+    <text x="123" y="90" font-size="11" fill="#6b7c74">用 N² 块“基图像瓷砖”加权拼图</text>
+    <text x="123" y="108" font-size="10.5" fill="#176d67">总能量守恒 · 追求能量集中</text>
+
+    <line x1="230" y1="72" x2="262" y2="72" stroke="#176d67" stroke-width="1.9" marker-end="url(#ch7-arr)"/>
+
+    <rect x="266" y="24" width="210" height="96" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.6"/>
+    <text x="371" y="49" font-size="13" font-weight="700" fill="#176d67">7.2 离散余弦变换 (DCT)</text>
+    <text x="371" y="71" font-size="11.5" fill="#35584f">隐含镜像偶延拓，消除边界跳变</text>
+    <text x="371" y="90" font-size="11" fill="#35584f">纯实数余弦基 vs. WHT 方波基</text>
+    <text x="371" y="108" font-size="10.5" fill="#176d67">极强能量紧致化（8.4 节 JPEG 核心）</text>
+
+    <line x1="476" y1="72" x2="508" y2="72" stroke="#176d67" stroke-width="1.9" marker-end="url(#ch7-arr)"/>
+
+    <rect x="512" y="24" width="212" height="96" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.6"/>
+    <text x="618" y="49" font-size="13" font-weight="700" fill="#9c4c27">7.3–7.5 多尺度小波变换</text>
+    <text x="618" y="71" font-size="11.5" fill="#5e4537">同时锁定“频率快慢 + 空间位置”</text>
+    <text x="618" y="90" font-size="11" fill="#5e4537">Haar 均值半差 → O(N) 滤波器组</text>
+    <text x="618" y="108" font-size="10.5" fill="#9c4c27">二维四子带方向分解与阈值去噪</text>
+  </g>
+</svg>
+<figcaption>第 7 章演进脉络：从全局正交矩阵变换（7.1–7.2 节）迈向兼具频率与空间定位能力的多分辨率小波（7.3–7.5 节）</figcaption>
+</figure>
+
+<h2 data-block-id="b-ch7-intro-sections">全章五节的逻辑衔接</h2>
+<p data-block-id="b-ch7-intro-s1">前两节站在<strong>全局正交矩阵变换</strong>的高度梳理“能量集中”：<a href="#image-transforms">7.1 节</a>把一维和二维可分离正交变换统一写成干净的矩阵乘法 $\mathbf{T} = \mathbf{A}\mathbf{F}\mathbf{A}^T$，把逆变换解释为用 $N^2$ 块标准“基图像瓷砖”按系数权重拼回原图，并通过 $2\times 2$ 手算直观验证正交变换既保持总能量不变、又能把绝大部分能量挤进左上角少数低频系数；<a href="#dct-transforms">7.2 节</a>顺势请出工程界的明星——<strong>离散余弦变换（DCT）</strong>，解释它如何靠镜像偶延拓克服 DFT 的周期断崖，在 $8\times 8$ 分块截断实验中大幅胜过 DFT 与沃尔什—阿达玛方波变换（WHT）。</p>
+<p data-block-id="b-ch7-intro-s2">后三节则专门攻克全局基“没有空间位置感”的短板，正式跨入<strong>多尺度小波分析</strong>：<a href="#time-frequency-haar">7.3 节</a>用乐谱同时记录音高与节拍作比，引出时频平面上的探测格砖，并从最简单的<strong>哈尔（Haar）变换</strong>入手，看清“相邻求平均留作粗轮廓、相邻求半差抓局部跳变”的多尺度思想；<a href="#fast-wavelet">7.4 节</a>把这一过程提炼为双通道低通/高通滤波加二倍下采样的 <strong>Mallat 快速小波变换（FWT）</strong>，总计算量仅需线性的 $O(N)$；最后 <a href="#wavelet-2d">7.5 节</a>通过行列分离将图像拆成 <code>LL</code>（近似缩略图）与 <code>LH</code>、<code>HL</code>、<code>HH</code>（水平、垂直、对角边缘细节）塔式子带，实现“抹除细碎小系数白噪声而不模糊大幅值真实边缘”的<strong>小波软/硬阈值收缩去噪</strong>。</p>
+
+<h2 data-block-id="b-ch7-intro-goals">本章核心掌握目标</h2>
+<ul>
+  <li data-block-id="b-ch7-goal-1">掌握二维正交矩阵变换对 $\mathbf{T}=\mathbf{A}\mathbf{F}\mathbf{A}^T$ 与 $\mathbf{F}=\mathbf{A}^T\mathbf{T}\mathbf{A}$，能计算外积基图像并检验能量守恒与能量紧致化比例。</li>
+  <li data-block-id="b-ch7-goal-2">理解 DCT 隐含 $2N$ 镜像偶延拓消除块边界跳变的机理，明确其在自然图像分块表示中优于 DFT 和 WHT 的原因。</li>
+  <li data-block-id="b-ch7-goal-3">能手算短序列的多级 Haar 均值与半差分解，理解快速小波变换双通道滤波器组的结构及其 $O(N)$ 时间复杂度来源。</li>
+  <li data-block-id="b-ch7-goal-4">能准确判读二维小波变换四个子带（<code>LL, LH, HL, HH</code>）对应的空间边缘方向，并理解软阈值与硬阈值收缩去噪的原理。</li>
+</ul>
+`));
+
 cp('7','1','image-transforms','线性矩阵变换与二维基图像','通用正交变换矩阵 · 二维可分离变换 T = AFAᵀ · 基图像加权拼图与能量集中',reading(H`
 <p data-block-id="ch7-1-hook">在第 4 章中，我们把一幅 $N \times N$ 的图像拆解成不同频率和方向的二维正弦平面波。回想当时求傅里叶系数的核心动作——<strong>拿信号与每一条正交基函数逐点相乘再求和（做内积投影）</strong>。一个自然的问题随之而来：除了复数形式的正弦波，我们还能选用别的“标准图案”作为基来分解图像吗？如果换一套基，能不能既省去复数运算，又把整幅图像的能量集中到更少的几个系数上？本章就从这一统一视角出发，串联起现代图像处理中最核心的<strong>正交矩阵变换、离散余弦变换（DCT）与多尺度小波变换</strong>。</p>
 
@@ -20,13 +71,73 @@ ${formula('ch7-1-ex72',H`\mathbf{A} = \frac{1}{\sqrt{2}}\begin{bmatrix}1 & 1 \\ 
   <li><strong>总能量严格守恒（帕塞瓦尔性质）</strong>：原像素平方和为 $20^2 + 63^2 + 21^2 + 128^2 = 21194$；变换后四个系数的平方和为 $116^2 + (-75)^2 + (-33)^2 + 32^2 = 13456 + 5625 + 1089 + 1024 = 21194$，分毫不差！正交变换只是在空间里旋转了坐标系，绝不凭空增减向量模长。</li>
   <li><strong>去相关与能量紧致化（Energy Compaction）</strong>：原像素块四个角落数值散落，而变换后仅左上角直流项 $T(0,0)=116$ 一个系数就独占了总能量的 $13456 / 21194 \approx \mathbf{63.5\%}$，连同 $T(0,1)=-75$ 两项更集中了 $\mathbf{90.0\%}$ 的能量！原本彼此高度相关的相邻像素，变换后被重新打包成“极少数大系数 + 一大片接近零的小系数”——这正是后续图像去噪与有损压缩赖以成立的根基。</li>
 </ul>
-<p data-block-id="ch7-1-lab-lead">当基矩阵 $\mathbf{A}$ 分别取单位阵（标准像素基）、离散余弦基（DCT）、沃尔什—阿达玛方波基（WHT）与哈尔局部阶跃基（Haar）时，$8 \times 8$ 棋盘上的 64 块“标准瓷砖”各自长什么样？在下方实验中切换基类型，并点击任意一块瓷砖查看它的生成细节：</p>
-`)+lab('basis-images-lab','四类 8×8 正交变换的二维基图像图谱','切换变换基类型查看全套 64 幅基图像 S_{u,v}（中性灰代表 0，亮白为正，深黑为负），点击任意 (u, v) 子格可放大查看该基图像由行基向量 aᵤ 与列基向量 aᵥ 外积拼成的过程。')+reading(H`
-${extBox('ch7-1-klt-ext','理论上能量最集中的变换：K-L 变换（KLT / 主成分分析 PCA）','既然正交变换的目标是消除像素间相关性、把能量尽量挤进前几个系数，数学上是否存在“绝对最优”的正交基？答案是肯定的——它就是以图像块协方差矩阵的特征向量作为行基构成的 Karhunen–Loève 变换（KLT，在特征提取与统计学中即主成分分析 PCA），变换后不同系数之间的协方差严格为零。然而 KLT 的基向量依赖于具体输入图像的统计分布，每换一张图都要重新估计协方差并求解特征值，既无通用快速算法，解码端还必须额外获知基矩阵。因此实际图像标准（如 JPEG）普遍选用固定基且性能极度逼近 KLT 的离散余弦变换（DCT）。')}
-${keyCode('ch7-1-code','MATLAB 生成 8×8 基图像并验证 T = A * F * Aᵀ',H`A = dctmtx(8);                   % 生成 8×8 实正交 DCT 变换矩阵 (满足 A*A' = I)
-S_1_2 = A(2, :)' * A(3, :);      % 外积生成 (u=1, v=2) 号基图像 (MATLAB 下标从 1 起算)
-T = A * F * A';                  % 二维正交正变换
-F_rec = A' * T * A;              % 二维正交逆变换还原`)}
+<p data-block-id="ch7-1-lab-lead">如果在 $8 \times 8$ 图像块上取最平凡的单位矩阵 $\mathbf{A} = \mathbf{I}$（标准单位脉冲基），每幅基图像 $\mathbf{S}_{u,v}$ 都只有第 $(u,v)$ 个像素亮、其余 63 格全为 $0$，这就是日常逐像素记录图像的方式；而只要把 $\mathbf{A}$ 换成满足 $\mathbf{A}\mathbf{A}^T = \mathbf{I}$ 的正交波形行向量组——例如平滑起伏的余弦波基、正负跳变的方波基，或是逐级缩窄的局部阶跃基（这三族经典正交矩阵的具体公式将在 7.2 与 7.3 节依次推导）——外积 $\mathbf{S}_{u,v} = \mathbf{a}_u \mathbf{a}_v^T$ 就会组成一套截然不同的 64 块“标准瓷砖”。在下方实验中从标准单位基出发依次切换预览，并点击任意一块瓷砖查看它的外积生成细节：</p>
+`)+lab('basis-images-lab','四类 8×8 正交变换的二维基图像图谱','可从“标准单位脉冲基（A = I）”出发，依次预览余弦波基、方波基与多尺度局部阶跃基的全套 64 幅基图像 S_{u,v}（中性灰代表 0，亮白为正，深黑为负），点击任意 (u, v) 子格放大查看行基向量 aᵤ 与列基向量 aᵥ 的外积分解。')+reading(H`
+${extBox('ch7-1-klt-ext','理论上能量最集中的变换：K-L 变换（KLT / 主成分分析 PCA）','既然正交变换的目标是消除像素间相关性、把能量尽量挤进前几个系数，数学上是否存在“绝对最优”的正交基？答案是肯定的——它就是以图像块协方差矩阵的特征向量作为行基构成的 Karhunen–Loève 变换（KLT，在特征提取与统计学中即主成分分析 PCA），变换后不同系数之间的协方差严格为零。然而 KLT 的基向量依赖于具体输入图像的统计分布，每换一张图都要重新估计协方差并求解特征值，既无通用快速算法，解码端还必须额外获知基矩阵。因此实际图像标准（如 JPEG）普遍选用固定基且性能极度逼近 KLT 的离散余弦变换（DCT，详见下一节）。')}
+${codeExample('ch7-1-code', {
+  title: '构造 8×8 实正交基矩阵并验证外积基图像与 T = A * F * Aᵀ',
+  matlab: {
+    filename: 'ch7_1_orthogonal_basis_demo.m',
+    key: H`A2 = [1 1; 1 -1] / sqrt(2);           % 例 7.2 的 2×2 正交基矩阵
+A  = kron(A2, kron(A2, A2));          % 克罗内克积扩展为 8×8 实正交阵 (满足 A*A' = I)
+S_1_2 = A(2, :)' * A(3, :);           % 外积生成 (u=1, v=2) 号基图像 (MATLAB 下标从 1 起算)
+T = A * F * A';                       % 二维正交正变换（总能量 norm(T,'fro')^2 == norm(F,'fro')^2）
+F_rec = A' * T * A;                   % 二维正交逆变换无损还原`,
+    full: H`clear; clc;
+% 由例 7.2 的 2×2 正交阵通过张量积构造 8×8 实正交矩阵 A
+A2 = [1 1; 1 -1] / sqrt(2);
+A  = kron(A2, kron(A2, A2));
+fprintf('正交性误差 ||A*A'' - I||_F = %.2e\\n', norm(A * A' - eye(8), 'fro'));
+
+% 随机生成或读取一个 8×8 图像块 F
+rng(7);
+F = round(255 * rand(8, 8));
+
+% 正变换、逆变换与能量守恒核对
+T = A * F * A';
+F_rec = A' * T * A;
+fprintf('原像素块能量 sum(F.^2) = %.2f, 变换域能量 sum(T.^2) = %.2f\\n', ...
+    sum(F(:).^2), sum(T(:).^2));
+fprintf('最大逆变换重构误差 = %.2e\\n', max(abs(F(:) - F_rec(:))));
+
+% 用全部 64 幅基图像 S_{u,v} = a_u * a_v^T 按权重 T(u,v) 叠加还原 F
+F_tiles = zeros(8, 8);
+for u = 1:8
+    for v = 1:8
+        S_uv = A(u, :)' * A(v, :);
+        F_tiles = F_tiles + T(u, v) * S_uv;
+    end
+end
+fprintf('64 块基图像瓷砖加权拼图误差 = %.2e\\n', max(abs(F(:) - F_tiles(:))));`
+  },
+  python: {
+    filename: 'ch7_1_orthogonal_basis_demo.py',
+    env: '仅依赖 numpy：pip install numpy',
+    key: H`A2 = np.array([[1.0, 1.0], [1.0, -1.0]]) / np.sqrt(2.0)
+A  = np.kron(A2, np.kron(A2, A2))     # 构造 8×8 实正交基矩阵 (满足 A @ A.T = I)
+S_1_2 = np.outer(A[1, :], A[2, :])    # 外积生成 (u=1, v=2) 号基图像 S_{1,2} = a_1 a_2^T
+T = A @ F @ A.T                       # 二维正交正变换
+F_rec = A.T @ T @ A                   # 二维正交逆变换无损还原`,
+    full: H`import numpy as np
+
+# 由例 7.2 的 2×2 正交基矩阵构造 8×8 实正交矩阵 A
+A2 = np.array([[1.0, 1.0], [1.0, -1.0]]) / np.sqrt(2.0)
+A = np.kron(A2, np.kron(A2, A2))
+print(f"正交性误差 ||A @ A.T - I|| = {np.linalg.norm(A @ A.T - np.eye(8)):.2e}")
+
+rng = np.random.default_rng(7)
+F = rng.integers(0, 256, size=(8, 8)).astype(np.float64)
+
+T = A @ F @ A.T
+F_rec = A.T @ T @ A
+print(f"空间域总能量 ∑F² = {np.sum(F ** 2):.2f} | 变换域总能量 ∑T² = {np.sum(T ** 2):.2f}")
+print(f"逆变换最大重构误差 = {np.max(np.abs(F - F_rec)):.2e}")
+
+# 用 64 幅外积基图像 S_{u,v} 线性叠加拼回原图块 F
+F_tiles = sum(T[u, v] * np.outer(A[u, :], A[v, :]) for u in range(8) for v in range(8))
+print(f"64 块基图像加权拼图误差 = {np.max(np.abs(F - F_tiles)):.2e}")`
+  }
+})}
 ${quiz('ch7-1-quiz','设 A 为 8×8 实正交变换矩阵（满足 AAᵀ = I），对任意 8×8 图像块 F 计算变换 T = AFAᵀ。若将矩阵 F 所有元素的平方和与矩阵 T 所有元素的平方和相比，结果如何？',['T 的平方和更大，因为能量被放大集中了','两者严格相等，正交变换只重新分配能量而不改变总能量','T 的平方和变为原来的 1/64'],1,'实正交变换相当于高维欧氏空间中的刚体旋转或镜像，Frobenius 范数平方 tr(FFᵀ) = tr(AᵀTAAᵀTᵀA) = tr(TTᵀ) 严格守恒，所谓“能量集中”是指总能量向少数几个低频系数汇集。')}
 `));
 
@@ -88,11 +199,36 @@ ${formula('ch7-2-hadamard',H`\mathbf{H}_1 = [1],\qquad \mathbf{H}_{2k} = \begin{
 <p data-block-id="ch7-2-lab-lead">在下方实验中，我们将真实图像划分为 $8 \times 8$ 子块，分别做二维 <strong>DFT、WHT 与 DCT</strong>，并在每个子块内<strong>只保留幅值最大的前 $p\%$ 个系数</strong>（其余置零后逆变换还原），同台对比三者的重建画面与均方误差 MSE：</p>
 `)+lab('transform-compaction-lab','8×8 分块下 DFT、WHT 与 DCT 的能量紧致化同台对决','拖动“每块保留最大系数比例”滑块（特别是压低到 6%–15%，即每 64 个系数仅留 4–10 个），对比三种变换重建图像的块边界平滑度与底部实时计算的均方误差 MSE / PSNR。')+reading(H`
 ${extBox('ch7-2-fourier-rel-ext','其他实值三角变换简览：离散正弦变换（DST）与哈特利变换（DHT）','除 DCT 外，傅里叶家族还有两个偶见的实值亲戚：离散正弦变换（DST）隐含奇对称延拓且两端固定为零，适合边界值已知趋零的偏微分方程求解，但因自然图像块边界很少恰好为零，压缩表现不及 DCT；离散哈特利变换（DHT）用 cas(θ) = cos θ + sin θ 合并实虚部，正逆变换完全同形，但要获取振幅与相位仍需成对组合下标，在图像压缩中已被 DCT 全面取代。')}
-${keyCode('ch7-2-code','MATLAB 二维分块 DCT 截断重建示例',H`fun_dct = @(block) dct2(block.data);
+${codeExample('ch7-2-code', {
+  kind: 'library',
+  title: 'MATLAB 二维分块 DCT 截断重建示例',
+  matlab: {
+    filename: 'block_dct_demo.m',
+    env: '需要 Image Processing Toolbox（提供 blockproc、dct2 与 idct2）。',
+    key: H`fun_dct = @(block) dct2(block.data);
 fun_idct = @(block) idct2(block.data);
 T = blockproc(I, [8 8], fun_dct);            % 对全图逐个 8×8 子块计算二维 DCT
 T(abs(T) < 15) = 0;                          % 将微弱高频系数置零
-I_rec = blockproc(T, [8 8], fun_idct);       % 逐块逆变换还原图像`)}
+I_rec = blockproc(T, [8 8], fun_idct);       % 逐块逆变换还原图像`,
+    full: H`clear; close all;
+file = 'input.png';
+I = double(imread(file));
+if size(I, 3) == 3, I = double(rgb2gray(uint8(I))); end
+
+fun_dct  = @(block) dct2(block.data);
+fun_idct = @(block) idct2(block.data);
+
+T = blockproc(I, [8 8], fun_dct);
+zero_ratio = mean(abs(T(:)) < 15) * 100;
+T(abs(T) < 15) = 0;
+I_rec = blockproc(T, [8 8], fun_idct);
+
+psnr_val = 10 * log10(255^2 / mean((I(:) - I_rec(:)).^2));
+subplot(1, 2, 1); imshow(I, [0 255]);     title('输入灰度原图');
+subplot(1, 2, 2); imshow(I_rec, [0 255]);
+title(sprintf('8×8 分块 DCT 重建（置零 %.1f%%，PSNR = %.2f dB）', zero_ratio, psnr_val));`
+  }
+})}
 ${quiz('ch7-2-quiz','将同一幅自然灰度图像划分为 8×8 子块，分别做二维 DFT 与二维 DCT，并在每块中只保留幅值最大的 6 个系数。为什么 DCT 重建图像的块接缝通常比 DFT 轻得多？',['因为 DCT 丢掉了所有低频直流分量','因为 DCT 隐含 2N 镜像偶延拓，消除了 N 点周期首尾硬接产生的人工边界跳变','因为 DCT 是非线性滤波运算'],1,'DFT 默认 N 点周期重复，块左端与右端灰度不同时会形成人工阶跃并耗费大量高频系数去拟合该跳变；DCT 等价于 2N 偶对称镜像延拓，折返处连续无跳变，低频余弦即可平滑贴合块内趋势。')}
 `));
 
@@ -243,10 +379,32 @@ ${formula('ch7-4-basis-scale',H`\varphi_{j,k}(x) = 2^{j/2}\varphi(2^j x - k),\qq
 <p data-block-id="ch7-4-complexity">算一笔复杂度账就能明白它为什么叫“快速”小波变换：设滤波器抽头长度为常数 $L$，第一级分解处理 $N$ 个点，下采样后留下的低频支路只有 $N/2$ 个点；第二级只处理 $N/2$ 个点，第三级只处理 $N/4$ 个点……哪怕一直拆到底，总工作量也只是等比级数求和 $L(N + N/2 + N/4 + \cdots) < 2LN = \mathbf{O(N)}$，甚至比快速傅里叶变换 FFT 的 $O(N\log_2 N)$ 还要精简！在下方实验中对比 <code>haar</code>、<code>db2</code>、<code>db4</code> 三种正交小波对一维复合扫描信号的分解表现：</p>
 `)+lab('fwt-1d-lab','一维信号在 Haar / db2 / db4 下的多级快速小波分解','切换小波基（2 抽头 Haar、4 抽头 db2、8 抽头 db4）与分解层数，观察平滑斜坡段、阶跃跳变与窄尖峰在各级细节子带 dⱼ 中的响应强弱。')+reading(H`
 ${extBox('ch7-4-bior-ext','扩展知识：为什么图像压缩标准偏爱“双正交小波”（Biorthogonal Wavelets）？','数学上有一条严格的限制：除了不连续的方波 Haar 之外，任何实系数、有限长度（紧支集）的正交小波都不可能做到左右严格对称（即不具备线性相位），在图像边缘量化时容易引起轻微的不对称偏移。如果放宽“分析核与综合核完全相同”的限制，改用两套一宽一窄、互为对偶且严格左右对称的滤波器组（称为双正交小波，如第 8.5 节 JPEG 2000 著名的 9/7 浮点小波与 5/3 整数小波），就能同时兼顾完美重构、平滑紧支集与严格对称性。')}
-${keyCode('ch7-4-code','MATLAB 一维多级快速小波分解与完美重构',H`[C, L] = wavedec(x, 3, 'db2');       % 使用 4 抽头 Daubechies 小波做 3 级一维 FWT
+${codeExample('ch7-4-code', {
+  kind: 'library',
+  title: 'MATLAB 一维多级快速小波分解与完美重构',
+  matlab: {
+    filename: 'wavedec_1d_demo.m',
+    env: '需要 Wavelet Toolbox（提供 wavedec、appcoef、detcoef 与 waverec）。',
+    key: H`[C, L] = wavedec(x, 3, 'db2');       % 使用 4 抽头 Daubechies 小波做 3 级一维 FWT
 cA3 = appcoef(C, L, 'db2', 3);       % 提取第 3 级粗尺度低频近似系数
 cD1 = detcoef(C, L, 1);              % 提取第 1 级最精细高频细节系数
-x_rec = waverec(C, L, 'db2');        % 综合滤波器组无损逆变换还原`)}
+x_rec = waverec(C, L, 'db2');        % 综合滤波器组无损逆变换还原`,
+    full: H`clear; close all;
+N = 256; t = (0:N-1) / N;
+% 构造含平滑斜坡、阶跃跳变与局部尖峰的测试扫描线信号
+x = 0.6 * t + 0.5 * (t >= 0.45) + 0.8 * (abs(t - 0.78) < 0.01);
+
+[C, L] = wavedec(x, 3, 'db2');
+cA3 = appcoef(C, L, 'db2', 3);
+cD1 = detcoef(C, L, 1);
+x_rec = waverec(C, L, 'db2');
+
+fprintf('重构最大绝对误差: %.3e\n', max(abs(x - x_rec)));
+subplot(3, 1, 1); plot(x, 'LineWidth', 1.3);   title('原始一维信号 x');
+subplot(3, 1, 2); stem(cA3, 'filled');         title('第 3 级低频近似系数 cA3');
+subplot(3, 1, 3); stem(cD1, 'filled');         title('第 1 级高频细节系数 cD1（精准定位跳变与尖峰）');`
+  }
+})}
 ${quiz('ch7-4-quiz','使用固定抽头长度（如 L = 4 的 db2 小波）对长度为 N = 2^J 的一维序列执行多级快速小波变换（FWT），其渐近时间复杂度是多少？',['O(N²)','O(N log₂ N)','O(N)'],2,'每一级只对上一级留下的低频近似序列做固定长度卷积并二倍下采样，各层待处理点数依次为 N, N/2, N/4, …，几何级数总和严格小于 2N，因此时间复杂度为线性 O(N)。')}
 `));
 
@@ -273,11 +431,36 @@ ${extBox('ch7-5-packet-ext','扩展知识：小波包分解（Wavelet Packets）
 ${formula('ch7-5-shrink-eq',H`\eta_{\mathrm{hard}}(d,\tau) = \begin{cases}d, & |d| > \tau \\ 0, & |d| \le \tau\end{cases},\qquad \eta_{\mathrm{soft}}(d,\tau) = \begin{cases}\operatorname{sgn}(d)\bigl(|d| - \tau\bigr), & |d| > \tau \\ 0, & |d| \le \tau\end{cases}`,'左式为硬阈值（一刀切清零，大系数原样不动）；右式为软阈值（越过门限的大系数也向零平滑减去 τ，消除 ±τ 处的跳变断点）。')}
 <p data-block-id="ch7-5-denoise-lead">硬阈值在数值上往往保留更高的峰值边缘对比度，但因 $\pm\tau$ 处函数不连续，平坦背景偶尔会残留轻微伪影；软阈值由于连续平滑收缩，视觉观感往往更加干净自然。在下方实验中拖动门限 $\tau$，寻找把满屏噪点清零同时令 PSNR 登顶的黄金平衡点：</p>
 `)+lab('wavelet-denoise-lab','二维小波硬阈值 vs. 软阈值收缩去噪实验','调节噪声强度与细节门限 τ，切换软阈值与硬阈值，对比细节子带清零比例、边缘锐度保留效果以及实时 PSNR 提升。')+reading(H`
-${keyCode('ch7-5-code','MATLAB 二维小波分解、边缘提取与软阈值去噪',H`[cA, cH, cV, cD] = dwt2(I, 'db2');           % 单级二维小波分解为 LL, LH, HL, HH
+${codeExample('ch7-5-code', {
+  kind: 'library',
+  title: 'MATLAB 二维小波分解、边缘提取与软阈值去噪',
+  matlab: {
+    filename: 'dwt2_denoise_demo.m',
+    env: '需要 Wavelet Toolbox（提供 dwt2 与 idwt2）。',
+    key: H`[cA, cH, cV, cD] = dwt2(I, 'db2');           % 单级二维小波分解为 LL, LH, HL, HH
 edges_only = idwt2(zeros(size(cA)), cH, cV, cD, 'db2'); % 置零低频近似提取全方向边缘
 tau = 20;                                    % 设定细节收缩门限
 soft = @(x) sign(x) .* max(abs(x) - tau, 0); % 软阈值函数
-I_clean = idwt2(cA, soft(cH), soft(cV), soft(cD), 'db2');`)}
+I_clean = idwt2(cA, soft(cH), soft(cV), soft(cD), 'db2');`,
+    full: H`clear; close all;
+file = 'input.png';
+I0 = double(imread(file));
+if size(I0, 3) == 3, I0 = double(rgb2gray(uint8(I0))); end
+rng(17);
+I = I0 + 15 * randn(size(I0));               % 添加标准差为 15 的高斯白噪声
+
+[cA, cH, cV, cD] = dwt2(I, 'db2');
+edges_only = idwt2(zeros(size(cA)), cH, cV, cD, 'db2');
+
+tau = 25;
+soft = @(x) sign(x) .* max(abs(x) - tau, 0);
+I_clean = idwt2(cA, soft(cH), soft(cV), soft(cD), 'db2');
+
+subplot(1, 3, 1); imshow(I, [0 255]);          title('含噪输入图像');
+subplot(1, 3, 2); imshow(abs(edges_only), []); title('置零 LL 提取小波边缘');
+subplot(1, 3, 3); imshow(I_clean, [0 255]);    title('二维小波软阈值去噪结果');`
+  }
+})}
 ${quiz('ch7-5-quiz','在一幅满是水平百叶窗横条纹的图像上做单级二维离散小波变换，除左上角低频近似 LL 外，哪一个细节子带的响应幅值最强？',['右上角 LH（行低通、列高通的水平细节子带）','左下角 HL（行高通、列低通的垂直细节子带）','右下角 HH（对角细节子带）'],0,'水平条纹在每一行内部灰度平缓（通过行低通滤波），而在上下相邻行之间灰度剧烈交替（强烈激发列高通滤波），因此能量集中体现在水平细节子带 LH 中。')}
 `));
 

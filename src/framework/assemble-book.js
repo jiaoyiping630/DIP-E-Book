@@ -4,7 +4,7 @@
   const third = CH3_PAGES.map(p => ({
     ...p,
     chapter: '3',
-    num: '3.' + p.num,
+    num: '3.' + String(Number(p.num)),
     group: '第3章 · 灰度变换与空间滤波'
   }));
   window.BOOK_PAGES = [];

@@ -81,8 +81,12 @@ window.registerFoundationsLabs = function (A) {
 
   // 2.3 真实灰度图的显示映射：imshow(X)、imshow(X, []) 与 imshow(X_norm, cmap)
   initializers['display-mapping-lab'] = async section => {
-    const r = mount(section, `<div class="controls">${select('dm-cmap','伪彩色色表 cmap',[['jet','jet(256)（经典冷暖彩虹色表）'],['hot','hot(256)（黑—红—黄—白热力色表）'],['parula','parula(256)（蓝—青—黄柔和色表）']],'jet')}</div><div class="image-triple">${figure('dm-raw','1. imshow(X)','固定按 0–255 标尺直接显示')}${figure('dm-norm','2. imshow(X, [])','将 [min, max] 线性拉伸至 0–255')}${figure('dm-pseudo','3. imshow(X_norm, cmap)','归一化后查伪彩色表显示')}</div><div style="margin:8px 0 4px"><div style="display:flex;justify-content:space-between;font-size:12px;color:#5d6e65;margin-bottom:3px"><span>色表索引 0（对应原图最小值）</span><span id="dm-cbar-label">jet(256) 颜色查找表</span><span>色表索引 255（对应原图最大值）</span></div><canvas id="dm-colorbar" width="512" height="16" style="width:100%;height:16px;border-radius:4px;border:1px solid #d5ddd6;display:block" aria-label="伪彩色色标条"></canvas></div><div class="result-strip" id="dm-info" aria-live="polite"></div>`);
+    const r = mount(section, `<div class="controls">${select('dm-cmap','伪彩色色表 cmap',[['jet','jet(256)（经典冷暖彩虹色表）'],['hot','hot(256)（黑—红—黄—白热力色表）'],['parula','parula(256)（蓝—青—黄柔和色表）']],'jet')}</div><div class="image-triple">${figure('dm-raw','1. imshow(X)','固定按 0–255 标尺直接显示')}${figure('dm-norm','2. imshow(X, [])','将 [min, max] 线性拉伸至 0–255')}${figure('dm-pseudo','3. imshow(X_norm, cmap)','归一化后查伪彩色表显示')}</div><div style="margin:8px 0 4px"><div style="display:flex;justify-content:space-between;font-size:12px;color:#5d6e65;margin-bottom:3px"><span>色表索引 0（对应原图最小值）</span><span id="dm-cbar-label">jet(256) 颜色查找表</span><span>色表索引 255（对应原图最大值）</span></div><canvas id="dm-colorbar" width="512" height="16" style="width:100%;height:16px;border-radius:4px;border:1px solid #d5ddd6;display:block" aria-label="伪彩色色标条"></canvas></div><div class="source-credit" id="dm-credit"></div><div class="result-strip" id="dm-info" aria-live="polite"></div>`);
     const im = await imageData('xray-narrow', 440);
+    const xrayMeta = window.BOOK_ASSETS && window.BOOK_ASSETS['xray-narrow'];
+    if (xrayMeta && xrayMeta.sourceUrl) {
+      g(r, 'dm-credit').innerHTML = `测试图像来源：<a class="fig-source-link" href="${xrayMeta.sourceUrl}" target="_blank" rel="noopener noreferrer">${xrayMeta.sourceName || '原始图源'} ↗</a>`;
+    }
     let lo = 255, hi = 0;
     for (let i = 0; i < im.gray.length; i++) {
       if (im.gray[i] < lo) lo = im.gray[i];

@@ -2,24 +2,19 @@
 'use strict';
 
 registerChapter3([
- {id:'intro',num:'00',title:'本章导读',group:'导读',source:'空间域增强框架 · 单点映射、直方图统计与邻域滤波',body:()=>H`
- <div class="cover"><div><div class="eyebrow">第三章</div><h1 data-block-id="b-a07608b3301f4e93">灰度变换<br>与空间滤波</h1><p data-block-id="b-19d2ef5ce3e44b9c" class="lead">直接在像素网格上改造图像的明暗、对比度、平滑度与边缘锐度——从“只看单个像素”的灰度映射，走向“观察周围邻居”的空间滤波。</p><div class="cover-actions"><a class="button-link" href="#mapping">开始阅读 <span aria-hidden="true">↗</span></a><a href="#equalization">直达均衡化样章</a></div></div><figure data-block-id="b-99fa20356df643dd" class="cover-figure"><span class="plate-number">03</span><div class="image-pair"><img data-asset="dance" alt="低对比度舞蹈原图"><img data-asset="danceResult" alt="直方图均衡化增强结果"></div><figcaption><span>原图 / ORIGINAL</span><span>均衡化 / EQUALIZED</span></figcaption></figure></div>
- <div class="cover-nav"><div><div class="eyebrow">上篇</div><h3 data-block-id="b-084a26f45f9e4571">灰度变换与直方图</h3><p data-block-id="b-bb188f2ca99841eb">逐像素建立灰度映射曲线，利用全图直方图与累计分布自动拉开对比度，实现多图加权混合。</p><a href="#mapping">进入上篇 →</a></div><div><div class="eyebrow">下篇</div><h3 data-block-id="b-3304c9ca8b7a4109">空间滤波</h3><p data-block-id="b-81124ed40e004ab8">借助滑动窗口组合邻域像素，掌握相关与卷积、可分离加速，以及平滑去噪与导数锐化。</p><a href="#convolution">进入下篇 →</a></div></div>
- <div class="reading"><h2 data-block-id="b-42dc38839a564c52">什么是空间域图像增强？</h2>
- <p data-block-id="b-c813e36509ac4f62">逆光拍暗的照片想提亮看清暗处细节，蒙了一层灰雾的风景想拉开层次，满是噪点的画面想磨皮平滑，边缘发虚的医学或月面影像又想把轮廓勾勒得更锐利——这些围绕“突出感兴趣信息、抑制干扰信息”的操作统称为<strong>图像增强（Image Enhancement）</strong>。由于本章的所有运算都直接在像素阵列 $(x,y)$ 上操纵灰度值（区别于第四章先变换到频率域再处理），因此称为<strong>空间域（Spatial Domain）处理</strong>，统一写作：</p>
+ {id:'intro',num:'00',title:'空间域增强导读',group:'导读',source:'空间域增强框架 · 单点映射、直方图统计与邻域滤波',body:()=>H`
+ <div class="reading"><p data-block-id="b-c813e36509ac4f62">逆光拍暗的照片想提亮看清暗处细节，蒙了一层灰雾的风景想拉开层次，满是噪点的画面想磨皮平滑，边缘发虚的医学或月面影像又想把轮廓勾勒得更锐利——这些围绕“突出感兴趣信息、抑制干扰信息”的操作统称为<strong>图像增强（Image Enhancement）</strong>。由于本章的所有运算都直接在像素阵列 $(x,y)$ 上操纵灰度值（区别于第四章先变换到频率域再处理），因此称为<strong>空间域（Spatial Domain）处理</strong>，统一写作：</p>
  ${formula('b-141d5dbf70034e80','g(x,y)=\\mathcal{T}[f](x,y)','f(x,y) 为输入图像，g(x,y) 为输出图像，算子 𝒯 定义在 (x,y) 及其邻域之上。')}
- <p data-block-id="b-43013ca01b3a4def">阅读本章时，抓住一条主线就能把十几类方法串成整体——<strong>计算输出像素 $g(x,y)$ 时，算子 $\mathcal{T}$ 究竟参考了多大的视野？</strong></p>
- <p data-block-id="b-57ce3459bfb74c7b">最简单的<strong>点运算（灰度变换）</strong>只看像素 $(x,y)$ 自己原来的灰度 $r$，用一条固定函数 $s=T(r)$ 直接查出新灰度，原图里所有灰度相同的像素都会变成同一个新值；进一层的<strong>直方图处理</strong>会先统计整幅图的像素分布来自动定制这条映射曲线，但最终执行时仍然是逐点查表；而下篇的<strong>空间滤波</strong>则把视野扩大到 $(x,y)$ 周围的一小片窗口（如 $3\times 3$ 邻域），同样灰度的两个亮点，一个孤立在黑背景里会被当成噪点抹去，另一个排在亮线上则会作为真实结构保留下来。</p>
- <div class="learning-route"><div><span class="step-index">01</span><h3 data-block-id="b-53e1ac3c55d04d2c">现象引入</h3><p data-block-id="b-3e9b3a62ed2c4a5f">从典型真实图例出发，看清当前画面的痛点与目标。</p></div><div><span class="step-index">02</span><h3 data-block-id="b-f6a318033ea14e6f">手算推演</h3><p data-block-id="b-89e7c16d2ad64452">在几个具体像素或 3×3 小网格上把公式亲手算通。</p></div><div><span class="step-index">03</span><h3 data-block-id="b-c17ee66b15ff45fb">交互验证</h3><p data-block-id="b-8d5cecb87c944599">拖动参数实时观察图像与直方图变化，理解收益与代价。</p></div></div>
- <h2 data-block-id="b-7a820add02934374">本章学习目标</h2><ul><li data-block-id="b-61e001015e464103">学会从映射曲线 $s=T(r)$ 相对对角线的高低与斜率大小，直接读出明暗变化和对比度拉伸效果。</li><li data-block-id="b-06cb836153a749ca">理解直方图与累计分布函数（CDF），能够独立手算离散图像的直方图均衡化映射表与输出直方图。</li><li data-block-id="b-c85eebf0ae6e4371">掌握空间相关与卷积的滑动乘加规则，理解卷积核旋转 180° 的原因以及秩 1 可分离核的加速原理。</li><li data-block-id="b-e05d6adc086d4ecc">熟悉盒式、高斯、中值平滑与一二阶差分、拉普拉斯锐化的特性，能针对不同图像问题合理选择方法。</li></ul>${callout('b-a806abaed93b49ac','数值约定','除特别声明归一化到 [0, 1] 的公式（如幂律变换）外，本章默认以 8 位灰度图像（取值范围 0–255）为例展开讨论。灰度运算与邻域滤波建议先在浮点精度下完成，最终显示时再映射回 8 位整数范围。')}
- <p data-block-id="b-fd9fc93aac624193" class="note">提示：点击正文插图可放大查看细节；右上角“打印 / PDF”可将当前小节与实时调好的实验结果一并导出保存。</p></div>`},
+ <h2 data-block-id="b-42dc38839a564c52">按“算子参考视野”串起全章三类方法</h2>
+ <p data-block-id="b-43013ca01b3a4def">阅读本章时，抓住一条主线就能把空间域的十几类方法串成整体——<strong>计算输出像素 $g(x,y)$ 时，算子 $\mathcal{T}$ 究竟参考了多大的像素范围？</strong></p>
+ <p data-block-id="b-57ce3459bfb74c7b">最简单的<strong>点运算（灰度变换，3.1 节）</strong>只看像素 $(x,y)$ 自己原来的灰度 $r$，用一条固定函数 $s=T(r)$ 直接查出新灰度，原图里所有灰度相同的像素都会变成同一个新值；进一层的<strong>直方图处理（3.2–3.4 节）</strong>会先统计整幅图的像素分布来自动定制这条映射曲线，但最终执行时仍然是逐点查表；而<strong>空间滤波（3.6–3.10 节）</strong>则把视野扩大到 $(x,y)$ 周围的一小片滑动窗口（如 $3\times 3$ 邻域），同样灰度的两个亮点，一个孤立在黑背景里会被当成噪点抹去，另一个排在亮线上则会作为真实结构保留下来。</p>
+ <div class="image-pair">${cf('b-99fa20356df643dd','dance','低对比度舞者输入原图')}${cf('b-ch3-intro-dance-eq','danceResult','经直方图均衡化自动拉开暗部与中间调层次后的结果')}</div>
+ <h2 data-block-id="b-7a820add02934374">本章核心掌握目标</h2><ul><li data-block-id="b-61e001015e464103">学会从映射曲线 $s=T(r)$ 相对对角线的高低与斜率大小，直接读出明暗变化和对比度拉伸效果。</li><li data-block-id="b-06cb836153a749ca">理解直方图与累积分布函数（CDF），能够独立手算离散图像的直方图均衡化映射表与输出直方图。</li><li data-block-id="b-c85eebf0ae6e4371">掌握空间相关与卷积的滑动乘加规则，理解卷积核旋转 180° 的原因以及秩 1 可分离核的加速原理。</li><li data-block-id="b-e05d6adc086d4ecc">熟悉盒式、高斯、中值平滑与一二阶差分、拉普拉斯锐化的特性，能针对不同图像问题合理选择方法。</li></ul>${callout('b-a806abaed93b49ac','数值约定','除特别声明归一化到 [0, 1] 的公式（如幂律变换）外，本章默认以 8 位灰度图像（取值范围 0–255）为例展开讨论。灰度运算与邻域滤波建议先在浮点精度下完成，最终显示时再映射回 8 位整数范围。')}</div>`},
 
  {id:'mapping',num:'01',title:'灰度映射与基本变换',group:'上篇 · 灰度变换',source:'恒等与反色 · 幂律（Gamma）校正 · 分段线性与对数变换',body:()=>H`
- <div class="reading"><p data-block-id="b-2830fc9dde014174">观察下面这张曝光不足、暗得几乎看不清羽毛细节的小鸟照片。想让画面亮起来，最直觉的办法就是对每个像素原来的灰度 $r$ 做一次数学变换，算出新灰度 $s=T(r)$。不妨先考虑三个简单的候选算式：<code>255 - r</code>、<code>2 * r</code> 和 <code>r / 2</code>。拿暗部两个像素 $r=40$ 和 $r=80$ 心算一下：除以 $2$ 变成 $20$ 和 $40$，只会更黑；<code>255 - r</code> 变成 $215$ 和 $175$，虽然亮了，却把明暗黑白彻底颠倒成了底片；而乘以 $2$ 得到 $80$ 和 $160$，不仅整体提亮，两者之间的灰度差也从 $40$ 拉宽到了 $80$！不过，如果图里原本还有一处 $r=160$ 的亮羽毛，乘 $2$ 算出 $320$ 超出 8 位上限被截断成 $255$，高光细节就会糊成一片纯白。先在下方实验中亲手试试这几种映射曲线对小鸟和脊柱影像的作用。</p>
-</div>
-${lab('mapping-lab','灰度映射曲线与实时效果','默认选中“线性增益”（拖动斜率 a 体验提亮与越界截断），随后可按从简到繁的顺序依次切换恒等、反色、阈值化、分段线性、灰度级切片、幂律与对数变换；点击原图任意位置可在映射曲线上查看输入 r 到输出 s 的查表位置。')}
-<div class="reading"><p data-block-id="b-03cd700095d44c38">无论灰度变换函数 $s=T(r)$ 写成什么解析式，都可以画成一张横轴为输入灰度 $r$、纵轴为输出灰度 $s$ 的二维曲线图：</p>${formula('b-58953d50a14649ce','s=T(r),\\qquad g(x,y)=T\\big[f(x,y)\\big]','对整幅图像逐像素套用同一映射函数 T(r)，相同输入灰度始终映射为相同输出灰度。')}
- <p data-block-id="b-curve-reading-rule">观察上面实验左下角的映射曲线图，有一个非常实用的<strong>读图口诀——“高低看亮暗，斜率看对比度”</strong>：以连接 $(0,0)$ 到 $(255,255)$ 的对角虚线（恒等线 $s=r$）为基准，当某一段变换曲线位于<strong>对角线上方</strong>（$s > r$）时，说明该区间的像素输出变大了，画面对应区域<strong>变亮</strong>；位于<strong>对角线下方</strong>（$s < r$）时，对应区域<strong>变暗</strong>。与此同时，当曲线在某段区间的<strong>斜率大于 $1$</strong> 时，原本挤在很窄范围内的灰度级被拉宽到更大的输出跨度，层次细节更分明，<strong>对比度增强</strong>；反之，若<strong>斜率小于 $1$</strong>，灰度差别被压缩，<strong>对比度减弱</strong>。</p>
+ <div class="reading"><p data-block-id="b-2830fc9dde014174">观察下面这张曝光不足、暗得几乎看不清羽毛细节的小鸟照片。想让画面亮起来，最直觉的办法就是对每个像素原来的灰度 $r$ 做一次数学变换，算出新灰度 $s=T(r)$。不妨先考虑三个简单的候选算式：<code>255 - r</code>、<code>2 * r</code> 和 <code>r / 2</code>。拿暗部两个像素 $r=40$ 和 $r=80$ 心算一下：除以 $2$ 变成 $20$ 和 $40$，只会更黑；<code>255 - r</code> 变成 $215$ 和 $175$，虽然亮了，却把明暗黑白彻底颠倒成了底片；而乘以 $2$ 得到 $80$ 和 $160$，不仅整体提亮，两者之间的灰度差也从 $40$ 拉宽到了 $80$！不过，如果图里原本还有一处 $r=160$ 的亮羽毛，乘 $2$ 算出 $320$ 超出 8 位上限被截断成 $255$，高光细节就会糊成一片纯白。要系统掌握这类逐像素运算，我们先建立通用的映射曲线读图法则，再从简到繁逐一认识各类常用变换。</p>
+ <p data-block-id="b-03cd700095d44c38">无论灰度变换函数 $s=T(r)$ 写成什么解析式，都可以画成一张横轴为输入灰度 $r$、纵轴为输出灰度 $s$ 的二维曲线图：</p>${formula('b-58953d50a14649ce','s=T(r),\\qquad g(x,y)=T\\big[f(x,y)\\big]','对整幅图像逐像素套用同一映射函数 T(r)，相同输入灰度始终映射为相同输出灰度。')}
+ <p data-block-id="b-curve-reading-rule">判读任意灰度映射曲线图，有一个非常实用的<strong>读图口诀——“高低看亮暗，斜率看对比度”</strong>：以连接 $(0,0)$ 到 $(255,255)$ 的对角虚线（恒等线 $s=r$）为基准，当某一段变换曲线位于<strong>对角线上方</strong>（$s > r$）时，说明该区间的像素输出变大了，画面对应区域<strong>变亮</strong>；位于<strong>对角线下方</strong>（$s < r$）时，对应区域<strong>变暗</strong>。与此同时，当曲线在某段区间的<strong>斜率大于 $1$</strong> 时，原本挤在很窄范围内的灰度级被拉宽到更大的输出跨度，层次细节更分明，<strong>对比度增强</strong>；反之，若<strong>斜率小于 $1$</strong>，灰度差别被压缩，<strong>对比度减弱</strong>。</p>
  <h2 data-block-id="b-bf5520ca09f74b2f">1. 恒等变换与反色变换</h2>
  <p data-block-id="b-81e2364591904a10">最基础的两条直线映射是<strong>恒等变换</strong> $s=r$（输入输出完全相同，常作为观察其他曲线的参照对角线）与<strong>反色变换（图像反转）</strong> $s=(L-1)-r$（对于 8 位图像即 $s=255-r$）。反色变换斜率为 $-1$，将纯黑翻成纯白、纯白翻成纯黑，中间各灰度级按原间距镜像翻转。这种反转在医学乳腺 X 光片或天文底片观察中很有用：当大面积暗背景里藏着微弱的细小亮结构时，反色成“白底黑纹”往往更符合人眼的阅读习惯。</p>
  <div data-block-id="b-ch3-curve-identity-neg" data-block-kind="object" class="curve-row">
@@ -70,6 +65,30 @@ ${lab('mapping-lab','灰度映射曲线与实时效果','默认选中“线性�
  ${lab('gamma-lab','幂律（Gamma）变换交互实验','切换偏暗影像（脊柱 MRI、小鸟）或偏亮薄雾山景，左右拖动以 γ = 1 为对称中心的等距滑块（左侧为 1/5 ~ 7/8，右侧为对应倒数 8/7 ~ 5），同屏观察原图、幂律变换曲线与增强结果。')}
  <div class="reading">
  ${disclosure('查看脊柱 MRI 的多组幂律（Gamma）增强对照图',assetFigure('b-815941d6ab6a4975','gammaReference','左上为偏暗的脊柱 MRI 原图，其余三幅依次为 γ = 0.6、0.4、0.3 的增强结果'))}
+ ${quiz('gamma',H`<p>下图给出了归一化幂律变换 $s = r^{\gamma}$（取 $c = 1,\;\gamma = 0.5$）的映射曲线，虚线为恒等变换对角线 $s = r$。观察曲线在低灰度<strong>暗区</strong>（如 $r \in [0, 0.25]$ 着色区间）的位置与切线斜率，该变换对图像暗区的效应是什么？</p>
+  <figure class="curve-card">
+   <svg viewBox="0 0 210 192" role="img" aria-label="γ = 0.5 幂律变换曲线及暗区效应示意图">
+    <rect x="38" y="16" width="144" height="144" fill="#ffffff" stroke="#d5ded8"/>
+    <rect x="38" y="16" width="36" height="144" fill="#176d67" opacity="0.08"/>
+    <line x1="38" y1="160" x2="182" y2="16" stroke="#9aa8a1" stroke-width="1.5" stroke-dasharray="4 4"/>
+    <line x1="74" y1="160" x2="74" y2="88" stroke="#176d67" stroke-width="1.1" stroke-dasharray="3 3" opacity="0.7"/>
+    <line x1="38" y1="88" x2="74" y2="88" stroke="#176d67" stroke-width="1.1" stroke-dasharray="3 3" opacity="0.7"/>
+    <polyline points="38.0,160.0 39.4,145.6 43.8,131.2 51.0,116.8 61.0,102.4 74.0,88.0 89.8,73.6 108.6,59.2 130.2,44.8 154.6,30.4 182.0,16.0" fill="none" stroke="#176d67" stroke-width="2.6"/>
+    <circle cx="74" cy="88" r="3" fill="#176d67"/>
+    <text x="92" y="54" font-size="10" font-weight="600" fill="#176d67">s = r^0.5 (γ = 0.5)</text>
+    <text x="128" y="88" font-size="9.5" fill="#7c8b84">s = r</text>
+    <text x="56" y="152" font-size="8.8" fill="#176d67" text-anchor="middle">暗区</text>
+    <text x="38" y="173" font-size="9.5" fill="#6c777b" text-anchor="middle">0</text>
+    <text x="74" y="173" font-size="9" fill="#176d67" text-anchor="middle">0.25</text>
+    <text x="182" y="173" font-size="9.5" fill="#6c777b" text-anchor="middle">1</text>
+    <text x="32" y="163" font-size="9.5" fill="#6c777b" text-anchor="end">0</text>
+    <text x="32" y="91" font-size="9" fill="#176d67" text-anchor="end">0.5</text>
+    <text x="32" y="21" font-size="9.5" fill="#6c777b" text-anchor="end">1</text>
+    <text x="110" y="187" font-size="10" fill="#4c5c60" text-anchor="middle">输入灰度 r</text>
+    <text x="11" y="88" font-size="10" fill="#4c5c60" text-anchor="middle" transform="rotate(-90 11 88)">输出灰度 s</text>
+   </svg>
+   <figcaption>幂律变换 s = r^0.5 映射曲线（点击可放大）</figcaption>
+  </figure>`,['变亮，且暗区对比度增强','变亮，但暗区对比度减弱','变暗，且暗区对比度增强','变暗，且暗区对比度减弱'],0,H`判读灰度映射曲线需分别看<strong>对角线上下位置</strong>与<strong>切线斜率大小</strong>：① <strong>在对角线 $s=r$ 以上</strong>，说明映射后的新灰度高于原灰度（$s > r$），画面<strong>变亮</strong>；反之在对角线以下则变暗。② <strong>斜率大于 $1$</strong>，说明原先较小的输入灰度范围（如暗区 $[0, 0.25]$，跨度 $0.25$）被映射成了更大的输出灰度范围（$[0, 0.50]$，跨度 $0.50$），局部<strong>对比度被增强</strong>；反之斜率小于 $1$（如该曲线的高灰度亮区）则对比度被压缩减弱。`)}
  <h2 data-block-id="b-bc17943dfa314f76">3. 其他常用变换函数</h2>
  <p data-block-id="b-other-transforms-intro">除了线性与幂律映射，实际工程中还常根据任务需要定制不同形状的变换曲线，常见的代表性形式可以归纳为以下几类：</p>
  <div data-block-id="b-ch3-other-curves-1" data-block-kind="object" class="curve-row">
@@ -156,8 +175,9 @@ ${lab('mapping-lab','灰度映射曲线与实时效果','默认选中“线性�
   <figure data-block-id="b-c5ef25570859413e" class="figure-stage"><img data-asset="building-fft-linear" alt="未对数化的频谱幅值 |F|"><figcaption>未对数化的 |F|（仅中心直流亮点可见）</figcaption></figure>
   <figure data-block-id="b-ch3-fft-log-fig" class="figure-stage"><img data-asset="building-fft-log" alt="对数变换后的频谱 log(1+|F|)"><figcaption>对数化的 log(1 + |F|)（纹理结构清晰显现）</figcaption></figure>
  </div>
- ${callout('b-a40c2e3fe45b4bad','为什么拉开一段对比度，另一段就会被压缩？','8 位图像的输出总跨度固定只有 0–255。只要映射曲线保持单调不越界，某一段区间斜率大于 1（多占了输出级数），其余区间的平均斜率就必然小于 1（少占输出级数，甚至多个输入级合并到同一输出级）。因此设计灰度映射的本质，是把宝贵的动态范围优先分配给人眼最关心的灰度区间。')}
- ${quiz('gamma','在归一化幂律公式 s = r^γ（c = 1）下，暗部像素 r = 0.25 经过 γ = 0.5 变换后输出是多少，曲线在此处起了什么作用？',['0.0625，像素变暗','0.5，像素提亮且暗部对比度被拉开','0.125，对比度不变'],1,'0.25 的 0.5 次方（平方根）等于 0.5 > 0.25，曲线位于对角线上方，且在暗区斜率大于 1，既提亮了暗部又拉开了暗处细节层次。')}</div>`},
+ <p data-block-id="b-mapping-sandbox-lead">认识完上述全部基础与专项灰度变换函数后，现在可以在下方综合实验台中按从简到繁的顺序依次切换不同曲线，在同一幅测试图上对比它们的映射效果与截断行为：</p></div>
+${lab('mapping-lab','灰度映射曲线与实时效果','默认选中开篇讨论的“线性增益”（拖动斜率 a 体验提亮与越界截断），随后可按从简到繁的顺序依次对比恒等、反色、阈值化、分段线性拉伸、灰度级切片、幂律与对数变换；点击原图任意位置可在下方映射曲线上核对输入 r 到输出 s 的查表位置。')}
+ <div class="reading">${callout('b-a40c2e3fe45b4bad','为什么拉开一段对比度，另一段就会被压缩？','8 位图像的输出总跨度固定只有 0–255。只要映射曲线保持单调不越界，某一段区间斜率大于 1（多占了输出级数），其余区间的平均斜率就必然小于 1（少占输出级数，甚至多个输入级合并到同一输出级）。因此设计灰度映射的本质，是把宝贵的动态范围优先分配给人眼最关心的灰度区间。')}</div>`},
 
  {id:'histogram',num:'02',title:'灰度直方图',group:'上篇 · 灰度变换',source:'灰度频数统计 · 归一化概率分布 · 空间位置无关性',body:()=>H`
  <div class="reading"><p data-block-id="b-f7061fcb5372477b">上一节设计分段线性或 Gamma 曲线时，我们得先知道“这张图的像素主要挤在哪个灰度区间”。怎样一眼看清整幅图的明暗家底？最直接的统计工具就是<strong>灰度直方图（Histogram）</strong>——把 $0$ 到 $L-1$ 的每一个灰度级 $r_k$ 当作一个桶，清点全图共有多少个像素落入第 $k$ 个桶，记为频数 $n_k$。若再除以图像总像素数 $MN$，就得到了<strong>归一化直方图</strong>（即各灰度级出现的经验概率分布 $p(r_k)$）：</p>
@@ -180,14 +200,19 @@ ${lab('histogram-lab','舞者图的行列分块重排与直方图不变性','点
  </div>`},
 
  {id:'equalization',num:'03',title:'直方图均衡化',group:'上篇 · 灰度变换',source:'累积分布映射推导 · 八级图像手算推演 · 真实图像增强',body:()=>H`
- <div class="reading"><p data-block-id="b-3d01218bf5b54a51">在 3.01 节中，每换一张偏暗或发灰的照片，我们都得靠肉眼去挑 Gamma 值或分段控制点。能不能设计一种<strong>完全不需要人工调参的自适应算法</strong>：不管输入图像的灰度挤在暗处、亮处还是中间，程序只要读一遍它的直方图，就能自动造出一条变换曲线 $s=T(r)$，把拥挤的灰度均匀铺开到整个 <code>0–255</code> 范围？这就是图像处理中最著名的增强算法——<strong>直方图均衡化（Histogram Equalization）</strong>。</p>
+ <div class="reading"><p data-block-id="b-3d01218bf5b54a51">在 3.1 节中，每换一张偏暗或发灰的照片，我们都得靠肉眼去挑 Gamma 值或分段控制点。能不能设计一种<strong>完全不需要人工调参的自适应算法</strong>：不管输入图像的灰度挤在暗处、亮处还是中间，程序只要读一遍它的直方图，就能自动造出一条变换曲线 $s=T(r)$，把拥挤的灰度均匀铺开到整个 <code>0–255</code> 范围？这就是图像处理中最著名的增强算法——<strong>直方图均衡化（Histogram Equalization）</strong>。</p>
  <h2 data-block-id="b-19b7237caa61452a">1. 为什么“累积分布 CDF”恰好就是我们要找的变换曲线？</h2>
  <p data-block-id="b-fcfef8bdbf6547c3">从目标出发来推想，一条理想的自动拉伸函数 $s=T(r)$ 必须满足两条朴素的要求：第一，<strong>单调递增</strong>，原本更亮的像素变换后不能反倒比原来暗的像素更黑，以免明暗反转产生怪异伪影；第二，<strong>像素越密集的灰度区间，分配到的输出跨度应当越宽</strong>（斜率大，拉开细节），而像素寥寥无几的区间则应该合并压缩（斜率小，腾出空间）。</p>
  <p data-block-id="b-8be04dc2a12e4d0c">什么函数天生同时具备这两点？正是上一节末尾提到的<strong>累积分布函数（CDF）</strong>！试想：在像素密集成峰的区间，每往右走一级就累加进一大批像素，CDF 曲线自然陡峭攀升；在几乎没有像素的空旷区间，累加和原地踏步，CDF 自然平缓。如果某级灰度 $r_k$ 的累积比例 $F_k = 0.25$（意味着全图有 $25\%$ 的像素不比它亮），我们就顺理成章地把它放到输出总范围 $[0, L-1]$ 的 $25\%$ 位置处；若 $F_k = 0.80$，就放到输出范围的 $80\%$ 位置处，最后四舍五入取整为离散灰度级：</p>
  ${formula('b-bf74cc59a3534418','F_k=\\sum_{j=0}^{k}p(r_j)=\\sum_{j=0}^{k}\\frac{n_j}{MN},\\qquad s_k=\\operatorname{round}\\big[(L-1)F_k\\big]','k = 0, 1, …, L−1。离散取整统一采用标准四舍五入（0.5 向上取整）。')}
- <h2 data-block-id="b-ch3-eq-matlab-heading">2. 直方图均衡化的 MATLAB 实现</h2>
- <p data-block-id="b-ch3-eq-matlab-intro">将上述公式翻译为 MATLAB 代码非常直观：先统计 $0\sim L-1$ 各级灰度的像素频数并除以总像素数得到经验概率 <code>pdf</code>，再用 <code>cumsum</code> 累加出累积分布 <code>cdf</code>，严格按 $\operatorname{round}[\mathrm{cdf}\cdot(L-1)]$ 算出新灰度映射表，最后借助布尔索引依次把原图中等于各级旧灰度的像素替换为对应的新灰度（绘制直方图时可直接调用 <code>histogram</code> 函数）：</p>
- ${keyCode('b-09b29bb959f64d5c','直方图均衡化核心函数（支持任意灰度级数 L）',H`function new_image = histo_eq(image, L)
+ <h2 data-block-id="b-ch3-eq-matlab-heading">2. 直方图均衡化的代码实现</h2>
+ <p data-block-id="b-ch3-eq-matlab-intro">将上述公式翻译为代码非常直观：先统计 $0\sim L-1$ 各级灰度的像素频数并除以总像素数得到经验概率 <code>pdf</code>，再用累加函数求出累积分布 <code>cdf</code>，严格按 $\operatorname{round}[\mathrm{cdf}\cdot(L-1)]$ 算出新灰度映射表，最后将原图各级旧灰度映射为对应的新灰度：</p>
+ ${codeExample('b-09b29bb959f64d5c', {
+  title: '直方图均衡化核心函数 histo_eq（支持任意灰度级数 L）',
+  matlab: {
+    filename: 'histo_eq_demo.m',
+    env: '基础 MATLAB 即可直接运行（请准备 L=8 的 example-image.bmp 或任意 256 级灰度图片）。',
+    key: H`function new_image = histo_eq(image, L)
     [N, ~] = histcounts(image(:), 0:L);               % 统计 0 ~ L-1 各灰度级频数
     pdf = N / (size(image, 1) * size(image, 2));      % 归一化概率分布 p(r_k)
     cdf = cumsum(pdf);                                % 累积分布函数 F_k
@@ -196,8 +221,8 @@ ${lab('histogram-lab','舞者图的行列分块重排与直方图不变性','点
     for idx = 1:L                                     % 用布尔索引逐级完成灰度映射
         new_image(image == idx - 1) = mapping(idx);
     end
-end`,'提示：MATLAB 内置的 histeq 采用了略微调整目标分布的变体实现；课程手算与实验核对均以本段严格的 round(cdf * (L - 1)) 为准。')}
- ${fullCode('b-ch3-eq-matlab-full','展开调用 histo_eq 与 histogram 绘图对比的完整实验脚本',H`clear; clc; close all;
+end`,
+    full: H`clear; clc; close all;
 % 1. 读取实验课 L = 8（灰度取值 0~7）的低对比度图像并执行均衡化
 L = 8;
 img_l8 = imread('example-image.bmp');
@@ -217,8 +242,61 @@ eq_256  = histo_eq(img_256, 256);
 figure('Name', '256级灰度图像直方图均衡化');
 subplot(2, 2, 1); imshow(img_256); title('256级原图');
 subplot(2, 2, 2); imshow(eq_256);  title('256级均衡化结果');
-subplot(2, 2, 3); histogram(img_256); xlim([0, 255]); title('原图直方图');
-subplot(2, 2, 4); histogram(eq_256);  xlim([0, 255]); title('均衡化后直方图');`)}
+subplot(2, 2, 3); histogram(img_256, -0.5:1:255.5); xlim([0, 255]); title('原图直方图');
+subplot(2, 2, 4); histogram(eq_256,  -0.5:1:255.5); xlim([0, 255]); title('均衡化后直方图');
+
+function new_image = histo_eq(image, L)
+    [N, ~] = histcounts(image(:), 0:L);
+    pdf = N / numel(image);
+    cdf = cumsum(pdf);
+    mapping = uint8(round(cdf * (L - 1)));
+    new_image = uint8(zeros(size(image)));
+    for idx = 1:L
+        new_image(image == idx - 1) = mapping(idx);
+    end
+end`,
+    note: '提示：MATLAB 内置的 histeq 采用了略微调整目标分布的变体实现；课程手算与实验核对均以本段严格的 round(cdf * (L - 1)) 为准。'
+  },
+  python: {
+    filename: 'histo_eq_demo.py',
+    env: '依赖 numpy, pillow, matplotlib：pip install numpy pillow matplotlib',
+    key: H`def histo_eq(image: np.ndarray, L: int = 256) -> np.ndarray:
+    counts, _ = np.histogram(image, bins=np.arange(L + 1)) # 统计 0 ~ L-1 各级频数
+    pdf = counts / image.size                              # 归一化概率 p(r_k)
+    cdf = np.cumsum(pdf)                                   # 累积分布 F_k
+    mapping = np.floor(cdf * (L - 1) + 0.5).astype(np.uint8) # 标准四舍五入映射表
+    return mapping[image]                                  # NumPy 整数数组直接查表映射`,
+    full: H`import numpy as np
+from PIL import Image
+import matplotlib.pyplot as plt
+
+plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
+plt.rcParams['axes.unicode_minus'] = False
+
+def histo_eq(image: np.ndarray, L: int = 256) -> np.ndarray:
+    counts, _ = np.histogram(image, bins=np.arange(L + 1))
+    pdf = counts / image.size
+    cdf = np.cumsum(pdf)
+    # 注：np.round 对 0.5 采用银行家舍入，写成 floor(x + 0.5) 与手算及 MATLAB round 完全一致
+    mapping = np.floor(cdf * (L - 1) + 0.5).astype(np.uint8)
+    return mapping[image]
+
+# 读取 8-bit 灰度图像（若测试 L=8 的 example-image.bmp，将 L 设为 8 即可）
+L = 256
+img = np.array(Image.open('input_256.png').convert('L'), dtype=np.uint8)
+eq_img = histo_eq(img, L=L)
+
+fig, axes = plt.subplots(2, 2, figsize=(10, 7.5))
+scale = 32 if L == 8 else 1
+axes[0, 0].imshow(img * scale, cmap='gray', vmin=0, vmax=255);    axes[0, 0].set_title(f'输入原图 (L={L})'); axes[0, 0].axis('off')
+axes[0, 1].imshow(eq_img * scale, cmap='gray', vmin=0, vmax=255); axes[0, 1].set_title(f'均衡化结果 (L={L})'); axes[0, 1].axis('off')
+axes[1, 0].hist(img.ravel(), bins=np.arange(L + 1) - 0.5, color='#267b70');    axes[1, 0].set_title('原图灰度直方图'); axes[1, 0].set_xlim(-0.5, L - 0.5)
+axes[1, 1].hist(eq_img.ravel(), bins=np.arange(L + 1) - 0.5, color='#bb653e'); axes[1, 1].set_title('均衡化后灰度直方图'); axes[1, 1].set_xlim(-0.5, L - 0.5)
+plt.tight_layout()
+plt.show()`,
+    note: '提示：Python 的 np.round(2.5) 采用向偶数取整（等于 2），使用 np.floor(cdf * (L - 1) + 0.5) 可保证与课堂手算及 MATLAB 的 round 结果逐级严格一致。'
+  }
+})}
  <h2 data-block-id="b-ch3-eq-l8-heading">3. 实验课 $L=8$ 真实图像的分步计算与效果体验</h2>
  <p data-block-id="b-aba11d4545134adc">光看公式不如结合真实图像算一遍踏实。下面采用实验课中的<strong>8 灰度级（$L=8$，取值 $0\sim 7$）、$720\times 900 = 648\,000$ 像素</strong>真实图像实例：原图绝大部分像素拥挤在 $0\sim 3$ 的暗部灰度级。在下方实验中点击“下一步”，跟着“统计真实频数 $n_k \rightarrow$ 求累积概率 $F_k \rightarrow$ 乘 $7$ 四舍五入得映射表 $s_k \rightarrow$ 合并同级频数并生成新图像”走完完整过程：</p></div>
  ${lab('equalization-table','实验课 L=8 真实图像的直方图均衡化分步推演','点击“下一步”依次展开四步计算表与均衡化前后图像对比；点击表格任意行或拖动滑块，可查看该级灰度的精确代入算式与频数合并明细。')}
@@ -233,6 +311,73 @@ ${lab('equalization-image','256 级真实图像的直方图均衡化','切换不
  ${disclosure('数学补充：连续随机变量下的严格均匀分布证明',H`<p data-block-id="b-7a5f72291305408d">设连续输入灰度 $r\in[0, L-1]$ 的概率密度函数为 $p_r(r)>0$，定义变换为累积分布积分：</p>${formula('b-ae43c44ec6994ae5','s=T(r)=(L-1)\\int_0^r p_r(w)\\,dw')}<p data-block-id="b-687dbcc4dd0a439c">由微积分基本定理，$\frac{ds}{dr}=(L-1)p_r(r)$。代入随机变量变换公式可得输出概率密度 $p_s(s)=p_r(r)\left|\frac{dr}{ds}\right|=\frac{1}{L-1}$，恰好是 $[0, L-1]$ 上的标准均匀分布。离散求和正是这一积分公式的数字近似。</p>`)}
  ${disclosure('手算易错提示：乱序频数表需先按灰度级升序排列',H`<p data-block-id="b-cda9fd8e4976478b">有些书面习题会故意按频数从大到小给出表格，例如依次列出灰度 <code>3, 4, 1, 2, 5, 0</code>（对应频数 <code>250, 225, 175, 125, 125, 100</code>）。手算第一步<strong>必须先按灰度值从小到大（0 到 5）重新排好顺序</strong>，再依次累加计算 CDF！</p>`)}
  ${quiz('equal','在上方实验课 L=8 真实图像的均衡化计算中，输入灰度 5（52708 个像素）、6（17499 个像素）和 7（4069 个像素）经过 round(7×CDF) 后都映射到输出灰度 7（其余输入级均小于 7），那么输出直方图中灰度 7 的像素频数是多少？',['52708','4069','74276'],2,'合并到同一输出灰度的像素全部保留，频数直接相加：52708 + 17499 + 4069 = 74276，全图总像素数依然守恒为 648000。')}
+ ${exercise('ch3-l8-histeq', {
+   badge: '典型计算与作图题',
+   title: 'L = 8 离散图像的直方图均衡化手算与前后直方图绘制',
+   prompt: H`<p>已知一张灰度级 $L = 8$（灰度取值 $0\sim 7$）的图像，其直方图频数统计如下表所示，现希望对该图像进行直方图均衡化：</p>
+     ${table('b-ex-ch3-l8-in', ['灰度值 r_k', '0', '1', '2', '3', '4', '5', '6', '7'], [['像素数 n_k', '20', '30', '10', '50', '10', '30', '40', '10']])}
+     <p>（1）请写出对其进行直方图均衡化所使用的灰度映射表 $s_k = T(r_k)$（取整使用四舍五入，半整数向上取整）；<br>（2）请统计均衡化后各灰度级的像素频数，并绘制均衡化前与均衡化后的灰度频数直方图。</p>`,
+   hint: H`先累加全部像素求得总像素数 $N = 200$，再由 $s_k = \operatorname{round}\!\left(7\times \frac{\sum_{j=0}^{k} n_j}{200}\right)$ 逐级求出输出灰度；若有多个输入灰度映射到同一输出级，则将它们的像素频数合并相加（没有输入映射到的灰度级频数记为 $0$）。`,
+   answer: H`<p><strong>（1）灰度映射表推演</strong>：全图共有 $N = 20+30+10+50+10+30+40+10 = 200$ 个像素，采用离散均衡化公式 $s_k = \operatorname{round}\big(7\,\mathrm{CDF}(r_k)\big)$，逐级计算如下：</p>
+     ${table('b-ex-ch3-l8-out',
+       ['输入灰度 r_k', '0', '1', '2', '3', '4', '5', '6', '7'],
+       [
+         ['原像素数 n_k', '20', '30', '10', '50', '10', '30', '40', '10'],
+         ['累计像素数 Σn_j', '20', '50', '60', '110', '120', '150', '190', '200'],
+         ['7 × CDF(r_k)', '0.70', '1.75', '2.10', '3.85', '4.20', '5.25', '6.65', '7.00'],
+         ['输出灰度 s_k', '<strong>1</strong>', '<strong>2</strong>', '<strong>2</strong>', '<strong>4</strong>', '<strong>4</strong>', '<strong>5</strong>', '<strong>7</strong>', '<strong>7</strong>']
+       ]
+     )}
+     <p><strong>（2）频数合并与前后直方图对比</strong>：将映射到同一输出灰度级的原像素频数相加（$s=2$ 合并 $30+10=40$，$s=4$ 合并 $50+10=60$，$s=7$ 合并 $40+10=50$；未被映射到的 $s=0, 3, 6$ 频数为 $0$），得到均衡化后灰度 $0\sim 7$ 的像素频数依次为 <code>[0, 20, 40, 0, 60, 30, 0, 50]</code>（总和仍为 $200$）。可以看到离散灰度整桶合并后，输出直方图在全动态范围上展宽，但不必完全平坦：</p>
+     <figure class="reading-figure">
+       <svg viewBox="0 0 620 206" style="width:100%;max-width:620px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:6px" role="img" aria-label="L=8 图像均衡化前后灰度频数直方图对比">
+         <g font-family="Segoe UI, system-ui, sans-serif">
+           <!-- Left: Before equalization -->
+           <text x="162" y="19" font-size="11.5" font-weight="600" fill="#1c3039" text-anchor="middle">均衡化前频数直方图 h(r_k)</text>
+           <rect x="42" y="26" width="240" height="132" fill="#ffffff" stroke="#d5ded8"/>
+           <line x1="42" y1="118" x2="282" y2="118" stroke="#eef2ef"/>
+           <line x1="42" y1="78" x2="282" y2="78" stroke="#eef2ef"/>
+           <line x1="42" y1="38" x2="282" y2="38" stroke="#eef2ef"/>
+           <text x="37" y="161" font-size="9.5" fill="#6c777b" text-anchor="end">0</text>
+           <text x="37" y="121" font-size="9.5" fill="#6c777b" text-anchor="end">20</text>
+           <text x="37" y="81" font-size="9.5" fill="#6c777b" text-anchor="end">40</text>
+           <text x="37" y="41" font-size="9.5" fill="#6c777b" text-anchor="end">60</text>
+           <rect x="49" y="118" width="18" height="40" fill="#176d67" opacity="0.86"/><text x="58" y="114" font-size="9" fill="#176d67" text-anchor="middle">20</text>
+           <rect x="78" y="98" width="18" height="60" fill="#176d67" opacity="0.86"/><text x="87" y="94" font-size="9" fill="#176d67" text-anchor="middle">30</text>
+           <rect x="107" y="138" width="18" height="20" fill="#176d67" opacity="0.86"/><text x="116" y="134" font-size="9" fill="#176d67" text-anchor="middle">10</text>
+           <rect x="136" y="58" width="18" height="100" fill="#176d67" opacity="0.86"/><text x="145" y="54" font-size="9" fill="#176d67" text-anchor="middle">50</text>
+           <rect x="165" y="138" width="18" height="20" fill="#176d67" opacity="0.86"/><text x="174" y="134" font-size="9" fill="#176d67" text-anchor="middle">10</text>
+           <rect x="194" y="98" width="18" height="60" fill="#176d67" opacity="0.86"/><text x="203" y="94" font-size="9" fill="#176d67" text-anchor="middle">30</text>
+           <rect x="223" y="78" width="18" height="80" fill="#176d67" opacity="0.86"/><text x="232" y="74" font-size="9" fill="#176d67" text-anchor="middle">40</text>
+           <rect x="252" y="138" width="18" height="20" fill="#176d67" opacity="0.86"/><text x="261" y="134" font-size="9" fill="#176d67" text-anchor="middle">10</text>
+           <text x="58" y="172" font-size="9.5" fill="#4c5c60" text-anchor="middle">0</text><text x="87" y="172" font-size="9.5" fill="#4c5c60" text-anchor="middle">1</text><text x="116" y="172" font-size="9.5" fill="#4c5c60" text-anchor="middle">2</text><text x="145" y="172" font-size="9.5" fill="#4c5c60" text-anchor="middle">3</text><text x="174" y="172" font-size="9.5" fill="#4c5c60" text-anchor="middle">4</text><text x="203" y="172" font-size="9.5" fill="#4c5c60" text-anchor="middle">5</text><text x="232" y="172" font-size="9.5" fill="#4c5c60" text-anchor="middle">6</text><text x="261" y="172" font-size="9.5" fill="#4c5c60" text-anchor="middle">7</text>
+           <text x="162" y="191" font-size="10" fill="#4c5c60" text-anchor="middle">输入灰度级 r_k</text>
+
+           <!-- Right: After equalization -->
+           <text x="472" y="19" font-size="11.5" font-weight="600" fill="#1c3039" text-anchor="middle">均衡化后频数直方图 h(s_k)</text>
+           <rect x="352" y="26" width="240" height="132" fill="#ffffff" stroke="#d5ded8"/>
+           <line x1="352" y1="118" x2="592" y2="118" stroke="#eef2ef"/>
+           <line x1="352" y1="78" x2="592" y2="78" stroke="#eef2ef"/>
+           <line x1="352" y1="38" x2="592" y2="38" stroke="#eef2ef"/>
+           <text x="347" y="161" font-size="9.5" fill="#6c777b" text-anchor="end">0</text>
+           <text x="347" y="121" font-size="9.5" fill="#6c777b" text-anchor="end">20</text>
+           <text x="347" y="81" font-size="9.5" fill="#6c777b" text-anchor="end">40</text>
+           <text x="347" y="41" font-size="9.5" fill="#6c777b" text-anchor="end">60</text>
+           <text x="368" y="153" font-size="9" fill="#9aa8a1" text-anchor="middle">0</text>
+           <rect x="388" y="118" width="18" height="40" fill="#bb653e" opacity="0.88"/><text x="397" y="114" font-size="9" fill="#bb653e" text-anchor="middle">20</text>
+           <rect x="417" y="78" width="18" height="80" fill="#bb653e" opacity="0.88"/><text x="426" y="74" font-size="9" fill="#bb653e" text-anchor="middle">40</text>
+           <text x="455" y="153" font-size="9" fill="#9aa8a1" text-anchor="middle">0</text>
+           <rect x="475" y="38" width="18" height="120" fill="#bb653e" opacity="0.88"/><text x="484" y="34" font-size="9" fill="#bb653e" text-anchor="middle">60</text>
+           <rect x="504" y="98" width="18" height="60" fill="#bb653e" opacity="0.88"/><text x="513" y="94" font-size="9" fill="#bb653e" text-anchor="middle">30</text>
+           <text x="542" y="153" font-size="9" fill="#9aa8a1" text-anchor="middle">0</text>
+           <rect x="562" y="58" width="18" height="100" fill="#bb653e" opacity="0.88"/><text x="571" y="54" font-size="9" fill="#bb653e" text-anchor="middle">50</text>
+           <text x="368" y="172" font-size="9.5" fill="#4c5c60" text-anchor="middle">0</text><text x="397" y="172" font-size="9.5" fill="#4c5c60" text-anchor="middle">1</text><text x="426" y="172" font-size="9.5" fill="#4c5c60" text-anchor="middle">2</text><text x="455" y="172" font-size="9.5" fill="#4c5c60" text-anchor="middle">3</text><text x="484" y="172" font-size="9.5" fill="#4c5c60" text-anchor="middle">4</text><text x="513" y="172" font-size="9.5" fill="#4c5c60" text-anchor="middle">5</text><text x="542" y="172" font-size="9.5" fill="#4c5c60" text-anchor="middle">6</text><text x="571" y="172" font-size="9.5" fill="#4c5c60" text-anchor="middle">7</text>
+           <text x="472" y="191" font-size="10" fill="#4c5c60" text-anchor="middle">输出灰度级 s_k</text>
+         </g>
+       </svg>
+       <figcaption>均衡化前（左）与均衡化后（右）的灰度频数直方图（点击可放大）</figcaption>
+     </figure>`
+ })}
  </div>`},
 
  {id:'matching',num:'04',title:'直方图规定化',group:'上篇 · 灰度变换',source:'指定目标分布 · 双重 CDF 反查映射 · 跨批次色调对齐',body:()=>H`
@@ -283,10 +428,73 @@ ${lab('arithmetic-lab','双图算术与空间渐变遮罩混合','切换“横�
  <li data-block-id="b-pad-circ"><strong>周期延拓（Circular）</strong>：把图像看作上下、左右首尾相接的周期平铺瓷砖，超出右边界就去最左边取像素——这正是第四章离散傅里叶变换默认隐含的边界方式。</li>
  </ul>
  ${assetFigure('b-ch3-padding-modes-fig','padding-four-modes','四种边界扩展方式的直观对比（白框内为原始图像，从左至右依次为：补零填充、镜像对称填充、复制填充与周期延拓）')}
- ${disclosure('MATLAB 代码对照：imfilter 中明确指定相关/卷积与边界方式',H`<pre data-block-id="b-bc0088be52b54fab">I = im2double(imread('moon.png'));
+ ${libraryCode('b-bc0088be52b54fab', {
+   title: '在空间滤波函数中显式指定相关 / 卷积与边界填充方式',
+   matlab: {
+     filename: 'imfilter_corr_conv_demo.m',
+     key: H`W = [1 2 3; 4 5 6; 7 8 9];
+R_corr = imfilter(I, W, 'symmetric', 'corr', 'same'); % 空间相关（imfilter 默认行为）
+R_conv = imfilter(I, W, 'symmetric', 'conv', 'same'); % 空间卷积（自动将核翻转 180°）`,
+     full: H`clear; close all;
+% 1. 在 5×5 中心单位脉冲上验证相关与卷积的数字朝向差异
+impulse = zeros(5, 5); impulse(3, 3) = 1;
 W = [1 2 3; 4 5 6; 7 8 9];
-R_corr = imfilter(I, W, 'symmetric', 'corr', 'same'); % 空间相关（默认）
-R_conv = imfilter(I, W, 'symmetric', 'conv', 'same'); % 空间卷积（自动翻转180°）</pre><p data-block-id="b-5644bb376b5741de">提示：MATLAB 的 <code>imfilter</code> 默认执行相关（<code>'corr'</code>）且默认补零，而 <code>conv2</code> 执行卷积，写代码时显式写出选项最稳妥。</p>`)}
+
+disp('imfilter 相关输出（中心脉冲处呈现 180° 倒置的 9~1）：');
+disp(imfilter(impulse, W, 0, 'corr', 'same'));
+
+disp('imfilter 卷积输出（中心脉冲处原样还原 1~9）：');
+disp(imfilter(impulse, W, 0, 'conv', 'same'));
+
+% 2. 在真实灰度图上显式指定镜像对称边界 'symmetric'
+file = 'input.png';
+if isfile(file)
+    I = im2double(imread(file));
+    if size(I, 3) == 3, I = rgb2gray(I); end
+    h_box = ones(15, 15) / 225;
+    J_zero = imfilter(I, h_box, 0,           'conv', 'same'); % 补零边界（四周发暗）
+    J_sym  = imfilter(I, h_box, 'symmetric', 'conv', 'same'); % 镜像填充（边缘自然）
+    subplot(1, 2, 1); imshow(J_zero); title('补零边界 (四周黑框)');
+    subplot(1, 2, 2); imshow(J_sym);  title('symmetric 镜像边界');
+end`,
+     note: 'MATLAB 的 imfilter 默认执行相关（\'corr\'）且默认补零，而 conv2 执行卷积；调用时显式写出选项最稳妥。'
+   },
+   python: {
+     filename: 'ndimage_corr_conv_demo.py',
+     env: '依赖 numpy, pillow, scipy, matplotlib：pip install numpy pillow scipy matplotlib',
+     key: H`from scipy.ndimage import correlate, convolve
+W = np.array([[1, 2, 3], [4, 5, 6], [7, 8, 9]], dtype=float)
+R_corr = correlate(I, W, mode='reflect')   # 空间相关（不翻转核）
+R_conv = convolve(I, W, mode='reflect')    # 空间卷积（自动翻转 180°）`,
+     full: H`import os
+import numpy as np
+from PIL import Image
+from scipy.ndimage import correlate, convolve
+import matplotlib.pyplot as plt
+
+plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
+plt.rcParams['axes.unicode_minus'] = False
+
+impulse = np.zeros((5, 5), dtype=float)
+impulse[2, 2] = 1.0
+W = np.array([[1, 2, 3], [4, 5, 6], [7, 8, 9]], dtype=float)
+
+print('correlate 输出（9~1）：\n', correlate(impulse, W, mode='constant', cval=0.0))
+print('convolve  输出（1~9）：\n', convolve(impulse, W, mode='constant', cval=0.0))
+
+if os.path.exists('input.png'):
+    I = np.asarray(Image.open('input.png').convert('L'), dtype=float) / 255.0
+    h_box = np.ones((15, 15), dtype=float) / 225.0
+    J_zero = convolve(I, h_box, mode='constant', cval=0.0)
+    J_sym  = convolve(I, h_box, mode='reflect')
+    fig, axes = plt.subplots(1, 2, figsize=(8, 4))
+    axes[0].imshow(J_zero, cmap='gray'); axes[0].set_title('补零边界 (mode=constant)')
+    axes[1].imshow(J_sym, cmap='gray');  axes[1].set_title('镜像边界 (mode=reflect)')
+    for ax in axes: ax.axis('off')
+    plt.tight_layout(); plt.show()`,
+     note: 'scipy.ndimage 默认采用镜像边界 mode=\'reflect\'；补零需指定 mode=\'constant\', cval=0。'
+   }
+ })}
  ${quiz('conv','下列哪一个条件能够保证任意输入图像与核 w 做“相关”和做“卷积”得到完全相同的结果？',['核 w 仅关于水平轴或垂直轴对称','核 w 关于原点中心对称（即旋转 180° 后保持不变）','核 w 的所有元素之和等于 1'],1,'卷积等价于先把核旋转 180° 再做相关，因此充要条件是核绕中心旋转 180° 后与原核逐元素相等（中心对称）。')}</div>`},
 
  {id:'separable',num:'07',title:'可分离滤波核',group:'下篇 · 空间滤波',source:'秩 1 矩阵判据 · 行列外积分解 · 两次一维卷积加速',body:()=>H`
@@ -303,7 +511,19 @@ R_conv = imfilter(I, W, 'symmetric', 'conv', 'same'); % 空间卷积（自动翻
  </ol>
  <p data-block-id="b-d2f0cc9019354920">常见的盒式均值核与二维高斯核 $e^{-(s^2+t^2)/(2\sigma^2)} = e^{-s^2/(2\sigma^2)}\cdot e^{-t^2/(2\sigma^2)}$ 天生都是可分离的（这也是工程中高斯模糊极快的原因）；而标准 4-邻域拉普拉斯核 $\bigl[\begin{smallmatrix}0&1&0\\1&-4&1\\0&1&0\end{smallmatrix}\bigr]$ 秩大于 1，不可分离。在下方实验中试着改动 $3\times 4$ 示例核中的任意一个数字，看看外积恢复误差如何变化：</p></div>
  ${lab('separable-lab','秩 1 判据与可分离核分解验证','默认展示一个可精确分离的 3×4 滤波核；试着将任意一个格子改成别的数字，观察右侧由 cr/E 恢复的矩阵为何不再等于原核。')}
- <div class="reading">${quiz('sep','若一个 3×4 的滤波核满足可分离条件，拆成两次一维滤波后，每个输出像素的乘法次数从多少次降为多少次？',['从 12 次降为 7 次','从 12 次降为 3 次','从 7 次变为 12 次'],0,'直接二维计算每像素需 3 × 4 = 12 次乘法；拆成列（3 次）与行（4 次）两步一维滤波后，每像素只需 3 + 4 = 7 次乘法。')}</div>`},
+ <div class="reading">${quiz('sep','若一个 3×4 的滤波核满足可分离条件，拆成两次一维滤波后，每个输出像素的乘法次数从多少次降为多少次？',['从 12 次降为 7 次','从 12 次降为 3 次','从 7 次变为 12 次'],0,'直接二维计算每像素需 3 × 4 = 12 次乘法；拆成列（3 次）与行（4 次）两步一维滤波后，每像素只需 3 + 4 = 7 次乘法。')}
+ ${exercise('ch3-sep-decomp', {
+   badge: '典型推演题',
+   title: '可分离卷积核的秩 1 检验与外积拆分',
+   prompt: H`<p>（1）给定一个 $3\times 4$ 卷积核：</p>
+     ${formula('b-ex-ch3-sep-w1', 'w_1 = \\begin{bmatrix} 3 & 6 & 9 & 6 \\\\ 1 & 2 & 3 & 2 \\\\ 2 & 4 & 6 & 4 \\end{bmatrix}')}
+     <p>请判断 $w_1$ 是否为可分离滤波核？若是，请写出任意一种“列向量 $\times$ 行向量”的分解方案；若不是，请说明理由。<br>（2）若仅将 $w_1$ 右下角末项的 $4$ 改为 $5$，得到核 $w_2 = \begin{bmatrix}3 & 6 & 9 & 6 \\ 1 & 2 & 3 & 2 \\ 2 & 4 & 6 & 5\end{bmatrix}$，它是否仍然可分离？为什么？</p>`,
+   hint: H`按正文的非零元素检验法：任取一个非零元素 $E$（如第 2 行第 1 列的 $E = 1$），取出它所在的整列 $\mathbf{c}$ 与整行 $\mathbf{r}$，检验 $\frac{1}{E}\mathbf{c}\mathbf{r}$ 是否与原矩阵每个位置都严格相等。`,
+   answer: H`<p><strong>（1）$w_1$ 是可分离核</strong>。取第 2 行第 1 列的非零元素 $E = 1$，其所在列为 $\mathbf{c} = [3, 1, 2]^T$，所在行为 $\mathbf{r} = [1, 2, 3, 2]$。计算外积：</p>
+     ${formula('b-ex-ch3-sep-a1', '\\frac{1}{E}\\mathbf{c}\\mathbf{r} = \\begin{bmatrix} 3 \\\\ 1 \\\\ 2 \\end{bmatrix} \\begin{bmatrix} 1 & 2 & 3 & 2 \\end{bmatrix} = \\begin{bmatrix} 3 & 6 & 9 & 6 \\\\ 1 & 2 & 3 & 2 \\\\ 2 & 4 & 6 & 4 \\end{bmatrix} = w_1')}
+     <p>外积结果与 $w_1$ 逐元素完全一致（各行均是 $[1, 2, 3, 2]$ 的倍数，矩阵秩为 $1$），因此可拆分为列核 $\mathbf{v} = [3, 1, 2]^T$ 与行核 $\mathbf{w}^T = [1, 2, 3, 2]$（任意常数倍缩放配对如 $[6, 2, 4]^T$ 与 $[0.5, 1, 1.5, 1]$ 均等价），依次沿竖直方向和水平方向做两次一维卷积即可。</p>
+     <p><strong>（2）$w_2$ 不可分离</strong>。第 3 行前三个元素均为第 2 行的 $2$ 倍，唯独末项 $5 \ne 2\times 2 = 4$，破坏了行间比例关系；例如取第 2、3 行与第 3、4 列构成的 $2\times 2$ 子式 $\det\begin{bmatrix}3 & 2 \\ 6 & 5\end{bmatrix} = 3\times 5 - 2\times 6 = 3 \ne 0$，故 $\operatorname{rank}(w_2) \ge 2$，无法表示为单个列向量与单个行向量的外积。</p>`
+ })}</div>`},
 
  {id:'smoothing',num:'08',title:'平滑与排序统计滤波',group:'下篇 · 空间滤波',source:'盒式与高斯线性平滑 · 中值与极值排序滤波 · 保边去噪权衡',body:()=>H`
  <div class="reading"><p data-block-id="b-de49f22006154e80">弄懂了滑动窗口的运算机制，我们正式用它来解决第一类实际任务：<strong>平滑与去噪（Smoothing）</strong>。基本思想很简单——随机噪点往往是孤立突变的，而真实景物的灰度在局部小范围内大多平缓相近；用邻域像素互相“拉一把”，就能抚平突兀的毛刺。不过，组合邻域像素既有“加权求平均”的线性路线，也有“排队挑代表”的非线性路线，它们面对不同噪声时表现截然不同。</p>
@@ -317,10 +537,12 @@ R_conv = imfilter(I, W, 'symmetric', 'conv', 'same'); % 空间卷积（自动翻
  ${formula('b-f186992f46484bc5','g(x,y)=\\operatorname{median}_{(s,t)\\in S_{xy}}f(s,t)')}
  <p data-block-id="b-8b2d537e2510420d">在刚才“八个 $10$ 加一个 $250$”的窗口里，排队结果是 <code>10, 10, 10, 10, [10], 10, 10, 10, 250</code>——极端的 $250$ 被一把推到了队尾，正中间第 5 名稳稳当当还是 $10$，噪点被无痕抹除且丝毫不模糊边缘！当然，中值滤波也不是万能灵药：如果窗口里穿过的是一条只有 1 像素宽的真实亮细线（3 个 $250$ 和 6 个 $10$），排队后占少数的 3 个亮点同样抢不到第 5 名，真实细线也会被误当成噪点抹掉。</p>
  <h2 data-block-id="b-08a2628c83b94069">3. 最大值、最小值与双边保边滤波</h2>
- <p data-block-id="b-e7dfdb603eca4bde">既然能取队伍正中间的第 50% 分位，自然也能取队首或队尾：<strong>最小值滤波（Min Filter）</strong>专挑窗口里最暗的值，能一口吃掉纯白“盐噪声”（同时会让亮物体收缩一圈）；<strong>最大值滤波（Max Filter）</strong>专挑最亮的值，能吃掉纯黑“胡椒噪声”（同时让亮物体扩张一圈——这其实就是第九章灰度腐蚀与膨胀的雏形！）。现在到下方的含噪小猫与电路板图像上亲自比一比这些滤波器的表现：</p></div>
-${lab('smoothing-lab','平滑滤波与排序统计去噪对比','先在含椒盐噪声的电路板与小猫图像上对比“中值”与“均值/高斯”的去噪和保边差异；点击图像可查看选中像素邻域的具体排序或求和过程，并可展开底部“反复平滑与核归一化”探究实验。')}
+ <p data-block-id="b-e7dfdb603eca4bde">既然能取队伍正中间的第 50% 分位，自然也能取队首或队尾：<strong>最小值滤波（Min Filter）</strong>专挑窗口里最暗的值，能一口吃掉纯白“盐噪声”（同时会让亮物体收缩一圈）；<strong>最大值滤波（Max Filter）</strong>专挑最亮的值，能吃掉纯黑“胡椒噪声”（同时让亮物体扩张一圈——这其实就是第九章灰度腐蚀与膨胀的雏形！）。</p>
+ <p data-block-id="b-0368d27334cb4797">〔拓展〕此外，在线性高斯平滑的基础上还能演化出一种兼顾“平滑平坦区”与“拒绝跨边缘模糊”的非线性工具——<strong>双边滤波（Bilateral Filter）</strong>。普通高斯滤波只看空间距离：哪怕邻居像素跨过了明暗悬殊的物体边界，只要离得近就照样给高权重，所以边缘一定会变糊。双边滤波在此基础上多乘了一项“灰度相似度高斯权重”：</p>
+ ${formula('b-e0a82833d14d4167','g(p)=\\frac{\\sum_{q\\in S_p}w_s(\\|p-q\\|)\\,w_r(|f(p)-f(q)|)\\,f(q)}{\\sum_{q\\in S_p}w_s(\\|p-q\\|)\\,w_r(|f(p)-f(q)|)}')}
+ <p data-block-id="b-bda09bdd92874327">只有“位置既近（$w_s$ 大）、灰度又差不多（$w_r$ 大）”的同类像素才会互相平均；一旦跨越边缘导致灰度差 $|f(p)-f(q)|$ 很大，$w_r$ 迅速衰减趋近于 $0$，自动切断跨边界混色，从而实现经典的“磨皮保边”效果。现在到下方的含噪小猫与电路板图像上亲自比一比这几类滤波器的表现：</p></div>
+${lab('smoothing-lab','平滑滤波与排序统计去噪对比','先在含椒盐噪声的电路板与小猫图像上对比“中值”与“均值/高斯”的去噪和保边差异，也可切换最小值、最大值与“双边〔拓展〕”；点击图像可查看选中像素邻域的具体排序或求和过程，并可展开底部“反复平滑与核归一化”探究实验。')}
  <div class="reading">
- ${disclosure('拓展阅读：既平滑平坦区、又拒绝跨边缘模糊的双边滤波（Bilateral Filter）',H`<p data-block-id="b-0368d27334cb4797">普通高斯滤波只看空间距离：哪怕邻居像素跨过了明暗悬殊的物体边界，只要离得近就照样给高权重，所以边缘一定会变糊。<strong>双边滤波</strong>在此基础上多乘了一项“灰度相似度高斯权重”：</p>${formula('b-e0a82833d14d4167','g(p)=\\frac{\\sum_{q\\in S_p}w_s(\\|p-q\\|)\\,w_r(|f(p)-f(q)|)\\,f(q)}{\\sum_{q\\in S_p}w_s(\\|p-q\\|)\\,w_r(|f(p)-f(q)|)}')}<p data-block-id="b-bda09bdd92874327">只有“位置既近（$w_s$ 大）、灰度又差不多（$w_r$ 大）”的同类像素才会互相平均；一旦跨越边缘导致灰度差 $|f(p)-f(q)|$ 很大，$w_r$ 迅速衰减趋近于 0，自动切断跨边界混色，从而实现经典的“磨皮保边”效果（可在上方实验下拉菜单中选择“双边〔拓展〕”体验）。</p>`)}
  ${disclosure('查看不同窗口尺寸下的盒式均值滤波模糊对照',assetFigure('b-59833f009c074b82','testReference','测试原图及 3×3、11×11、21×21 盒式均值滤波随窗口增大逐渐模糊的效果'))}
  ${quiz('median','用 3×3 中值滤波器处理含噪电路板图像时，它能否在去除孤立椒盐噪点的同时，保证绝对不损伤任何单像素宽的细导线？',['能保证','不能保证，窗口内占少数的细线像素同样可能在排序中被替换掉'],1,'3×3 窗口共 9 个像素，一条穿过中心的单像素细线只占 3 个像素（不足半数 5 个），中位数仍会落到背景灰度上，导致细线断裂或尖角变钝。')}</div>`},
 
@@ -496,7 +718,60 @@ ${lab('smoothing-lab','平滑滤波与排序统计去噪对比','先在含椒盐
  <li data-block-id="b-der-prop-3"><strong>二阶差分的特点</strong>：对<strong>孤立细点、细线</strong>以及斜坡拐点的响应远比一阶差分强烈，且在陡峭阶跃边缘两侧产生一正一负的<strong>双峰效应</strong>（正负连线穿过零轴的位置即“零交叉点”，可用于精确定位边缘中心）。正是由于这种强烈的双侧对比反差，二阶导数成了下一节<strong>图像细节锐化</strong>的首选利器。</li>
  </ul>
  ${callout('b-860723b4cfcf4f50','求导的双刃剑：对噪声高度敏感','噪点本质上就是局部灰度的剧烈跳变。求一阶差分已经会放大随机波动，求二阶差分更是把波动再放大一轮。因此在噪声明显的图像上做锐化或边缘提取时，往往需要先配合适度平滑。')}
- ${quiz('diff','在一片灰度恒为 20 的平坦区域内部，像素序列 [20, 20, 20, 20] 内点的一阶差分与二阶差分分别是多少？',['一阶与二阶差分均为 0','一阶与二阶差分均为 20','一阶差分为 0，二阶差分为 −40'],0,'任何微分/差分算子设计的首要前提都是在灰度恒定区响应为 0：20 − 20 = 0，20 + 20 − 2×20 = 0。')}</div>`},
+ ${quiz('diff','在一片灰度恒为 20 的平坦区域内部，像素序列 [20, 20, 20, 20] 内点的一阶差分与二阶差分分别是多少？',['一阶与二阶差分均为 0','一阶与二阶差分均为 20','一阶差分为 0，二阶差分为 −40'],0,'任何微分/差分算子设计的首要前提都是在灰度恒定区响应为 0：20 − 20 = 0，20 + 20 − 2×20 = 0。')}
+ ${exercise('ch3-1d-edge-plot', {
+   badge: '计算与作图题',
+   title: '一维斜坡与阶跃序列的一阶、二阶差分计算及波形作图',
+   prompt: H`
+     <p>已知一条含 11 个采样点（坐标 $x = 0, 1, \dots, 10$）的水平扫描线灰度剖面：</p>
+     ${formula('b-ex-ch3-1d-seq', H`f = [2,\; 2,\; 2,\; 4,\; 6,\; 8,\; 8,\; 8,\; 3,\; 3,\; 3]`)}
+     <p>其中 $x=2\to 5$ 为平缓上升的斜坡边缘，$x=7\to 8$ 为陡峭下降的阶跃边缘。请按定义 $\Delta f(x) = f(x+1)-f(x)$（$x=0\dots 9$）与 $\Delta^2 f(x) = f(x+1)+f(x-1)-2f(x)$（内点 $x=1\dots 9$）计算两阶差分序列，并在坐标纸上画出对齐的三条折线图（点击插图可放大查看）。</p>
+   `,
+   hint: '留意两处关键特征：① 斜坡中间段（x = 3, 4）斜率恒为 +2，因此二阶差分为 0，仅在斜坡起点 x = 2 与终点 x = 5 各出一个尖峰；② 陡降阶跃（8 → 3）在亮侧 x = 7 产生负峰 −5、暗侧 x = 8 产生正峰 +5，中间穿过零点。',
+   answer: H`
+     <p><strong>解：</strong>逐点代入前向一阶差分与中心二阶差分公式，所得数值汇总如下表（首尾边界点二阶差分记为 <code>—</code>）：</p>
+     ${table('b-ex-ch3-1d-tbl', ['坐标 x', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10'], [
+       ['灰度 f(x)', '2', '2', '2', '4', '6', '8', '8', '8', '3', '3', '3'],
+       ['一阶差分 Δf(x)', '0', '0', '+2', '+2', '+2', '0', '0', '−5', '0', '0', '—'],
+       ['二阶差分 Δ²f(x)', '—', '0', '+2', '0', '0', '−2', '0', '−5', '+5', '0', '—']
+     ])}
+     <figure class="reading-figure">
+       <svg viewBox="0 0 600 286" style="width:100%;max-width:600px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:6px" role="img" aria-label="一维斜坡与阶跃序列的一二阶差分作图解答">
+         <g font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11">
+           <text x="68" y="24" fill="#6c777b" font-size="10">x =</text>
+           <g fill="#5b6c71" text-anchor="middle" font-size="10.5">
+             <text x="95" y="24">0</text><text x="141" y="24">1</text><text x="187" y="24">2</text><text x="233" y="24">3</text><text x="279" y="24">4</text><text x="325" y="24">5</text><text x="371" y="24">6</text><text x="417" y="24">7</text><text x="463" y="24">8</text><text x="509" y="24">9</text><text x="555" y="24">10</text>
+           </g>
+           <g stroke="#eef2ee" stroke-width="1">
+             <line x1="95" y1="30" x2="95" y2="262"/><line x1="141" y1="30" x2="141" y2="262"/><line x1="187" y1="30" x2="187" y2="262"/><line x1="233" y1="30" x2="233" y2="262"/><line x1="279" y1="30" x2="279" y2="262"/><line x1="325" y1="30" x2="325" y2="262"/><line x1="371" y1="30" x2="371" y2="262"/><line x1="417" y1="30" x2="417" y2="262"/><line x1="463" y1="30" x2="463" y2="262"/><line x1="509" y1="30" x2="509" y2="262"/><line x1="555" y1="30" x2="555" y2="262"/>
+           </g>
+           <!-- Row 1: f(x) in [0..8], y = 92 - 6.5*f -->
+           <line x1="80" y1="92" x2="570" y2="92" stroke="#d5ded8"/>
+           <text x="72" y="66" text-anchor="end" font-weight="600" fill="#1c3039">f(x)</text>
+           <polyline points="95,79 141,79 187,79 233,66 279,53 325,40 371,40 417,40 463,72.5 509,72.5 555,72.5" fill="none" stroke="#1c3039" stroke-width="2.2"/>
+           <g fill="#1c3039"><circle cx="95" cy="79" r="3.2"/><circle cx="141" cy="79" r="3.2"/><circle cx="187" cy="79" r="3.2"/><circle cx="233" cy="66" r="3.2"/><circle cx="279" cy="53" r="3.2"/><circle cx="325" cy="40" r="3.2"/><circle cx="371" cy="40" r="3.2"/><circle cx="417" cy="40" r="3.2"/><circle cx="463" cy="72.5" r="3.2"/><circle cx="509" cy="72.5" r="3.2"/><circle cx="555" cy="72.5" r="3.2"/></g>
+           <!-- Row 2: Δf(x) in [-5..+2], zero line y = 142, scale 6.5px/unit -->
+           <line x1="80" y1="142" x2="570" y2="142" stroke="#c8d4cd"/>
+           <text x="72" y="146" text-anchor="end" font-weight="600" fill="#176d67">Δf(x)</text>
+           <polyline points="95,142 141,142 187,129 233,129 279,129 325,142 371,142 417,174.5 463,142 509,142" fill="none" stroke="#176d67" stroke-width="2.2"/>
+           <g fill="#176d67"><circle cx="95" cy="142" r="3.2"/><circle cx="141" cy="142" r="3.2"/><circle cx="187" cy="129" r="3.2"/><circle cx="233" cy="129" r="3.2"/><circle cx="279" cy="129" r="3.2"/><circle cx="325" cy="142" r="3.2"/><circle cx="371" cy="142" r="3.2"/><circle cx="417" cy="174.5" r="3.2"/><circle cx="463" cy="142" r="3.2"/><circle cx="509" cy="142" r="3.2"/></g>
+           <text x="233" y="121" text-anchor="middle" fill="#176d67" font-size="10">斜坡持续 +2</text>
+           <text x="417" y="188" text-anchor="middle" fill="#176d67" font-size="10">阶跃 −5</text>
+           <!-- Row 3: Δ²f(x) in [-5..+5], zero line y = 228, scale 6.2px/unit -->
+           <line x1="80" y1="228" x2="570" y2="228" stroke="#c8d4cd"/>
+           <text x="72" y="232" text-anchor="end" font-weight="600" fill="#bb653e">Δ²f(x)</text>
+           <polyline points="141,228 187,215.6 233,228 279,228 325,240.4 371,228 417,259 463,197 509,228" fill="none" stroke="#bb653e" stroke-width="2.2"/>
+           <g fill="#bb653e"><circle cx="141" cy="228" r="3.2"/><circle cx="187" cy="215.6" r="3.2"/><circle cx="233" cy="228" r="3.2"/><circle cx="279" cy="228" r="3.2"/><circle cx="325" cy="240.4" r="3.2"/><circle cx="371" cy="228" r="3.2"/><circle cx="417" cy="259" r="3.2"/><circle cx="463" cy="197" r="3.2"/><circle cx="509" cy="228" r="3.2"/></g>
+           <circle cx="440" cy="228" r="4" fill="#fff" stroke="#bb653e" stroke-width="2"/>
+           <text x="187" y="208" text-anchor="middle" fill="#bb653e" font-size="10">+2</text>
+           <text x="325" y="254" text-anchor="middle" fill="#bb653e" font-size="10">−2</text>
+           <text x="440" y="274" text-anchor="middle" fill="#bb653e" font-size="10">阶跃双峰 (−5 → +5) 与零交叉点</text>
+         </g>
+       </svg>
+       <figcaption>标准作图解答：斜坡段一阶差分呈宽台（+2）、二阶差分仅在起止点出现 +2 与 −2；陡降阶跃处二阶差分出现 −5 与 +5 双峰，连线中点恰为零交叉边缘中心（点击图形可放大）</figcaption>
+     </figure>
+   `
+ })}</div>`},
 
  {id:'sharpening',num:'10',title:'拉普拉斯锐化',group:'下篇 · 空间滤波',source:'拉普拉斯二阶算子 · 带符号响应可视化 · 单核合成锐化',body:()=>H`
  <div class="reading"><p data-block-id="b-b9f25c0432df4285">把上一节的一维二阶差分沿横向 $x$ 和纵向 $y$ 直接相加，就得到了二维图像中最简洁的各向同性（旋转不变）二阶微分算子——<strong>拉普拉斯算子（Laplacian）</strong>：</p>
@@ -504,88 +779,75 @@ ${lab('smoothing-lab','平滑滤波与排序统计去噪对比','先在含椒盐
  <p data-block-id="b-6bff1ed5d22d417d">写成 $3\times 3$ 空间滤波核，就是上下左右为 $1$、中心为 $-4$ 的四邻域核 $L_4$（若把四个对角邻居也一并纳入，中心则改为 $-8$，得到八邻域核 $L_8$，核内所有权重之和始终等于 $0$）。</p>
  <h2 data-block-id="b-why-subtract-lap">1. 锐化公式里到底是“加”还是“减”拉普拉斯？</h2>
  <div data-block-id="b-ch3-1d-sharpen-fig" data-block-kind="object" class="reading-figure">
-<svg viewBox="0 0 650 296" style="width:100%;max-width:650px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:6px" role="img" aria-label="一维模糊边缘减去二阶差分实现锐化的机理图">
+<svg viewBox="0 0 650 304" style="width:100%;max-width:650px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:6px" role="img" aria-label="一维模糊边缘减去二阶差分实现锐化的机理图">
  <defs>
   <linearGradient id="grad-blur-edge" x1="0" x2="1" y1="0" y2="0">
-   <stop offset="0%" stop-color="#464646"/><stop offset="40%" stop-color="#474747"/>
-   <stop offset="46%" stop-color="#616161"/><stop offset="50%" stop-color="#848484"/>
-   <stop offset="54%" stop-color="#a7a7a7"/><stop offset="60%" stop-color="#c2c2c2"/>
+   <stop offset="0%" stop-color="#484848"/><stop offset="26%" stop-color="#494949"/>
+   <stop offset="38%" stop-color="#606060"/><stop offset="50%" stop-color="#868686"/>
+   <stop offset="62%" stop-color="#ababab"/><stop offset="74%" stop-color="#c2c2c2"/>
    <stop offset="100%" stop-color="#c3c3c3"/>
   </linearGradient>
   <linearGradient id="grad-sharp-edge" x1="0" x2="1" y1="0" y2="0">
-   <stop offset="0%" stop-color="#464646"/><stop offset="41%" stop-color="#464646"/>
-   <stop offset="47.5%" stop-color="#202020"/><stop offset="50%" stop-color="#848484"/>
-   <stop offset="52.5%" stop-color="#eaeaea"/><stop offset="59%" stop-color="#c3c3c3"/>
+   <stop offset="0%" stop-color="#484848"/><stop offset="36%" stop-color="#474747"/>
+   <stop offset="44%" stop-color="#363636"/><stop offset="48.2%" stop-color="#171717"/>
+   <stop offset="50%" stop-color="#868686"/><stop offset="51.8%" stop-color="#f3f3f3"/>
+   <stop offset="56%" stop-color="#d4d4d4"/><stop offset="64%" stop-color="#c3c3c3"/>
    <stop offset="100%" stop-color="#c3c3c3"/>
   </linearGradient>
  </defs>
  <g font-family="Segoe UI, system-ui, sans-serif">
-  <!-- Vertical edge center line x=50 -> px = 56 + 0.5*(446-56) = 251 -->
-  <line x1="251" y1="14" x2="251" y2="280" stroke="#dfe6e1" stroke-dasharray="4 3"/>
+  <!-- Vertical edge center line x=251 -->
+  <line x1="251" y1="14" x2="251" y2="288" stroke="#dfe6e1" stroke-dasharray="4 3"/>
 
-  <!-- Row 1: Smooth edge f(x) -->
+  <!-- Row 1: Wide blurry ramp edge f(x) -->
   <rect x="56" y="16" width="390" height="72" fill="#ffffff" stroke="#d5ded8"/>
-  <line x1="56" y1="78.2" x2="446" y2="78.2" stroke="#eef2ef"/>
-  <polyline points="56.0,78.2 58.0,78.2 59.9,78.2 61.9,78.2 63.8,78.2 65.8,78.2 67.7,78.2 69.7,78.2 71.6,78.2 73.5,78.2 75.5,78.2 77.5,78.2 79.4,78.2 81.3,78.2 83.3,78.2 85.2,78.2 87.2,78.2 89.2,78.2 91.1,78.2 93.0,78.2 95.0,78.2 96.9,78.2 98.9,78.2 100.8,78.2 102.8,78.2 104.8,78.2 106.7,78.2 108.7,78.2 110.6,78.2 112.5,78.2 114.5,78.2 116.5,78.2 118.4,78.2 120.4,78.2 122.3,78.2 124.2,78.2 126.2,78.2 128.2,78.2 130.1,78.2 132.1,78.2 134.0,78.2 135.9,78.2 137.9,78.2 139.8,78.2 141.8,78.2 143.8,78.2 145.7,78.2 147.6,78.2 149.6,78.2 151.6,78.2 153.5,78.2 155.4,78.2 157.4,78.2 159.4,78.2 161.3,78.2 163.2,78.2 165.2,78.2 167.1,78.2 169.1,78.2 171.1,78.1 173.0,78.1 174.9,78.1 176.9,78.1 178.8,78.1 180.8,78.1 182.8,78.1 184.7,78.1 186.7,78.1 188.6,78.1 190.5,78.1 192.5,78.1 194.4,78.1 196.4,78.1 198.3,78.0 200.3,78.0 202.2,78.0 204.2,77.9 206.2,77.9 208.1,77.8 210.1,77.7 212.0,77.6 214.0,77.5 215.9,77.3 217.8,77.1 219.8,76.8 221.8,76.5 223.7,76.1 225.7,75.6 227.6,74.9 229.6,74.2 231.5,73.3 233.5,72.2 235.4,70.8 237.4,69.3 239.3,67.5 241.2,65.4 243.2,63.1 245.2,60.6 247.1,57.8 249.1,55.0 251.0,52.0 252.9,49.0 254.9,46.2 256.9,43.4 258.8,40.9 260.8,38.6 262.7,36.5 264.6,34.7 266.6,33.2 268.6,31.8 270.5,30.7 272.5,29.8 274.4,29.1 276.3,28.4 278.3,27.9 280.2,27.5 282.2,27.2 284.1,26.9 286.1,26.7 288.0,26.5 290.0,26.4 291.9,26.3 293.9,26.2 295.9,26.1 297.8,26.1 299.8,26.0 301.7,26.0 303.6,26.0 305.6,25.9 307.6,25.9 309.5,25.9 311.5,25.9 313.4,25.9 315.4,25.9 317.3,25.9 319.2,25.9 321.2,25.9 323.2,25.9 325.1,25.9 327.0,25.9 329.0,25.9 330.9,25.9 332.9,25.8 334.8,25.8 336.8,25.8 338.8,25.8 340.7,25.8 342.6,25.8 344.6,25.8 346.6,25.8 348.5,25.8 350.4,25.8 352.4,25.8 354.4,25.8 356.3,25.8 358.2,25.8 360.2,25.8 362.2,25.8 364.1,25.8 366.1,25.8 368.0,25.8 370.0,25.8 371.9,25.8 373.8,25.8 375.8,25.8 377.8,25.8 379.7,25.8 381.6,25.8 383.6,25.8 385.6,25.8 387.5,25.8 389.4,25.8 391.4,25.8 393.4,25.8 395.3,25.8 397.2,25.8 399.2,25.8 401.1,25.8 403.1,25.8 405.1,25.8 407.0,25.8 408.9,25.8 410.9,25.8 412.9,25.8 414.8,25.8 416.8,25.8 418.7,25.8 420.7,25.8 422.6,25.8 424.5,25.8 426.5,25.8 428.4,25.8 430.4,25.8 432.3,25.8 434.3,25.8 436.2,25.8 438.2,25.8 440.1,25.8 442.1,25.8 444.1,25.8 446.0,25.8" fill="none" stroke="#1c3039" stroke-width="2.4"/>
+  <line x1="56" y1="78.0" x2="446" y2="78.0" stroke="#eef2ef"/>
+  <line x1="56" y1="26.0" x2="446" y2="26.0" stroke="#eef2ef"/>
+  <polyline points="56.0,78.0 58.4,78.0 60.9,78.0 63.3,78.0 65.8,78.0 68.2,78.0 70.6,78.0 73.1,78.0 75.5,78.0 77.9,77.9 80.4,77.9 82.8,77.9 85.2,77.9 87.7,77.9 90.1,77.9 92.6,77.9 95.0,77.9 97.4,77.9 99.9,77.9 102.3,77.9 104.8,77.9 107.2,77.8 109.6,77.8 112.1,77.8 114.5,77.8 116.9,77.8 119.4,77.7 121.8,77.7 124.2,77.7 126.7,77.6 129.1,77.6 131.6,77.6 134.0,77.5 136.4,77.5 138.9,77.4 141.3,77.4 143.8,77.3 146.2,77.2 148.6,77.1 151.1,77.1 153.5,77.0 155.9,76.9 158.4,76.8 160.8,76.6 163.2,76.5 165.7,76.3 168.1,76.2 170.6,76.0 173.0,75.8 175.4,75.6 177.9,75.4 180.3,75.1 182.8,74.8 185.2,74.5 187.6,74.2 190.1,73.8 192.5,73.4 194.9,73.0 197.4,72.6 199.8,72.1 202.2,71.5 204.7,70.9 207.1,70.3 209.6,69.7 212.0,69.0 214.4,68.2 216.9,67.4 219.3,66.6 221.8,65.7 224.2,64.7 226.6,63.8 229.1,62.7 231.5,61.7 233.9,60.5 236.4,59.4 238.8,58.2 241.2,57.0 243.7,55.8 246.1,54.5 248.6,53.3 251.0,52.0 253.4,50.7 255.9,49.5 258.3,48.2 260.8,47.0 263.2,45.8 265.6,44.6 268.1,43.5 270.5,42.3 272.9,41.3 275.4,40.2 277.8,39.3 280.2,38.3 282.7,37.4 285.1,36.6 287.6,35.8 290.0,35.0 292.4,34.3 294.9,33.7 297.3,33.1 299.8,32.5 302.2,31.9 304.6,31.4 307.1,31.0 309.5,30.6 311.9,30.2 314.4,29.8 316.8,29.5 319.2,29.2 321.7,28.9 324.1,28.6 326.6,28.4 329.0,28.2 331.4,28.0 333.9,27.8 336.3,27.7 338.8,27.5 341.2,27.4 343.6,27.2 346.1,27.1 348.5,27.0 350.9,26.9 353.4,26.9 355.8,26.8 358.2,26.7 360.7,26.6 363.1,26.6 365.6,26.5 368.0,26.5 370.4,26.4 372.9,26.4 375.3,26.4 377.8,26.3 380.2,26.3 382.6,26.3 385.1,26.2 387.5,26.2 389.9,26.2 392.4,26.2 394.8,26.2 397.2,26.1 399.7,26.1 402.1,26.1 404.6,26.1 407.0,26.1 409.4,26.1 411.9,26.1 414.3,26.1 416.8,26.1 419.2,26.1 421.6,26.1 424.1,26.1 426.5,26.0 428.9,26.0 431.4,26.0 433.8,26.0 436.2,26.0 438.7,26.0 441.1,26.0 443.6,26.0 446.0,26.0" fill="none" stroke="#1c3039" stroke-width="2.4"/>
   <text x="46" y="56" font-size="13" font-weight="600" fill="#1c3039" text-anchor="end">f(x)</text>
-  <rect x="466" y="26" width="164" height="50" rx="3" fill="url(#grad-blur-edge)" stroke="#c5d0c9"/>
-  <text x="548" y="88" font-size="10.5" fill="#5f7068" text-anchor="middle">原平滑过渡条带（边缘发虚）</text>
+  <rect x="466" y="25" width="164" height="50" rx="3" fill="url(#grad-blur-edge)" stroke="#c5d0c9"/>
+  <text x="548" y="88" font-size="10.5" fill="#5f7068" text-anchor="middle">原宽斜坡过渡条带（边缘模糊发虚）</text>
 
   <!-- Row 2: Second derivative Δ²f(x) -->
-  <rect x="56" y="108" width="390" height="72" fill="#ffffff" stroke="#d5ded8"/>
-  <line x1="56" y1="144.0" x2="446" y2="144.0" stroke="#cbd6ce" stroke-dasharray="3 3"/>
-  <polyline points="56.0,144.0 58.0,144.0 59.9,144.0 61.9,144.0 63.8,144.0 65.8,144.0 67.7,144.0 69.7,144.0 71.6,144.0 73.5,144.0 75.5,144.0 77.5,144.0 79.4,144.0 81.3,144.0 83.3,144.0 85.2,144.0 87.2,144.0 89.2,144.0 91.1,144.0 93.0,144.0 95.0,144.0 96.9,144.0 98.9,144.0 100.8,144.0 102.8,144.0 104.8,144.0 106.7,144.0 108.7,144.0 110.6,144.0 112.5,144.0 114.5,144.0 116.5,144.0 118.4,144.0 120.4,144.0 122.3,144.0 124.2,144.0 126.2,144.0 128.2,144.0 130.1,144.0 132.1,144.0 134.0,144.0 135.9,144.0 137.9,144.0 139.8,144.0 141.8,144.0 143.8,144.0 145.7,144.0 147.6,144.0 149.6,144.0 151.6,144.0 153.5,144.0 155.4,144.0 157.4,144.0 159.4,144.0 161.3,144.0 163.2,144.0 165.2,144.0 167.1,144.0 169.1,144.0 171.1,144.0 173.0,144.0 174.9,144.0 176.9,144.0 178.8,144.0 180.8,144.0 182.8,144.0 184.7,143.9 186.7,143.9 188.6,143.9 190.5,143.9 192.5,143.9 194.4,143.8 196.4,143.8 198.3,143.7 200.3,143.7 202.2,143.6 204.2,143.5 206.2,143.4 208.1,143.2 210.1,143.0 212.0,142.8 214.0,142.5 215.9,142.2 217.8,141.7 219.8,141.2 221.8,140.6 223.7,139.9 225.7,139.0 227.6,138.1 229.6,137.0 231.5,135.9 233.5,134.9 235.4,133.9 237.4,133.1 239.3,132.8 241.2,133.0 243.2,133.9 245.2,135.5 247.1,137.8 249.1,140.8 251.0,144.0 252.9,147.2 254.9,150.2 256.9,152.5 258.8,154.1 260.8,155.0 262.7,155.2 264.6,154.9 266.6,154.1 268.6,153.1 270.5,152.1 272.5,151.0 274.4,149.9 276.3,149.0 278.3,148.1 280.2,147.4 282.2,146.8 284.1,146.3 286.1,145.8 288.0,145.5 290.0,145.2 291.9,145.0 293.9,144.8 295.9,144.6 297.8,144.5 299.8,144.4 301.7,144.3 303.6,144.3 305.6,144.2 307.6,144.2 309.5,144.1 311.5,144.1 313.4,144.1 315.4,144.1 317.3,144.1 319.2,144.0 321.2,144.0 323.2,144.0 325.1,144.0 327.0,144.0 329.0,144.0 330.9,144.0 332.9,144.0 334.8,144.0 336.8,144.0 338.8,144.0 340.7,144.0 342.6,144.0 344.6,144.0 346.6,144.0 348.5,144.0 350.4,144.0 352.4,144.0 354.4,144.0 356.3,144.0 358.2,144.0 360.2,144.0 362.2,144.0 364.1,144.0 366.1,144.0 368.0,144.0 370.0,144.0 371.9,144.0 373.8,144.0 375.8,144.0 377.8,144.0 379.7,144.0 381.6,144.0 383.6,144.0 385.6,144.0 387.5,144.0 389.4,144.0 391.4,144.0 393.4,144.0 395.3,144.0 397.2,144.0 399.2,144.0 401.1,144.0 403.1,144.0 405.1,144.0 407.0,144.0 408.9,144.0 410.9,144.0 412.9,144.0 414.8,144.0 416.8,144.0 418.7,144.0 420.7,144.0 422.6,144.0 424.5,144.0 426.5,144.0 428.4,144.0 430.4,144.0 432.3,144.0 434.3,144.0 436.2,144.0 438.2,144.0 440.1,144.0 442.1,144.0 444.1,144.0 446.0,144.0" fill="none" stroke="#176d67" stroke-width="2.4"/>
-  <text x="46" y="148" font-size="13" font-weight="600" fill="#176d67" text-anchor="end">Δ²f</text>
-  <text x="208" y="126" font-size="10.5" fill="#176d67" text-anchor="end">暗侧正峰 (+)</text>
-  <text x="292" y="171" font-size="10.5" fill="#176d67">亮侧负谷 (−)</text>
-  <text x="548" y="142" font-size="11" fill="#4c5c60" text-anchor="middle">暗侧 Δ²f &gt; 0，亮侧 Δ²f &lt; 0</text>
-  <text x="548" y="159" font-size="10.5" fill="#6c777b" text-anchor="middle">边缘中心恰对应零交叉点</text>
+  <rect x="56" y="106" width="390" height="74" fill="#ffffff" stroke="#d5ded8"/>
+  <line x1="56" y1="143.0" x2="446" y2="143.0" stroke="#cbd6ce" stroke-dasharray="3 3"/>
+  <polyline points="56.0,142.9 58.4,142.9 60.9,142.9 63.3,142.9 65.8,142.9 68.2,142.8 70.6,142.8 73.1,142.8 75.5,142.8 77.9,142.8 80.4,142.7 82.8,142.7 85.2,142.7 87.7,142.7 90.1,142.6 92.6,142.6 95.0,142.5 97.4,142.5 99.9,142.4 102.3,142.4 104.8,142.3 107.2,142.2 109.6,142.2 112.1,142.1 114.5,142.0 116.9,141.9 119.4,141.8 121.8,141.7 124.2,141.5 126.7,141.4 129.1,141.2 131.6,141.0 134.0,140.9 136.4,140.6 138.9,140.4 141.3,140.2 143.8,139.9 146.2,139.6 148.6,139.3 151.1,138.9 153.5,138.5 155.9,138.1 158.4,137.6 160.8,137.2 163.2,136.6 165.7,136.1 168.1,135.4 170.6,134.8 173.0,134.1 175.4,133.4 177.9,132.6 180.3,131.8 182.8,130.9 185.2,130.0 187.6,129.1 190.1,128.1 192.5,127.1 194.9,126.2 197.4,125.2 199.8,124.3 202.2,123.3 204.7,122.5 207.1,121.7 209.6,121.1 212.0,120.5 214.4,120.1 216.9,119.9 219.3,119.9 221.8,120.2 224.2,120.7 226.6,121.4 229.1,122.5 231.5,123.8 233.9,125.4 236.4,127.3 238.8,129.5 241.2,131.9 243.7,134.5 246.1,137.2 248.6,140.1 251.0,143.0 253.4,145.9 255.9,148.8 258.3,151.5 260.8,154.1 263.2,156.5 265.6,158.7 268.1,160.6 270.5,162.2 272.9,163.5 275.4,164.6 277.8,165.3 280.2,165.8 282.7,166.1 285.1,166.1 287.6,165.9 290.0,165.5 292.4,164.9 294.9,164.3 297.3,163.5 299.8,162.7 302.2,161.7 304.6,160.8 307.1,159.8 309.5,158.9 311.9,157.9 314.4,156.9 316.8,156.0 319.2,155.1 321.7,154.2 324.1,153.4 326.6,152.6 329.0,151.9 331.4,151.2 333.9,150.6 336.3,149.9 338.8,149.4 341.2,148.8 343.6,148.4 346.1,147.9 348.5,147.5 350.9,147.1 353.4,146.7 355.8,146.4 358.2,146.1 360.7,145.8 363.1,145.6 365.6,145.4 368.0,145.1 370.4,145.0 372.9,144.8 375.3,144.6 377.8,144.5 380.2,144.3 382.6,144.2 385.1,144.1 387.5,144.0 389.9,143.9 392.4,143.8 394.8,143.8 397.2,143.7 399.7,143.6 402.1,143.6 404.6,143.5 407.0,143.5 409.4,143.4 411.9,143.4 414.3,143.3 416.8,143.3 419.2,143.3 421.6,143.3 424.1,143.2 426.5,143.2 428.9,143.2 431.4,143.2 433.8,143.2 436.2,143.1 438.7,143.1 441.1,143.1 443.6,143.1 446.0,143.1" fill="none" stroke="#176d67" stroke-width="2.4"/>
+  <text x="46" y="147" font-size="13" font-weight="600" fill="#176d67" text-anchor="end">Δ²f</text>
+  <text x="196" y="121" font-size="10.5" fill="#176d67" text-anchor="end">暗侧正峰 (+)</text>
+  <text x="306" y="172" font-size="10.5" fill="#176d67">亮侧负谷 (−)</text>
+  <text x="548" y="141" font-size="11" fill="#4c5c60" text-anchor="middle">暗侧 Δ²f &gt; 0，亮侧 Δ²f &lt; 0</text>
+  <text x="548" y="158" font-size="10.5" fill="#6c777b" text-anchor="middle">边缘中心恰对应零交叉点</text>
 
-  <!-- Row 3: Sharpened f(x) - k Δ²f(x) -->
-  <rect x="56" y="200" width="390" height="76" fill="#ffffff" stroke="#d5ded8"/>
-  <line x1="56" y1="260.0" x2="446" y2="260.0" stroke="#eef2ef"/>
-  <polyline points="56.0,260.0 58.0,260.0 59.9,260.0 61.9,260.0 63.8,260.0 65.8,260.0 67.7,260.0 69.7,260.0 71.6,260.0 73.5,260.0 75.5,260.0 77.5,260.0 79.4,260.0 81.3,260.0 83.3,260.0 85.2,260.0 87.2,260.0 89.2,260.0 91.1,260.0 93.0,260.0 95.0,260.0 96.9,260.0 98.9,260.0 100.8,260.0 102.8,260.0 104.8,260.0 106.7,260.0 108.7,260.0 110.6,260.0 112.5,260.0 114.5,260.0 116.5,260.0 118.4,260.0 120.4,260.0 122.3,260.0 124.2,260.0 126.2,260.0 128.2,260.0 130.1,260.0 132.1,260.0 134.0,260.0 135.9,260.0 137.9,260.0 139.8,260.0 141.8,260.0 143.8,260.0 145.7,260.0 147.6,260.0 149.6,260.0 151.6,260.0 153.5,260.0 155.4,260.0 157.4,260.0 159.4,260.0 161.3,260.0 163.2,260.0 165.2,260.0 167.1,260.0 169.1,260.0 171.1,260.0 173.0,260.0 174.9,260.0 176.9,260.0 178.8,259.9 180.8,259.9 182.8,259.9 184.7,259.9 186.7,259.9 188.6,259.9 190.5,259.9 192.5,259.9 194.4,259.9 196.4,259.9 198.3,259.9 200.3,259.9 202.2,259.9 204.2,259.9 206.2,259.9 208.1,259.9 210.1,259.9 212.0,259.9 214.0,259.9 215.9,259.8 217.8,259.8 219.8,259.7 221.8,259.7 223.7,259.5 225.7,259.4 227.6,259.2 229.6,258.9 231.5,258.5 233.5,257.9 235.4,257.1 237.4,256.1 239.3,254.7 241.2,252.9 243.2,250.6 245.2,248.0 247.1,244.9 249.1,241.5 251.0,238.0 252.9,234.5 254.9,231.1 256.9,228.0 258.8,225.4 260.8,223.1 262.7,221.3 264.6,219.9 266.6,218.9 268.6,218.1 270.5,217.5 272.5,217.1 274.4,216.8 276.3,216.6 278.3,216.5 280.2,216.3 282.2,216.3 284.1,216.2 286.1,216.2 288.0,216.1 290.0,216.1 291.9,216.1 293.9,216.1 295.9,216.1 297.8,216.1 299.8,216.1 301.7,216.1 303.6,216.1 305.6,216.1 307.6,216.1 309.5,216.1 311.5,216.1 313.4,216.1 315.4,216.1 317.3,216.1 319.2,216.1 321.2,216.1 323.2,216.1 325.1,216.0 327.0,216.0 329.0,216.0 330.9,216.0 332.9,216.0 334.8,216.0 336.8,216.0 338.8,216.0 340.7,216.0 342.6,216.0 344.6,216.0 346.6,216.0 348.5,216.0 350.4,216.0 352.4,216.0 354.4,216.0 356.3,216.0 358.2,216.0 360.2,216.0 362.2,216.0 364.1,216.0 366.1,216.0 368.0,216.0 370.0,216.0 371.9,216.0 373.8,216.0 375.8,216.0 377.8,216.0 379.7,216.0 381.6,216.0 383.6,216.0 385.6,216.0 387.5,216.0 389.4,216.0 391.4,216.0 393.4,216.0 395.3,216.0 397.2,216.0 399.2,216.0 401.1,216.0 403.1,216.0 405.1,216.0 407.0,216.0 408.9,216.0 410.9,216.0 412.9,216.0 414.8,216.0 416.8,216.0 418.7,216.0 420.7,216.0 422.6,216.0 424.5,216.0 426.5,216.0 428.4,216.0 430.4,216.0 432.3,216.0 434.3,216.0 436.2,216.0 438.2,216.0 440.1,216.0 442.1,216.0 444.1,216.0 446.0,216.0" fill="none" stroke="#bb653e" stroke-width="2.5"/>
-  <text x="50" y="242" font-size="12.5" font-weight="700" fill="#bb653e" text-anchor="end">f−kΔ²f</text>
-  <text x="206" y="268" font-size="10" fill="#bb653e" text-anchor="end">暗侧下冲更暗</text>
-  <text x="294" y="216" font-size="10" fill="#bb653e">亮侧上冲更亮</text>
-  <rect x="466" y="212" width="164" height="50" rx="3" fill="url(#grad-sharp-edge)" stroke="#c5d0c9"/>
-  <text x="548" y="275" font-size="10.5" fill="#bb653e" font-weight="600" text-anchor="middle">锐化后条带（交界对比鲜明）</text>
+  <!-- Row 3: Sharpened f(x) - k Δ²f(x) with original f(x) dashed reference & distinct undershoot/overshoot -->
+  <rect x="56" y="198" width="390" height="90" fill="#ffffff" stroke="#d5ded8"/>
+  <line x1="56" y1="263.0" x2="446" y2="263.0" stroke="#e4ebe6" stroke-dasharray="3 3"/>
+  <line x1="56" y1="223.0" x2="446" y2="223.0" stroke="#e4ebe6" stroke-dasharray="3 3"/>
+  <!-- Faint gray dashed overlay of original blurry f(x) for immediate visual comparison -->
+  <polyline points="56.0,263.0 58.4,263.0 60.9,263.0 63.3,263.0 65.8,263.0 68.2,263.0 70.6,263.0 73.1,263.0 75.5,263.0 77.9,263.0 80.4,263.0 82.8,263.0 85.2,262.9 87.7,262.9 90.1,262.9 92.6,262.9 95.0,262.9 97.4,262.9 99.9,262.9 102.3,262.9 104.8,262.9 107.2,262.9 109.6,262.9 112.1,262.8 114.5,262.8 116.9,262.8 119.4,262.8 121.8,262.8 124.2,262.8 126.7,262.7 129.1,262.7 131.6,262.7 134.0,262.6 136.4,262.6 138.9,262.6 141.3,262.5 143.8,262.5 146.2,262.4 148.6,262.3 151.1,262.3 153.5,262.2 155.9,262.1 158.4,262.0 160.8,261.9 163.2,261.8 165.7,261.7 168.1,261.6 170.6,261.5 173.0,261.3 175.4,261.1 177.9,261.0 180.3,260.8 182.8,260.6 185.2,260.3 187.6,260.1 190.1,259.8 192.5,259.5 194.9,259.2 197.4,258.8 199.8,258.4 202.2,258.0 204.7,257.6 207.1,257.1 209.6,256.6 212.0,256.1 214.4,255.5 216.9,254.9 219.3,254.2 221.8,253.5 224.2,252.8 226.6,252.0 229.1,251.3 231.5,250.4 233.9,249.6 236.4,248.7 238.8,247.8 241.2,246.9 243.7,245.9 246.1,244.9 248.6,244.0 251.0,243.0 253.4,242.0 255.9,241.1 258.3,240.1 260.8,239.1 263.2,238.2 265.6,237.3 268.1,236.4 270.5,235.6 272.9,234.7 275.4,234.0 277.8,233.2 280.2,232.5 282.7,231.8 285.1,231.1 287.6,230.5 290.0,229.9 292.4,229.4 294.9,228.9 297.3,228.4 299.8,228.0 302.2,227.6 304.6,227.2 307.1,226.8 309.5,226.5 311.9,226.2 314.4,225.9 316.8,225.7 319.2,225.4 321.7,225.2 324.1,225.0 326.6,224.9 329.0,224.7 331.4,224.5 333.9,224.4 336.3,224.3 338.8,224.2 341.2,224.1 343.6,224.0 346.1,223.9 348.5,223.8 350.9,223.7 353.4,223.7 355.8,223.6 358.2,223.5 360.7,223.5 363.1,223.4 365.6,223.4 368.0,223.4 370.4,223.3 372.9,223.3 375.3,223.3 377.8,223.2 380.2,223.2 382.6,223.2 385.1,223.2 387.5,223.2 389.9,223.2 392.4,223.1 394.8,223.1 397.2,223.1 399.7,223.1 402.1,223.1 404.6,223.1 407.0,223.1 409.4,223.1 411.9,223.1 414.3,223.1 416.8,223.1 419.2,223.0 421.6,223.0 424.1,223.0 426.5,223.0 428.9,223.0 431.4,223.0 433.8,223.0 436.2,223.0 438.7,223.0 441.1,223.0 443.6,223.0 446.0,223.0" fill="none" stroke="#9fb0a7" stroke-width="1.6" stroke-dasharray="4 3"/>
+  <!-- Sharpened profile f(x) - k Δ²f(x) -->
+  <polyline points="56.0,263.1 58.4,263.1 60.9,263.1 63.3,263.1 65.8,263.1 68.2,263.1 70.6,263.1 73.1,263.1 75.5,263.2 77.9,263.2 80.4,263.2 82.8,263.2 85.2,263.2 87.7,263.3 90.1,263.3 92.6,263.3 95.0,263.3 97.4,263.4 99.9,263.4 102.3,263.5 104.8,263.5 107.2,263.6 109.6,263.6 112.1,263.7 114.5,263.7 116.9,263.8 119.4,263.9 121.8,264.0 124.2,264.1 126.7,264.2 129.1,264.3 131.6,264.4 134.0,264.6 136.4,264.7 138.9,264.9 141.3,265.1 143.8,265.3 146.2,265.5 148.6,265.7 151.1,266.0 153.5,266.2 155.9,266.5 158.4,266.9 160.8,267.2 163.2,267.6 165.7,268.0 168.1,268.4 170.6,268.8 173.0,269.3 175.4,269.8 177.9,270.3 180.3,270.9 182.8,271.4 185.2,272.0 187.6,272.6 190.1,273.2 192.5,273.8 194.9,274.3 197.4,274.8 199.8,275.3 202.2,275.7 204.7,276.0 207.1,276.2 209.6,276.3 212.0,276.3 214.4,276.1 216.9,275.6 219.3,275.0 221.8,274.1 224.2,272.9 226.6,271.5 229.1,269.7 231.5,267.7 233.9,265.4 236.4,262.8 238.8,260.0 241.2,256.9 243.7,253.6 246.1,250.1 248.6,246.6 251.0,243.0 253.4,239.4 255.9,235.9 258.3,232.4 260.8,229.1 263.2,226.0 265.6,223.2 268.1,220.6 270.5,218.3 272.9,216.3 275.4,214.5 277.8,213.1 280.2,211.9 282.7,211.0 285.1,210.4 287.6,209.9 290.0,209.7 292.4,209.7 294.9,209.8 297.3,210.0 299.8,210.3 302.2,210.7 304.6,211.2 307.1,211.7 309.5,212.2 311.9,212.8 314.4,213.4 316.8,214.0 319.2,214.6 321.7,215.1 324.1,215.7 326.6,216.2 329.0,216.7 331.4,217.2 333.9,217.6 336.3,218.0 338.8,218.4 341.2,218.8 343.6,219.1 346.1,219.5 348.5,219.8 350.9,220.0 353.4,220.3 355.8,220.5 358.2,220.7 360.7,220.9 363.1,221.1 365.6,221.3 368.0,221.4 370.4,221.6 372.9,221.7 375.3,221.8 377.8,221.9 380.2,222.0 382.6,222.1 385.1,222.2 387.5,222.3 389.9,222.3 392.4,222.4 394.8,222.4 397.2,222.5 399.7,222.5 402.1,222.6 404.6,222.6 407.0,222.7 409.4,222.7 411.9,222.7 414.3,222.7 416.8,222.8 419.2,222.8 421.6,222.8 424.1,222.8 426.5,222.8 428.9,222.9 431.4,222.9 433.8,222.9 436.2,222.9 438.7,222.9 441.1,222.9 443.6,222.9 446.0,222.9" fill="none" stroke="#bb653e" stroke-width="2.6"/>
+  <circle cx="209.6" cy="276.3" r="3" fill="#bb653e"/>
+  <circle cx="292.4" cy="209.7" r="3" fill="#bb653e"/>
+  <text x="50" y="246" font-size="12.5" font-weight="700" fill="#bb653e" text-anchor="end">f−kΔ²f</text>
+  <text x="197" y="282" font-size="10" font-weight="600" fill="#bb653e" text-anchor="end">暗侧下冲凹谷（更黑）</text>
+  <text x="305" y="211" font-size="10" font-weight="600" fill="#bb653e">亮侧上冲尖峰（更白）</text>
+  <text x="438" y="255" font-size="9.2" fill="#81938a" text-anchor="end">虚线：原平滑剖面 f(x)</text>
+  <rect x="466" y="215" width="164" height="50" rx="3" fill="url(#grad-sharp-edge)" stroke="#c5d0c9"/>
+  <text x="548" y="280" font-size="10.5" fill="#bb653e" font-weight="600" text-anchor="middle">锐化后条带（马赫带反差鲜明）</text>
  </g>
 </svg>
-<p class="note" style="margin-top:8px">一维斜坡边缘的二阶微分锐化机理：原平滑边缘 f(x) 减去 k·Δ²f 后，暗侧正峰被减去而压得更暗、亮侧负谷被减去（负负得正）而提得更亮，过渡斜率显著变陡，右侧对应的视觉灰度条带随之变得清晰锐利。</p>
+<p class="note" style="margin-top:8px">一维斜坡边缘的二阶微分锐化机理（第三行灰色虚线为原模糊剖面对照）：减去 k·Δ²f 后，暗侧正峰被减去而向下凹出更黑的下冲谷，亮侧负谷被减去（负负得正）而向上拱出更白的上冲峰，交界过渡斜率显著变陡，右侧对应的灰度条带随之呈现出清晰锐利的边缘反差。</p>
 </div>
  <p data-block-id="rev-20261108-sharp-example">很多同学背公式时总记混正负号，其实根本不用死记，拿一个四点阶跃边缘 <code>[50, 50, 100, 100]</code> 算一下就永远不会错：在暗侧边缘点 <code>50</code> 处，二阶差分算出 $100 + 50 - 2\times 50 = +50$；在亮侧边缘点 <code>100</code> 处，算出 $100 + 50 - 2\times 100 = -50$。我们想要“锐化”边缘，就是希望<strong>暗侧更暗、亮侧更亮</strong>，把交界处的反差撑大！于是自然应该用<strong>原图减去二阶差分</strong>：暗侧 $50 - (+50) = 0$（更暗了），亮侧 $100 - (-50) = 150$（更亮了），原本只有 $50$ 的明暗落差一下子跃升到了 $150$！</p>
  ${formula('b-43f346539b374aef','L_4=\\begin{bmatrix}0&1&0\\\\1&-4&1\\\\0&1&0\\end{bmatrix},\\quad L_8=\\begin{bmatrix}1&1&1\\\\1&-8&1\\\\1&1&1\\end{bmatrix},\\qquad g(x,y)=f(x,y)-\\alpha\\,(L*f)(x,y)','当核中心系数为负（−4 或 −8）时，锐化公式取减号（α ≥ 0 控制锐化强度）；若教科书或软件采用中心为 +4/+8 的相反核，公式相应改为加号即可。')}
- <p data-block-id="b-moon-lab-intro">在经典的月球北极环形山图像上，先观察中间“拉普拉斯响应图”在三种可视化方式下的外观，再调节锐化强度 $\alpha$ 对比环形山轮廓的增强效果：</p></div>
- ${lab('sharpening-lab','月球环形山拉普拉斯锐化实验','切换 4 邻域与 8 邻域核（8 邻域对斜向边缘响应更强），拖动 α 观察锐化强度变化；尝试切换“仅改变响应图显示”下拉框，理解带符号响应的可视化与实际锐化计算的区别。')}
- <div class="reading"><h2 data-block-id="b-67ac59d2f0694bc6">2. 区分“看响应图”与“算锐化图”</h2>
- <p data-block-id="b-03542bd610114f27">正如实验中间面板展示的那样，拉普拉斯滤波本身的响应既有正数也有负数，平坦月海全为 $0$。单独把响应画到屏幕上给人眼看时，为了看清负值轮廓，我们常把 $0$ 平移到中灰色 <code>128</code>（负值偏黑、正值偏白）或者取绝对值显示；但<strong>在代入 $g = f - \alpha(L*f)$ 合成锐化图像时，必须原封不动地使用带正负号的真实浮点响应</strong>——倘若先把负响应砍成 $0$ 或取了绝对值再去减，亮侧边缘非但不会变亮，反而全被减暗了！</p>
- <h2 data-block-id="b-cbfa60589ce24b29">3. 合并成一步：单核锐化滤波器</h2>
+ <h2 data-block-id="b-67ac59d2f0694bc6">2. 区分“看响应图”与“算锐化图”</h2>
+ <p data-block-id="b-03542bd610114f27">在把拉普拉斯滤波结果单独画到屏幕上观察时，有一个极易混淆的关键细节：拉普拉斯本身的响应既有正数也有负数，平坦月海全为 $0$。单独把响应图渲染给人眼看时，由于显示器无法显示负亮度，我们常把 $0$ 平移到中灰色 <code>128</code>（<strong>零中心显示</strong>：负值偏黑、正值偏白），或者取<strong>绝对值显示</strong>、<strong>截断负值显示</strong>；但<strong>在代入 $g = f - \alpha(L*f)$ 合成锐化图像时，必须原封不动地使用带正负号的真实浮点响应</strong>——倘若先把负响应砍成 $0$ 或取了绝对值再去减，亮侧边缘非但不会变亮，反而全被减暗了！</p>
+ <p data-block-id="b-moon-lab-intro">在下方经典的月球北极环形山图像上，先切换“仅改变响应图显示”观察中间拉普拉斯响应图在三种可视化方式下的外观差异，再调节锐化强度 $\alpha$ 验证右侧合成锐化图始终基于真实带符号响应计算：</p></div>
+ ${lab('sharpening-lab','月球环形山拉普拉斯锐化实验','切换 4 邻域与 8 邻域核（8 邻域对斜向边缘响应更强），拖动 α 观察锐化强度变化；尝试切换“仅改变响应图显示”下拉框，验证它只改变中间面板的观察方式而不影响右侧真实锐化结果。')}
+ <div class="reading"><h2 data-block-id="b-cbfa60589ce24b29">3. 合并成一步：单核锐化滤波器</h2>
  <p data-block-id="b-83e0c201ca014a2c">最后看一个很实用的合成技巧：既然原图本身等于和中心为 $1$ 的单位脉冲核 $\delta$ 做卷积，而卷积又满足线性分配律，那么“先算拉普拉斯、再从原图里减掉”这两步能不能直接合成<strong>一次空间卷积</strong>？当然可以！</p>
  ${formula('b-1b6c957b2cd344b9','g=f-\\alpha(L_4*f)=(\\delta-\\alpha L_4)*f,\\qquad \\text{当 }\\alpha=1\\text{ 时合成核为 }\\begin{bmatrix}0&-1&0\\\\-1&5&-1\\\\0&-1&0\\end{bmatrix}')}
- <p data-block-id="b-sharp-sum-one">看一眼合成核的系数之和：$5 - 1 - 1 - 1 - 1 = 1$！这与 3.08 节讲的“核系数之和等于 $1$ 保持平坦区平均亮度不变”完美呼应——平坦区域经过该核后毫发无损，而在明暗交界处则自动完成了“中心放大、四周抑制”的边缘锐化。</p>
+ <p data-block-id="b-sharp-sum-one">看一眼合成核的系数之和：$5 - 1 - 1 - 1 - 1 = 1$！这与 3.8 节讲的“核系数之和等于 $1$ 保持平坦区平均亮度不变”完美呼应——平坦区域经过该核后毫发无损，而在明暗交界处则自动完成了“中心放大、四周抑制”的边缘锐化。</p>
  ${disclosure('查看月球北极原图与 8 邻域拉普拉斯锐化对照',`<div class="image-pair"><figure data-block-id="b-d6083b6a56ab410a" class="figure-stage"><img data-asset="moon" alt="月面原图"><figcaption>月球北极原图</figcaption></figure><figure data-block-id="b-9c5a3d0867c54857" class="figure-stage"><img data-asset="moonResult" alt="8邻域拉普拉斯锐化结果"><figcaption>8 邻域拉普拉斯锐化结果</figcaption></figure></div>`)}
- ${quiz('sharp','在计算拉普拉斯锐化图像 g = f − L₄ * f 时，如果误将拉普拉斯响应取了绝对值 g = f − |L₄ * f|，会发生什么？',['结果完全相同，而且不用担心负数','算法被破坏：原本应该提亮的亮侧边缘也被减暗，边缘出现双暗线失真'],1,'锐化依靠暗侧正响应被减去（更暗）、亮侧负响应被减去（负负得正而更亮）来拉开反差；一旦取绝对值，亮侧也变成减正数，明暗对比机制就失效了。')}</div>`},
-
- {id:'review',num:'11',title:'回顾与综合练习',group:'回顾',source:'空间域方法全景对比 · 核心实验复盘 · 综合去噪保边设计',body:()=>H`
- <div class="reading"><p data-block-id="b-e9a8be9646794634">走完第三章，我们已经建立起一整套空间域图像处理的武器库。面对一张新图像时，不再是盲目试函数，而是先看问题出在哪里、需要调动哪个层面的像素信息，同时留心每种操作附带的副作用：</p>
- <div class="data-wrap"><table data-block-id="b-6fa6a0239c074885" class="comparison"><thead><tr><th>处理方法</th><th>依赖的信息范围</th><th>擅长解决的问题</th><th>主要代价与留意点</th></tr></thead><tbody><tr><td>线性 / Gamma / 对数映射</td><td>单像素原灰度 + 预设函数</td><td>整体偏暗/过曝校正，频谱动态范围压缩</td><td>高斜率段拉开对比度的同时，低斜率段会压缩甚至截断层次</td></tr><tr><td>直方图均衡化 / 规定化</td><td>全图灰度频数统计（CDF）</td><td>无需调参自动拉开低对比度，或向标准模板对齐色调</td><td>离散整桶映射不保证严格平坦；大片纯色背景时可能放大背景噪点</td></tr><tr><td>图像算术与遮罩混合</td><td>多幅同尺寸图像的对应像素</td><td>差影检测、正片叠底、羽化拼接与热图叠加</td><td>需注意浮点与 uint8 数值尺度及空间对齐</td></tr><tr><td>盒式 / 高斯线性平滑</td><td>局部邻域固定加权平均</td><td>抑制轻微高斯随机噪声，柔和过渡画面</td><td>跨越边界平均必然导致边缘与细节变模糊（核总和需归一为 1）</td></tr><tr><td>中值 / 极值排序滤波</td><td>局部邻域灰度排队选值</td><td>干净剔除孤立椒盐脉冲噪声，较好保持阶跃边缘</td><td>窗口过大时会抹除占少数的真实细线、尖角或微小目标</td></tr><tr><td>拉普拉斯二阶差分锐化</td><td>局部邻域差分 + 原图合成</td><td>增强模糊轮廓、环形山与细微纹理反差</td><td>对噪点同样强烈放大；强度过大易产生亮暗过冲与截断</td></tr></tbody></table></div>
- <h2 data-block-id="b-19509535b99a42f0">动手复盘：四项核心实验核验</h2>
- <ol>
- <li data-block-id="b-2f792d8a4d094da4">回到 <a href="#equalization">3.03 直方图均衡化</a>，观察舞蹈图均衡化前后的直方图：原本挤在哪个灰度区间的像素被明显铺开了？</li>
- <li data-block-id="b-fa7a29ffc9264695">回到 <a href="#convolution">3.06 相关与卷积</a>，用单位脉冲和 <code>1–9</code> 核说清楚：为什么卷积要把核旋转 180°？</li>
- <li data-block-id="b-65b7cc3cd4af45f0">回到 <a href="#smoothing">3.08 平滑与排序滤波</a>，在含噪小猫图上固定 $3\times 3$ 窗口对比均值与中值，点击胡须边缘像素查看两者的数值是怎么算出来的。</li>
- <li data-block-id="b-e7f144adee004f27">回到 <a href="#sharpening">3.10 拉普拉斯锐化</a>，在月面图上对比 $\alpha=0, 1, 2$，观察边缘清晰度提升与颗粒噪点放大的权衡。</li>
- </ol>
- <h2 data-block-id="rev-20261108-third-transfer-heading">综合思考题：既除椒盐噪点、又保电路细线</h2>
- ${assetFigure('rev-20261108-board-task','board','布满黑白椒盐脉冲噪声的电路板图像')}
- <p data-block-id="rev-20261108-third-transfer">观察上面这张含噪电路板图像：画面里既有黑白分明的孤立椒盐噪点，又有许多不能弄断的细导电引脚。请结合 <a href="#smoothing">3.08 节实验</a> 对比不同滤波器与窗口尺寸（$3\times 3$ vs. $5\times 5$ vs. $7\times 7$），在下方记事本写下你的推荐方案与理由。</p>
- <h3 data-block-id="b-dab27e6b2bd74fe9">我的实验观察笔记</h3>
- <p data-block-id="b-8337145b8c7e4a30" class="note">笔记保存在当前浏览器本地存储中，也可一键导出为纯文本文件留存。</p>
- <textarea class="notes-box" id="student-notes" aria-label="观察记录" placeholder="我选择的滤波方法与窗口大小：\n噪点去除效果：\n细导线与焊盘边缘保留情况：\n背后的原因分析："></textarea>
- <div class="controls no-print"><button id="save-notes" class="primary">保存记录</button><button id="download-notes">导出文本</button><span id="notes-state" class="note" role="status"></span></div>
- <h2 data-block-id="b-bd69f4e2adf044a6">迈向第四章：如果干扰不是孤立噪点，而是铺满全图的条纹呢？</h2>
- <p data-block-id="b-bridge-to-ch4">空间小窗口擅长处理局部的散点波动或局部边缘；但如果整张照片上覆盖着明暗交替的周期性网格条纹（比如翻拍屏幕出现的摩尔纹），一个小窗口根本分不清那是条纹还是真实边缘，强行大窗口平滑又会把整张图糊成一片。要干净利落地拆解这类“遍布全图的周期规律”，我们就需要换一副全新的眼镜——走进第四章的<strong>频率域（Frequency Domain）</strong>。</p>
- <div class="link-list"><a href="#equalization">回顾：如何由 CDF 建立自动映射？<span>3.03 直方图均衡化 →</span></a><a href="#fourier-series">下一章：把信号拆解成正弦波的叠加<span>4.1 傅里叶变换基础 →</span></a></div>
- </div>`}
+ ${quiz('sharp','在计算拉普拉斯锐化图像 g = f − L₄ * f 时，如果误将拉普拉斯响应取了绝对值 g = f − |L₄ * f|，会发生什么？',['结果完全相同，而且不用担心负数','算法被破坏：原本应该提亮的亮侧边缘也被减暗，边缘出现双暗线失真'],1,'锐化依靠暗侧正响应被减去（更暗）、亮侧负响应被减去（负负得正而更亮）来拉开反差；一旦取绝对值，亮侧也变成减正数，明暗对比机制就失效了。')}</div>`}
 ]);

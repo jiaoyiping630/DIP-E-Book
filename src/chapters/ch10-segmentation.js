@@ -1,6 +1,59 @@
 /* 第 10 章：图像分割 */
 'use strict';
 
+cp('10','0','ch10-intro','图像分割导读','从像素阵列到目标区域 · 灰度不连续边缘与灰度相似区域两条路线',reading(H`
+<p data-block-id="b-ch10-intro-lead">回顾第 2 章到第 9 章，无论是空间滤波、频域复原还是灰度顶帽校正，算法的输入是一幅图像，输出依然是一幅图像（属于低层图像处理）；从第 10 章<strong>图像分割（Image Segmentation）</strong>开始，我们正式跨入“把像素变成对象”的中层视觉阶段——将整幅图像区域 $R$ 划分为若干互不重叠、各自连通的语义子区域 $R_1, R_2, \ldots, R_n$，明确回答“目标在哪里、轮廓到哪里为止”。</p>
+<p data-block-id="b-ch10-intro-cues">面对一张陌生的数字矩阵，计算机究竟凭什么把目标与背景切分开？本章全部七个小节看似方法众多，实则完全沿着<strong>两条互补的天然视觉线索</strong>展开——要么去抓物体交界处的<strong>“剧烈突变（找边界）”</strong>，要么去聚物体内部的<strong>“彼此相近（划区域）”</strong>：</p>
+
+<figure data-block-id="b-ch10-intro-svg" data-block-kind="object" class="reading-figure">
+<svg viewBox="0 0 740 182" style="width:100%;max-width:730px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="第10章图像分割基于灰度不连续性与基于灰度相似性的双路线结构图">
+  <defs>
+    <marker id="ch10-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M1 1L9 5L1 9Z" fill="#176d67"/>
+    </marker>
+    <marker id="ch10-arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M1 1L9 5L1 9Z" fill="#a8592e"/>
+    </marker>
+  </defs>
+  <g font-family="Segoe UI, system-ui, sans-serif" text-anchor="middle">
+    <!-- Left Root -->
+    <rect x="16" y="62" width="118" height="58" rx="7" fill="#ffffff" stroke="#b9c7bf" stroke-width="1.5"/>
+    <text x="75" y="87" font-size="13" font-weight="700" fill="#1c3039">待分割图像</text>
+    <text x="75" y="106" font-size="11" fill="#6b7c74">像素阵列 f(x, y)</text>
+
+    <!-- Branch arrows -->
+    <path d="M134,80 L166,48 L192,48" fill="none" stroke="#176d67" stroke-width="1.9" marker-end="url(#ch10-arr-t)"/>
+    <path d="M134,102 L166,134 L192,134" fill="none" stroke="#a8592e" stroke-width="1.9" marker-end="url(#ch10-arr-b)"/>
+
+    <!-- Route 1: Discontinuity (10.1 - 10.4) -->
+    <rect x="198" y="16" width="524" height="66" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.6"/>
+    <text x="460" y="38" font-size="12.8" font-weight="700" fill="#176d67">路线一 · 基于灰度不连续性（先找突变边缘，再连接成线：10.1–10.4 节）</text>
+    <text x="460" y="57" font-size="11" fill="#2f524a">10.1 孤立点与方向细线核  →  10.2 一阶梯度 (Roberts/Prewitt/Sobel) 与 Canny 算法</text>
+    <text x="460" y="73" font-size="10.8" fill="#466960">10.3 二阶高斯拉普拉斯零交叉 (LoG / DoG)  →  10.4 参数空间对偶投票连接共线点 (Hough 变换)</text>
+
+    <!-- Route 2: Similarity (10.5 - 10.7) -->
+    <rect x="198" y="100" width="524" height="66" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.6"/>
+    <text x="460" y="122" font-size="12.8" font-weight="700" fill="#9c4c27">路线二 · 基于灰度相似性（按统计或空间一致性直接聚合成片：10.5–10.7 节）</text>
+    <text x="460" y="141" font-size="11" fill="#5e4537">10.5 全局迭代阈值、Otsu 最大类间方差与局部自适应阈值</text>
+    <text x="460" y="157" font-size="10.8" fill="#6f5344">10.6 负距离变换 + 标记控制分水岭（切开粘连颗粒）  →  10.7 种子区域生长与四叉树分裂合并</text>
+  </g>
+</svg>
+<figcaption>第 10 章双主线地图：上篇（10.1–10.4）靠微分算子与参数投票勾勒边界，下篇（10.5–10.7）靠阈值、地形分水岭与连通合并划分区域</figcaption>
+</figure>
+
+<h2 data-block-id="b-ch10-intro-story">两条路线各自解决什么痛点？</h2>
+<p data-block-id="b-ch10-intro-p1"><strong>在“不连续性（边缘）”路线上</strong>，核心矛盾是<strong>“既要定位准、单像素细，又要抗噪声、不断裂”</strong>：<a href="#point-line">10.1 节</a>先对比一二阶导数在台阶与斜坡剖面上的响应规律，给出孤立点与四方向细线检测模板；<a href="#edge-detectors">10.2 节</a>进入最重要的一阶梯度边缘检测，阐明为什么单靠 Sobel 梯度幅值加单一阈值会陷入“粗边缘带”和“弱边缘断裂 vs. 噪点涌出”的两难，进而顺理成章地引出融合<strong>高斯平滑、非极大值抑制（NMS 削成单像素脊线）与双阈值滞后连接（强边缘救回连通弱边缘）</strong>的 <strong>Canny 算法</strong>；<a href="#log-dog">10.3 节</a>补充二阶路线的高斯拉普拉斯（LoG）零交叉与 DoG 近似；而当遮挡或阴影导致检出的边缘依然断成离散碎点时，<a href="#hough">10.4 节</a>用极坐标参数空间投票的 <strong>Hough 变换</strong>把共线点重新串成完整几何直线。</p>
+<p data-block-id="b-ch10-intro-p2"><strong>在“相似性（区域）”路线上</strong>，核心矛盾是<strong>“非均匀光照与目标相互粘连”</strong>：如果背景照明均匀、直方图双峰分明，<a href="#thresholding">10.5 节</a>的<strong>Otsu 算法</strong>无需任何人工初值就能直接算出使类间方差最大（等价于类内方差最小）的最优全局阈值 $T^*$；一旦遇到浓重阴影文稿导致全局单阈值彻底失效，改用基于邻域均值的<strong>局部自适应阈值</strong>即可迎刃而解。更进一步，倘若二值化后前景虽然干净分离出来，但好几颗米粒或细胞紧紧挨擦连成了一整块怎么办？<a href="#watershed">10.6 节</a>引入<strong>负距离变换与标记控制分水岭</strong>，精准在颗粒颈部筑起单像素分水坝将粘连目标切开；<a href="#region-growing">10.7 节</a>最后介绍结合空间邻接约束的种子区域生长与四叉树分裂合并。</p>
+
+<h2 data-block-id="b-ch10-intro-goals">本章核心掌握目标</h2>
+<ul>
+  <li data-block-id="b-ch10-goal-1">理解一阶与二阶导数在斜坡边缘、台阶边缘、孤立点与细线上的响应差异，掌握 Roberts、Prewitt、Sobel 一阶梯度算子的构造与梯度幅值、方向计算。</li>
+  <li data-block-id="b-ch10-goal-2">全面掌握 Canny 边缘检测的三条准则与完整步骤（高斯滤波与梯度计算、沿梯度法向四方向量化的非极大值抑制 NMS、高低双阈值 8-连通滞后追踪）。</li>
+  <li data-block-id="b-ch10-goal-3">理解直线的极坐标法线参数化 $\rho = x\cos\theta + y\sin\theta$ 及点—线对偶投票原理，了解 LoG 算子“先平滑抑噪、再借零交叉定位”的思想。</li>
+  <li data-block-id="b-ch10-goal-4">掌握全局迭代阈值法与 Otsu 最大类间方差准则 $\sigma_B^2(T) = \omega_0\omega_1(\mu_0-\mu_1)^2$，了解全局阈值失效的典型场景及局部自适应阈值、标记分水岭与区域生长的基本思想。</li>
+</ul>
+`));
+
 cp('10','1','point-line','孤立点与线检测','灰度不连续性 · 一二阶导数剖面 · 孤立点检测与四方向线检测核',reading(H`
 <p data-block-id="ch10-1-hook">前几章的增强、复原与形态学变换，输入是一幅图像，输出通常仍是一幅图像；从第 10 章<strong>图像分割（Image Segmentation）</strong>开始，我们的输出逐渐转向对场景结构的划分——把整幅像素网格 $R$ 拆分成若干互不重叠、各自连通且内部属性一致的子区域 $R_1, R_2, \dots, R_n$，从而回答“目标在哪里、边界长什么样”。人类视觉与经典算法把图像切分开来，依靠的都是两条最根本的线索：</p>
 <ul data-block-id="ch10-1-two-cues">
@@ -22,10 +75,16 @@ ${cf('b-3c1b37e86597464c','C10-1-015-00','利用拉普拉斯响应与阈值检�
 <p data-block-id="b-267abf34aecb4d1a">若要检测特定朝向的单像素宽<strong>细线</strong>，则把二阶差分的思想做成各向异性模板：沿目标直线方向赋予正权重 $2$，在两侧平行邻居赋予负权重 $-1$（模板总和仍为 $0$）。工程上常用水平、$+45^\circ$、垂直、$-45^\circ$ 四组 $3 \times 3$ 线检测核。例如用水平核 $[-1,-1,-1;\; 2,2,2;\; -1,-1,-1]$ 扫过一条水平亮线（中间行灰度为 $5$、上下行为 $0$），乘加响应高达 $2\times(5+5+5) = 30$；若落到值为 $5$ 的均匀块上，正负抵消响应严格为 $0$。在下方实验中点击建筑图像的水平檐线、竖直窗框与平坦墙面，逐项核对九个位置的乘加贡献：</p>
 ${formula('b-ch10-line-kernels',H`W_{\text{水平}} = \begin{bmatrix} -1 & -1 & -1 \\ 2 & 2 & 2 \\ -1 & -1 & -1 \end{bmatrix},\quad W_{+45^\circ} = \begin{bmatrix} -1 & -1 & 2 \\ -1 & 2 & -1 \\ 2 & -1 & -1 \end{bmatrix},\quad W_{\text{垂直}} = \begin{bmatrix} -1 & 2 & -1 \\ -1 & 2 & -1 \\ -1 & 2 & -1 \end{bmatrix},\quad W_{-45^\circ} = \begin{bmatrix} 2 & -1 & -1 \\ -1 & 2 & -1 \\ -1 & -1 & 2 \end{bmatrix}`,'四方向 3×3 线检测模板：每个核内所有系数之和均为 0，平坦区域响应恒为 0，仅在与正权重走向一致的单像素细线上产生强极值。')}
 ${lab('line-response-lab','方向线核的九项乘加','在建筑图像上选取水平线、竖直线和均匀区域，切换四个方向模板核对响应来源。')}
-${keyCode('b-ch10-point-line-core','MATLAB 中的孤立点与方向细线检测',H`L  = [1 1 1; 1 -8 1; 1 1 1];              % 8-邻域拉普拉斯孤立点检测核
+${codeExample('b-ch10-point-line-core', {
+  title: 'MATLAB 中的孤立点与方向细线检测',
+  matlab: {
+    filename: 'point_line_demo.m',
+    key: H`L  = [1 1 1; 1 -8 1; 1 1 1];              % 8-邻域拉普拉斯孤立点检测核
 Wh = [-1 -1 -1; 2 2 2; -1 -1 -1];          % 水平细线检测核（其余方向类推）
 Rp = abs(conv2(I, L, 'same')) >= T_point;  % 阈值化提取孤立点
-Rl = conv2(I, Wh, 'same');                 % 提取水平方向亮细线响应`)}
+Rl = conv2(I, Wh, 'same');                 % 提取水平方向亮细线响应`
+  }
+})}
 `));
 
 cp('10','2','edge-detectors','一阶边缘检测与 Canny 算法','二维梯度向量 · 经典一阶梯度算子对比 · Canny 最优边缘检测',reading(H`
@@ -42,12 +101,17 @@ ${formula('b-ch10-grad-matrices',H`\begin{aligned}
 &\text{Prewitt：} && G_x = \begin{bmatrix} -1 & 0 & 1 \\ -1 & 0 & 1 \\ -1 & 0 & 1 \end{bmatrix},\quad G_y = \begin{bmatrix} -1 & -1 & -1 \\ 0 & 0 & 0 \\ 1 & 1 & 1 \end{bmatrix} \\[6pt]
 &\text{Sobel：}   && S_x = \begin{bmatrix} -1 & 0 & 1 \\ -2 & 0 & 2 \\ -1 & 0 & 1 \end{bmatrix},\quad S_y = S_x^T = \begin{bmatrix} -1 & -2 & -1 \\ 0 & 0 & 0 \\ 1 & 2 & 1 \end{bmatrix}
 \end{aligned}`,'四组一阶离散梯度模板：水平梯度核 Gₓ / Sₓ 检测列间灰度跳变（竖直边缘），垂直梯度核 Gᵧ / Sᵧ 检测行间灰度跳变（水平边缘）；Roberts 则沿 ±45° 对角方向求差。')}
-${keyCode('b-second-line-core','MATLAB 中的 Sobel 梯度与边缘强度计算',H`Sx = [-1 0 1; -2 0 2; -1 0 1];        % 水平方向 Sobel 算子（垂直方向为其转置 Sx'）
+${codeExample('b-second-line-core', {
+  title: 'Sobel 梯度卷积与边缘强度计算',
+  matlab: {
+    filename: 'sobel_edge_demo.m',
+    env: '无需额外工具箱，基础 MATLAB 即可直接运行（替换第 2 行图片路径）。',
+    key: H`Sx = [-1 0 1; -2 0 2; -1 0 1];        % 水平方向 Sobel 算子（垂直方向为其转置 Sx'）
 Gx = conv2(I, Sx, 'same');            % 计算水平梯度
 Gy = conv2(I, Sx', 'same');           % 计算垂直梯度
 G = sqrt(Gx.^2 + Gy.^2);              % 合成梯度幅值（边缘强度）
-imshow(G, []);                        % 显示边缘检测结果`)}
-${fullCode('b-second-line-full','展开完整 MATLAB 代码',H`clear; close all;
+imshow(G, []);                        % 显示边缘检测结果`,
+    full: H`clear; close all;
 file = '输入图片.png'; % 修改为自己的图片路径
 I = double(imread(file));
 if size(I, 3) == 3, I = double(rgb2gray(uint8(I))); end
@@ -59,7 +123,38 @@ G = sqrt(Gx.^2 + Gy.^2);              % 合成梯度幅值（边缘强度）
 
 subplot(1, 3, 1); imshow(I, []);      title('输入灰度原图');
 subplot(1, 3, 2); imshow(abs(Gx), []);title('水平梯度幅值 |Gx|');
-subplot(1, 3, 3); imshow(G, []);      title('Sobel 合成梯度幅值 G');`)}
+subplot(1, 3, 3); imshow(G, []);      title('Sobel 合成梯度幅值 G');`
+  },
+  python: {
+    filename: 'sobel_edge_demo.py',
+    env: '依赖 numpy, scipy, pillow, matplotlib：pip install numpy scipy pillow matplotlib',
+    key: H`Sx = np.array([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]], dtype=float)
+Gx = convolve2d(I, Sx, mode='same', boundary='symm')   # 计算水平梯度
+Gy = convolve2d(I, Sx.T, mode='same', boundary='symm') # 计算垂直梯度
+G  = np.hypot(Gx, Gy)                                  # 合成梯度幅值 √(Gx²+Gy²)`,
+    full: H`import numpy as np
+from PIL import Image
+from scipy.signal import convolve2d
+import matplotlib.pyplot as plt
+
+plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
+plt.rcParams['axes.unicode_minus'] = False
+
+I = np.array(Image.open('input.png').convert('L'), dtype=float)
+Sx = np.array([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]], dtype=float)
+Gx = convolve2d(I, Sx, mode='same', boundary='symm')
+Gy = convolve2d(I, Sx.T, mode='same', boundary='symm')
+G  = np.hypot(Gx, Gy)
+
+fig, axes = plt.subplots(1, 3, figsize=(11.5, 3.8))
+axes[0].imshow(I, cmap='gray');          axes[0].set_title('输入灰度原图')
+axes[1].imshow(np.abs(Gx), cmap='gray'); axes[1].set_title('水平梯度幅值 |Gx|')
+axes[2].imshow(G, cmap='gray');          axes[2].set_title('Sobel 合成梯度幅值 G')
+for ax in axes: ax.axis('off')
+plt.tight_layout()
+plt.show()`
+  }
+})}
 <p data-block-id="b-ch10-foe-lab-lead">下面在真实屋顶砖墙建筑图及其他典型场景上直接动手对比<strong>水平/垂直简单差分、Roberts、Prewitt、Sobel</strong> 四组算子在“两个正交方向滤波、合成梯度幅值与阈值二值化”四个阶段的完整输出。试着先在 $\sigma = 0$ 下观察细密砖缝与瓦片的差异，再拖动高斯预处理 $\sigma$ 滑块与二值化阈值滑块，体会“先平滑抑噪、再梯度求导阈值化”提取主体结构轮廓的效果：</p>
 ${lab('first-order-edge-lab','四种一阶梯度算子的分向响应、梯度幅值与阈值化全流程对比','切换屋顶建筑等真实图像，调节高斯预处理 σ 与二值化阈值比例 τ，并排对比水平/垂直差分、Roberts、Prewitt 与 Sobel 的四阶段结果。')}
 
@@ -71,12 +166,17 @@ ${lab('first-order-edge-lab','四种一阶梯度算子的分向响应、梯度�
   <li><strong>双阈值滞后连接（Hysteresis Thresholding）——保住弱边缘同时拒斥孤立噪点</strong>：设置高阈值 $T_H$ 与低阈值 $T_L$（通常取 $T_H : T_L \approx 2:1 \sim 3:1$）。凡是 $g_N \ge T_H$ 的像素标为可信的<strong>强边缘</strong>，无条件保留；凡是 $g_N < T_L$ 的像素直接剔除；介于 $[T_L, T_H)$ 之间的标为待定的<strong>弱边缘</strong>。随后从所有强边缘出发做 8-连通追踪：<strong>只要弱边缘能直接或经过一串弱边缘像素连到某条强边缘上，就整段救回</strong>；与任何强边缘都不相连的孤立弱响应则当作噪声彻底删去。</li>
 </ol>
 <p data-block-id="iq-20261108-canny-link">用一串简单的数字就能看懂滞后连接的妙处：假设沿某条轮廓各像素的 NMS 幅值为 <code>[1, 8, 4, 3, 1, 4]</code>，设低阈值 $T_L = 3$、高阈值 $T_H = 7$。其中 <code>8</code> 是强边缘锚点；紧挨着它的 <code>4</code> 和再往右的 <code>3</code> 虽然都没跨过 $7$，但顺着 $\ge 3$ 的路径与 <code>8</code> 相连，因此双双保留；而最右端的 <code>4</code> 被中间的 <code>1</code> 隔断，无法连接到任何强边缘，最终作为孤立噪声被果断舍弃。下面在同一张屋顶建筑图及人像图上，把原图、高斯平滑梯度幅值、非极大值抑制变细结果与双阈值滞后连接结果四张图同屏并列展示，对照上方单阈值结果验证每一环的作用：</p>
-${lab('canny-lab','Canny 四步全流程同屏对照','调节高斯尺度 σ 与高、低阈值，同屏对照原图、梯度幅值、NMS 单像素细化脊线与双阈值连接结果。')}
+${lab('canny-lab','Canny 四步全流程同屏对照','调节高斯尺度 σ 与高、低阈值，同屏对照原图、梯度幅值、NMS 单像素细化脊线与双阈值滞后连接结果（④ 图中红色为强边缘，绿色为沿 8-连通路径被强边缘救回的弱边缘）。')}
 ${quiz('canny-weak','在 Canny 双阈值滞后连接中，如果一个弱边缘像素经过连续几个弱边缘像素最终连到了强边缘上，应当怎样处理？',['一律删除','沿连通路径保留为有效边缘','只有直接紧挨强边缘的第一圈弱像素才保留'],1,'滞后连接本质上是以强边缘为标记、以大于等于低阈值的像素为掩膜的 8-连通形态学重建：只要存在连通路径通向强边缘，整条弱边缘链都会保留；孤立不连通的弱响应才被剔除。')}
-${keyCode('b-ch10-canny-core','MATLAB 中的 Canny 边缘检测',H`sigma = 1.5;
+${codeExample('b-ch10-canny-core', {
+  kind: 'library',
+  title: 'Canny 双阈值与高斯尺度边缘检测',
+  matlab: {
+    filename: 'canny_edge_demo.m',
+    key: H`sigma = 1.5;
 Ecanny = edge(I, 'canny', [0.10 0.28], sigma); % [低阈值 高阈值], 高斯平滑尺度 sigma
-imshow(Ecanny);`)}
-${fullCode('b-ch10-canny-full','展开完整 MATLAB 代码',H`clear; close all;
+imshow(Ecanny);`,
+    full: H`clear; close all;
 file = '输入图片.png'; % 修改为自己的图片路径
 I = im2double(imread(file));
 if size(I, 3) == 3, I = rgb2gray(I); end
@@ -86,7 +186,37 @@ Ecanny = edge(I, 'canny', [0.10 0.28], 1.5);   % Canny 双阈值与高斯尺度
 
 subplot(1, 3, 1); imshow(I);      title('输入灰度原图');
 subplot(1, 3, 2); imshow(Esobel); title('单阈值 Sobel 边缘');
-subplot(1, 3, 3); imshow(Ecanny); title('Canny 边缘检测');`,'代码需要 Image Processing Toolbox。')}
+subplot(1, 3, 3); imshow(Ecanny); title('Canny 边缘检测');`,
+    env: '代码需要 Image Processing Toolbox。'
+  },
+  python: {
+    filename: 'canny_edge_demo.py',
+    env: '依赖 numpy, pillow, matplotlib, scikit-image：pip install numpy pillow matplotlib scikit-image',
+    key: H`from skimage.feature import canny
+Ecanny = canny(I, sigma=1.5, low_threshold=0.10, high_threshold=0.28)`,
+    full: H`import numpy as np
+from PIL import Image
+from skimage.feature import canny
+from skimage.filters import sobel
+import matplotlib.pyplot as plt
+
+plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
+plt.rcParams['axes.unicode_minus'] = False
+
+I = np.array(Image.open('input.png').convert('L'), dtype=float) / 255.0
+G_sobel = sobel(I)
+Esobel = G_sobel >= (0.25 * G_sobel.max())
+Ecanny = canny(I, sigma=1.5, low_threshold=0.10, high_threshold=0.28)
+
+fig, axes = plt.subplots(1, 3, figsize=(11.5, 3.8))
+axes[0].imshow(I, cmap='gray');      axes[0].set_title('输入灰度原图')
+axes[1].imshow(Esobel, cmap='gray'); axes[1].set_title('单阈值 Sobel 边缘')
+axes[2].imshow(Ecanny, cmap='gray'); axes[2].set_title('Canny 边缘检测')
+for ax in axes: ax.axis('off')
+plt.tight_layout()
+plt.show()`
+  }
+})}
 `));
 
 cp('10','3','log-dog','二阶边缘检测：LoG 与 DoG','高斯拉普拉斯（LoG）与零交叉 · 墨西哥草帽算子 · 高斯差分（DoG）近似',reading(H`
@@ -96,10 +226,15 @@ ${formula('b-d5fedd56945b448a',H`\nabla^2(G_\sigma * f) = (\nabla^2 G_\sigma) * 
 <p data-block-id="b-482e36420b6c4922">$\nabla^2 G_\sigma$ 的三维曲面中心呈负尖峰、四周环绕一圈正隆起（或取反号），酷似一顶墨西哥草帽，积分总和严格为 $0$。卷积完成后，我们不在响应极值处找边缘，而是寻找相邻异号像素之间的<strong>零交叉（Zero-crossing）</strong>——例如连续三个采样点的 LoG 响应为 $[3, 1, -2]$，即便没有任何一个像素恰好等于 $0$，$1$ 与 $-2$ 之间的符号翻转也明确指出了边缘中心（按线性插值位于 $1$ 右侧 $1/(1+2) = 1/3$ 像素处）。同时，为了防止平坦区微弱噪声在 $0$ 附近正负抖动产生满屏假闭环（所谓“意大利面效应”），只保留<strong>正负跃变幅值差超过强度门限</strong>的零交叉点。</p>
 <p data-block-id="b-f6863ec2fcb84ddd">在神经科学与多尺度特征提取（如第 11.5 节的 SIFT）中，还常把两个不同尺度的高斯平滑图像直接相减，构造<strong>高斯差分（Difference of Gaussians, DoG）</strong>：$\operatorname{DoG}(x,y) = (G_{k\sigma} - G_\sigma) * f$（哺乳动物视网膜神经节细胞取尺度比约 $1.6:1$ 时能极好地逼近 LoG 的带通形状，计算却只需两次可分离一维高斯滤波与一次减法）。在下方实验中调节 $\sigma$ 与跨零门限，观察平滑尺度如何合并细小结构、强度门限又如何滤除微弱零交叉：</p>
 ${lab('log-dog-lab','平滑尺度与零交叉','调节高斯尺度 σ 与跨零强度门限，对比全部零交叉、门限筛选后的零交叉以及 DoG 近似曲线。')}
-${keyCode('b-second-edges-core','MATLAB 中的 LoG 零交叉边缘检测',H`LoG = fspecial('log', 9, 1.5);
+${codeExample('b-second-edges-core', {
+  kind: 'library',
+  title: 'MATLAB 中的 LoG 零交叉边缘检测',
+  matlab: {
+    filename: 'edges_demo.m',
+    key: H`LoG = fspecial('log', 9, 1.5);
 R = imfilter(I, LoG, 'symmetric');
-Elog = edge(I, 'log', [], 1.5);`)}
-${fullCode('b-second-edges-full','展开完整 MATLAB 代码',H`clear; close all;
+Elog = edge(I, 'log', [], 1.5);`,
+    full: H`clear; close all;
 file = '输入图片.png'; % 修改为自己的图片路径
 I = im2double(imread(file));
 if size(I, 3) == 3, I = rgb2gray(I); end
@@ -107,7 +242,10 @@ LoG = fspecial('log', 9, 1.5);
 R = imfilter(I, LoG, 'symmetric');
 Elog = edge(I, 'log', [], 1.5);
 subplot(1, 2, 1); imagesc(R); axis image; colorbar; title('LoG 滤波响应');
-subplot(1, 2, 2); imshow(Elog);                     title('LoG 零交叉边缘');`,'代码需要 Image Processing Toolbox。')}
+subplot(1, 2, 2); imshow(Elog);                     title('LoG 零交叉边缘');`,
+    env: '代码需要 Image Processing Toolbox。'
+  }
+})}
 `));
 
 cp('10','4','hough','边缘连接与 Hough 变换','参数空间对偶投票 · 极坐标法线方程 · 累加器寻峰与共线线段连接',reading(H`
@@ -125,11 +263,16 @@ ${cf('b-cde0959f0300486a','C10-1-093-00','富含平行与正交直线边缘的�
 ${lab('hough-voting-lab','边缘点怎样投票','从一个边缘点开始逐渐加入其余点，观察正弦曲线交汇成峰；点击累加器亮峰查看对应图像直线。')}
 <p data-block-id="b-92729955fb6f49df">实际工程中使用 Hough 变换还需兼顾两点：一是<strong>网格分辨率</strong>——格子太细会让原本共线的带噪点把票投散到邻格，格子太粗又会把相近的两条平行线混为一谈；二是<strong>从无限直线回到有限线段</strong>——累加器峰值 $(\theta^*, \rho^*)$ 只给出了一条贯穿全图的数学直线方程，后续需回到二值边缘图（如 MATLAB 的 <code>houghlines</code>），沿着该直线找出真正有边缘点支撑的起止端点，填补小于阈值的小缺口并剔除过短碎片。</p>
 ${disclosure('拓展：圆的 Hough 变换与广义 Hough 变换',H`<p data-block-id="b-ad03aaba58b84acc">只要目标轮廓能写成参数方程，投票思想就能照搬。例如圆方程 $(x - a)^2 + (y - b)^2 = r^2$ 含有圆心 $(a,b)$ 与半径 $r$ 三个未知参数：若半径 $r$ 已知，每个边缘点在二维 $(a,b)$ 累加器上画一个圆来投票；若半径未知，则在三维累加器 $H(a, b, r)$ 中画圆锥面投票（计算量随参数维数指数增长，常结合边缘梯度方向来缩减搜索范围）。对于没有解析方程的任意刚性形状，还可以预先建立一张记录“边界梯度方向 $\to$ 参考中心相对位移”的 R-table，这就是<strong>广义 Hough 变换</strong>。</p>`)}
-${keyCode('b-second-hough-core','Canny 边缘 + Hough 累加器寻峰与线段恢复',H`E = edge(I, 'canny');
+${codeExample('b-second-hough-core', {
+  kind: 'library',
+  title: 'Canny 边缘 + Hough 累加器寻峰与线段恢复',
+  matlab: {
+    filename: 'hough_demo.m',
+    key: H`E = edge(I, 'canny');
 [H, theta, rho] = hough(E);
 P = houghpeaks(H, 5);   % 提取票数最高的前 5 个参数峰
-lines = houghlines(E, theta, rho, P, 'FillGap', 5, 'MinLength', 15);`)}
-${fullCode('b-second-hough-full','展开完整 MATLAB 代码',H`clear; close all;
+lines = houghlines(E, theta, rho, P, 'FillGap', 5, 'MinLength', 15);`,
+    full: H`clear; close all;
 file = '输入图片.png'; % 修改为自己的图片路径
 I = im2double(imread(file));
 if size(I, 3) == 3, I = rgb2gray(I); end
@@ -141,7 +284,54 @@ imshow(I); hold on;
 for k = 1:numel(lines)
     xy = [lines(k).point1; lines(k).point2];
     plot(xy(:, 1), xy(:, 2), 'g-', 'LineWidth', 2);
-end`,'代码需要 Image Processing Toolbox。')}
+end`,
+    env: '代码需要 Image Processing Toolbox。'
+  },
+  python: {
+    filename: 'hough_demo.py',
+    env: '依赖 numpy, pillow, matplotlib, scikit-image：pip install numpy pillow matplotlib scikit-image',
+    key: H`from skimage.feature import canny
+from skimage.transform import hough_line, hough_line_peaks, probabilistic_hough_line
+
+E = canny(I, sigma=1.5)
+H, angles, dists = hough_line(E)
+_, peak_angles, peak_dists = hough_line_peaks(H, angles, dists, num_peaks=5)
+lines = probabilistic_hough_line(E, line_length=15, line_gap=5)`,
+    full: H`import numpy as np
+from PIL import Image
+import matplotlib.pyplot as plt
+from skimage.feature import canny
+from skimage.transform import hough_line, hough_line_peaks, probabilistic_hough_line
+
+plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
+plt.rcParams['axes.unicode_minus'] = False
+
+I = np.asarray(Image.open('输入图片.png').convert('L'), dtype=float) / 255.0
+E = canny(I, sigma=1.5)
+
+# 1. 标准 Hough 累加器空间与前 5 个投票峰值
+H, angles, dists = hough_line(E)
+_, peak_angles, peak_dists = hough_line_peaks(H, angles, dists, num_peaks=5)
+
+# 2. 提取有限长度线段（对应 MATLAB houghlines 的 MinLength 与 FillGap）
+lines = probabilistic_hough_line(E, threshold=10, line_length=15, line_gap=5)
+
+fig, axes = plt.subplots(1, 3, figsize=(12, 4))
+axes[0].imshow(E, cmap='gray'); axes[0].set_title('Canny 二值边缘图 E'); axes[0].axis('off')
+
+axes[1].imshow(np.log1p(H), cmap='hot', aspect='auto',
+               extent=[np.rad2deg(angles[0]), np.rad2deg(angles[-1]), dists[-1], dists[0]])
+axes[1].plot(np.rad2deg(peak_angles), peak_dists, 'co', markersize=6)
+axes[1].set_title('Hough 累加器与前 5 峰值'); axes[1].set_xlabel('θ (度)'); axes[1].set_ylabel('ρ (像素)')
+
+axes[2].imshow(I, cmap='gray')
+for (p0, p1) in lines:
+    axes[2].plot((p0[0], p1[0]), (p0[1], p1[1]), 'g-', linewidth=1.8)
+axes[2].set_title('检测出的有限直线段'); axes[2].axis('off')
+plt.tight_layout()
+plt.show()`
+  }
+})}
 `));
 
 cp('10','5','thresholding','全局阈值、Otsu 与局部阈值','全局迭代阈值 · Otsu 最大类间方差法 · 局部自适应阈值',reading(H`
@@ -161,11 +351,16 @@ ${lab('otsu-calculation-lab','Otsu 候选阈值与直方图、类内/类间方�
 ${formula('ch10-4-local-formula',H`T(x,y) = \gamma\, m_L(x,y) \quad\text{或}\quad T(x,y) = m_L(x,y) - C`)}
 <p data-block-id="b-429924ce9bf74541">面对左侧笼罩浓重阴影的印刷文稿这一具体问题，直接套用全局单阈值 Otsu 会因为左侧纸面整体低于全局门限而将整片阴影区涂黑淹没文字；而采用局部均值比例方案（取 $29\times 29$ 邻域均值，判据 $f(x,y) < 0.86\,m_L(x,y)$ 为深色笔迹）时，无论身处明亮区还是浓重阴影里，笔墨总比紧挨着它的局部纸面暗一截，全文得以干净利落地分离：</p>
 <div class="image-triple">${cf('ch10-4-doc-raw','C10-2-028-00','① 非均匀光照印刷文稿原图（左侧浓重阴影、右侧明亮）')}${cf('ch10-4-doc-otsu','thresh-doc-otsu','② 直接全局 Otsu 阈值（失败基线）：阴影区纸面低于全局门限而整片涂黑淹没字迹')}${cf('ch10-4-doc-local','thresh-doc-local','③ 局部均值自适应阈值（f < 0.86·m_L）：逐像素对比局部纸面均值，全文字迹清晰分离')}</div>
-${keyCode('b-second-threshold-core','MATLAB 中的 Otsu 全局阈值与局部均值阈值',H`T = graythresh(I);                % Otsu 自动求归一化阈值 T
+${codeExample('b-second-threshold-core', {
+  kind: 'library',
+  title: 'Otsu 全局阈值与局部均值自适应阈值分割',
+  matlab: {
+    filename: 'otsu_and_local_threshold.m',
+    key: H`T = graythresh(I);                % Otsu 自动求归一化阈值 T
 BW_global = I > T;                % 亮前景全局分割
-localMean = imboxfilt(I, 31);     % 31x31 窗口局部均值
-BW_dark   = I < 0.85 * localMean; % 阴影文档暗前景自适应分割`)}
-${fullCode('b-second-threshold-full','展开完整 MATLAB 代码',H`clear; close all;
+localMean = imboxfilt(I, 31);     % 31×31 窗口局部均值
+BW_dark   = I < 0.85 * localMean; % 阴影文档暗前景自适应分割`,
+    full: H`clear; close all;
 file = '输入图片.png'; % 修改为自己的图片路径
 I = im2double(imread(file));
 if size(I, 3) == 3, I = rgb2gray(I); end
@@ -175,7 +370,40 @@ localMean = imboxfilt(I, 31);
 BW_dark   = I < 0.85 * localMean;
 subplot(1, 3, 1); imshow(I);         title('原图');
 subplot(1, 3, 2); imshow(BW_global); title('Otsu 亮前景全局阈值');
-subplot(1, 3, 3); imshow(BW_dark);   title('局部均值暗前景阈值');`,'代码需要 Image Processing Toolbox。')}
+subplot(1, 3, 3); imshow(BW_dark);   title('局部均值暗前景阈值');`,
+    env: '代码需要 Image Processing Toolbox。'
+  },
+  python: {
+    filename: 'otsu_and_local_threshold.py',
+    env: '依赖 numpy, scipy, pillow, matplotlib, scikit-image：pip install numpy scipy pillow matplotlib scikit-image',
+    key: H`T = threshold_otsu(I)                                # Otsu 最大类间方差阈值
+BW_global = I > T                                    # 亮前景全局阈值分割
+local_mean = uniform_filter(I, size=31, mode='reflect') # 31×31 局部邻域均值
+BW_dark = I < (0.85 * local_mean)                    # 阴影文档暗笔迹自适应分割`,
+    full: H`import numpy as np
+from PIL import Image
+from scipy.ndimage import uniform_filter
+from skimage.filters import threshold_otsu
+import matplotlib.pyplot as plt
+
+plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
+plt.rcParams['axes.unicode_minus'] = False
+
+I = np.array(Image.open('input.png').convert('L'), dtype=float) / 255.0
+T = threshold_otsu(I)
+BW_global = I > T
+local_mean = uniform_filter(I, size=31, mode='reflect')
+BW_dark = I < (0.85 * local_mean)
+
+fig, axes = plt.subplots(1, 3, figsize=(11.5, 3.8))
+axes[0].imshow(I, cmap='gray');         axes[0].set_title('输入灰度原图')
+axes[1].imshow(BW_global, cmap='gray'); axes[1].set_title(f'Otsu 全局阈值 (T={T:.3f})')
+axes[2].imshow(BW_dark, cmap='gray');   axes[2].set_title('31×31 局部均值自适应阈值')
+for ax in axes: ax.axis('off')
+plt.tight_layout()
+plt.show()`
+  }
+})}
 `));
 
 cp('10','6','watershed','分水岭与粘连目标分离','汇水盆地与筑坝直觉 · 梯度过分割抑制 · 负距离变换标记分水岭',reading(H`
@@ -214,12 +442,17 @@ ${formula('b-16a16f9ed3834592',H`D(p) = \min_{q \notin A} \|p - q\|_2,\qquad p \
 <div class="image-pair">${cf('b-dd52add92ed44f63','C10-2-049-01','彼此接触粘连的二值圆盘掩膜')}${cf('b-2de69f9337b24f24','C10-2-054-01','基于负距离变换地形的分水岭自动切分结果')}</div>
 <p data-block-id="b-2231f53c773449de">然而在真实的“彼此接触粘连的二值圆盘掩膜”上，如果直接对原始负距离地形 $-D$ 寻找局部极小值打洞出水，仍然会出现局部过切分：由于离散圆盘边缘存在像素级锯齿，或是圆盘略微拉长偏扁，单枚圆盘的谷底往往不是唯一一个平滑最低点，而是分裂出两三个深度相近的微小浅坑（全图多达 153 处局部极小值！），结果同一枚圆盘内部多处同时冒水筑坝，把完整圆盘硬生生横腰切碎。解决之道正是结合第 9.5 节学过的<strong>“填谷”预处理</strong>：先对负距离地形 $-D$ 做一次小半径<strong>灰度闭运算 $( -D ) \bullet B_r$</strong>（或等价的 <strong>H-minima 测地腐蚀重建</strong> <code>imextendedmin</code>），把谷底微小的锯齿浅坑抹平合并，再去寻找局部极小值打洞！在下方高分辨率实验中切换填谷档位并按住鼠标拖拽旋转右侧的三维负距离地形图，亲眼观察谷底多余的出水孔如何消失、过切分伪线又如何迎刃而解：</p>
 ${lab('watershed-process-lab','高分辨率粘连圆盘与三维负距离地形填谷预处理','对比 0 档（未填谷）与闭运算/H-minima 填谷后的局部极小值打洞数量，拖拽旋转右侧三维盆地地形观察过分割是如何消除的。')}
-${keyCode('b-second-watershed-core','负距离变换 + 标记控制切分粘连二值目标',H`D = bwdist(~BW);                       % 前景像素到最近背景的欧氏距离
+${codeExample('b-second-watershed-core', {
+  kind: 'library',
+  title: '负距离变换 + 标记控制切分粘连二值目标',
+  matlab: {
+    filename: 'watershed_demo.m',
+    key: H`D = bwdist(~BW);                       % 前景像素到最近背景的欧氏距离
 markers = imextendedmin(-D, 1) & BW;   % 抑制浅极小值，提取稳健中心标记
 terrain = imimposemin(-D, markers | ~BW);
 L = watershed(terrain);
-separated = BW; separated(L == 0) = false; % 沿分水岭脊线 L==0 切开粘连块`)}
-${fullCode('b-second-watershed-full','展开完整 MATLAB 代码',H`clear; close all;
+separated = BW; separated(L == 0) = false; % 沿分水岭脊线 L==0 切开粘连块`,
+    full: H`clear; close all;
 file = '输入图片.png'; % 修改为自己的图片路径
 I = im2double(imread(file));
 if size(I, 3) == 3, I = rgb2gray(I); end
@@ -231,7 +464,10 @@ L = watershed(terrain);
 separated = BW; separated(L == 0) = false;
 subplot(1, 3, 1); imshow(D, []);        title('欧氏距离变换 D');
 subplot(1, 3, 2); imshow(markers);      title('内部中心标记');
-subplot(1, 3, 3); imshow(separated);    title('分水岭切分结果');`,'代码需要 Image Processing Toolbox。')}
+subplot(1, 3, 3); imshow(separated);    title('分水岭切分结果');`,
+    env: '代码需要 Image Processing Toolbox。'
+  }
+})}
 `));
 
 cp('10','7','region-growing','区域生长与分裂合并','种子区域生长 · 相似性谓词与渐变泄漏 · 四叉树分裂与相邻合并',reading(H`
@@ -259,12 +495,17 @@ ${lab('region-lab','摄影师图像的种子区域生长','点击选取种子并
 ${cf('b-f076ae8fc75340ee','C10-2-068-07','图像象限递归划分及其对应的四叉树（Quadtree）节点结构')}
 <p data-block-id="b-00db89ec62ac43ed">注意合并检验必须针对<strong>并集 $R_j \cup R_k$</strong> 计算统计量，绝不能写成“$Q(R_j)$ 为真且 $Q(R_k)$ 为真就合并”——一块纯黑区域（灰度全 $0$，方差为 $0$）和一块纯白区域（灰度全 $255$，方差也为 $0$）各自都均匀到了极致，但把它们拼在一起后并集方差巨大，显然属于两个截然不同的物体！在下方实验中逐层增加最大分裂深度，观察四叉树方块网格如何一步步贴近物体轮廓、合并步骤又如何消除人工网格缝隙：</p>
 ${lab('split-merge-lab','四叉树分裂与相邻区域合并','逐步增加允许分裂层数，对比纯四叉树叶节点方块与联合方差检验合并后的区域。')}
-${keyCode('b-second-grow-core','基于形态学重建实现固定种子区域生长',H`row = round(size(I, 1) / 2); col = round(size(I, 2) / 2);
+${codeExample('b-second-grow-core', {
+  kind: 'library',
+  title: '基于形态学重建实现固定种子区域生长',
+  matlab: {
+    filename: 'grow_demo.m',
+    key: H`row = round(size(I, 1) / 2); col = round(size(I, 2) / 2);
 mask = abs(I - I(row, col)) <= 0.10;   % 满足灰度容差的候选掩膜 M
 marker = false(size(I));
 marker(row, col) = true;               % 单点种子标记
-region = imreconstruct(marker, mask, 8); % 8-邻接连通生长`)}
-${fullCode('b-second-grow-full','展开完整 MATLAB 代码',H`clear; close all;
+region = imreconstruct(marker, mask, 8); % 8-邻接连通生长`,
+    full: H`clear; close all;
 file = '输入图片.png'; % 修改为自己的图片路径
 I = im2double(imread(file));
 if size(I, 3) == 3, I = rgb2gray(I); end
@@ -272,5 +513,8 @@ row = round(size(I, 1) / 2); col = round(size(I, 2) / 2);
 mask = abs(I - I(row, col)) <= 0.10;
 marker = false(size(I)); marker(row, col) = true;
 region = imreconstruct(marker, mask, 8);
-imshowpair(mask, region, 'montage'); % 左：全图灰度相似像素；右：种子连通生长区域`,'代码需要 Image Processing Toolbox。')}
+imshowpair(mask, region, 'montage'); % 左：全图灰度相似像素；右：种子连通生长区域`,
+    env: '代码需要 Image Processing Toolbox。'
+  }
+})}
 `));

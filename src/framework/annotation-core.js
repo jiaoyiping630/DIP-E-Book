@@ -1,7 +1,7 @@
 /* Annotation offsets use UTF-16 code units in canonical text; formulas are atomic. */
 (() => {
 'use strict';
-const skip='button,input,textarea,select,script,style,template,.quiz-feedback,.lab-mount';
+const skip='button,input,textarea,select,script,style,template,.quiz-feedback,.lab-mount,.exercise-answer,.exercise-hint,.fig-source-link';
 function point(node,offset){const r=document.createRange();r.setStart(node,offset);r.collapse(true);return r;}
 function compare(a,ao,b,bo){return point(a,ao).compareBoundaryPoints(Range.START_TO_START,point(b,bo));}
 function bounds(node){const r=document.createRange();r.selectNode(node);return r;}
@@ -17,7 +17,8 @@ function model(el){
   if(node.tagName==='BR'){push(' ',node,0,0,true);return;}
   for(const child of node.childNodes)walk(child);
  }
- if(el.matches('.lab,.quiz')){const head=el.querySelector('h3');text=head?head.textContent.trim():el.id;}
+ if(el.matches('.lab,.quiz,.exercise')){const head=el.querySelector('h3');text=head?head.textContent.trim():el.id;}
+ else if(el.matches('.code-card')){const head=el.querySelector('.code-card-title');text=head?head.textContent.trim():el.dataset.blockId;}
  else walk(el);
  return {el,id:el.dataset.blockId,kind,text,units};
 }

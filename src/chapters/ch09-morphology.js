@@ -1,6 +1,67 @@
 /* 第 9 章：形态学运算 */
 'use strict';
 
+cp('9','0','ch9-intro','形态学运算导读','结构元几何探测 · 二值形态修饰、连通重建与灰度地形处理',reading(H`
+<p data-block-id="b-ch9-intro-lead">前面各章处理图像主要依赖数值上的加权求和或频域乘积；然而在工业零件检测、文档分析与生物细胞计数中，我们常常要直接面对<strong>几何形状与拓扑结构</strong>层面的诉求：二值掩膜边缘长了细毛刺想刮干净，目标内部破了小暗孔想补实，画面里散落着十几个连通块想逐一拎出来，或者照片背景一头亮一头暗想先把底光铲平。遇到这些任务，线性平滑只会把清晰的黑白边界抹成模糊灰带，此时就需要换上本章专门研究形状的非线性利器——<strong>数学形态学（Mathematical Morphology）</strong>。</p>
+<p data-block-id="b-ch9-intro-idea">形态学的核心思想非常直观：预先定制一把已知形状和大小的小尺子——称为<strong>结构元（Structuring Element）$B$</strong>，拿着它在图像上逐点平移试探，看图像在每个位置“能不能完整装下这把尺子”或者“有没有碰到这把尺子”，由此像搭积木一样组合出功能丰富的几何算子：</p>
+
+<figure data-block-id="b-ch9-intro-svg" data-block-kind="object" class="reading-figure">
+<svg viewBox="0 0 740 148" style="width:100%;max-width:730px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="第9章形态学算子从基础原子到复合修饰、连通迭代与灰度地形的四层递进图">
+  <defs>
+    <marker id="ch9-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M1 1L9 5L1 9Z" fill="#176d67"/>
+    </marker>
+  </defs>
+  <g font-family="Segoe UI, system-ui, sans-serif" text-anchor="middle">
+    <rect x="14" y="24" width="160" height="100" rx="7" fill="#ffffff" stroke="#cbd6ce" stroke-width="1.5"/>
+    <text x="94" y="48" font-size="12.5" font-weight="700" fill="#1c3039">9.1 两大基本原子</text>
+    <text x="94" y="70" font-size="11" fill="#35584f">腐蚀 A ⊖ B（内缩除细刺）</text>
+    <text x="94" y="88" font-size="11" fill="#35584f">膨胀 A ⊕ B（外扩弥裂缝）</text>
+    <text x="94" y="108" font-size="10.2" fill="#6b7c74">前景与背景补集对偶性</text>
+
+    <line x1="174" y1="74" x2="198" y2="74" stroke="#176d67" stroke-width="1.8" marker-end="url(#ch9-arr)"/>
+
+    <rect x="202" y="24" width="168" height="100" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.6"/>
+    <text x="286" y="48" font-size="12.5" font-weight="700" fill="#176d67">9.2 复合修饰与匹配</text>
+    <text x="286" y="70" font-size="11" fill="#35584f">开运算 A ∘ B（先腐后胀）</text>
+    <text x="286" y="88" font-size="11" fill="#35584f">闭运算 A ∙ B（先胀后腐）</text>
+    <text x="286" y="108" font-size="10.2" fill="#176d67">击中—击不中精确找形状</text>
+
+    <line x1="370" y1="74" x2="394" y2="74" stroke="#176d67" stroke-width="1.8" marker-end="url(#ch9-arr)"/>
+
+    <rect x="398" y="24" width="164" height="100" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.6"/>
+    <text x="480" y="48" font-size="12.5" font-weight="700" fill="#176d67">9.3–9.4 边界与连通迭代</text>
+    <text x="480" y="70" font-size="11" fill="#35584f">形态学边界 A − (A ⊖ B)</text>
+    <text x="480" y="88" font-size="11" fill="#35584f">条件膨胀抽连通域 / 填孔</text>
+    <text x="480" y="108" font-size="10.2" fill="#6b7c74">9.4* 凸包、细化与骨架拓展</text>
+
+    <line x1="562" y1="74" x2="586" y2="74" stroke="#176d67" stroke-width="1.8" marker-end="url(#ch9-arr)"/>
+
+    <rect x="590" y="24" width="136" height="100" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.6"/>
+    <text x="658" y="48" font-size="12.5" font-weight="700" fill="#9c4c27">9.5 灰度三维地形</text>
+    <text x="658" y="70" font-size="11" fill="#5e4537">开削亮峰 · 闭填暗谷</text>
+    <text x="658" y="88" font-size="11" fill="#5e4537">白顶帽 / 黑底帽匀光</text>
+    <text x="658" y="108" font-size="10.2" fill="#9c4c27">无分割直接测颗粒尺度</text>
+  </g>
+</svg>
+<figcaption>第 9 章算子体系：全部高阶几何修饰、连通重建与灰度照明校正，均由“腐蚀”和“膨胀”两个基本原子搭出</figcaption>
+</figure>
+
+<h2 data-block-id="b-ch9-intro-logic">从二值像素网格到灰度地形曲面的推演路径</h2>
+<p data-block-id="b-ch9-intro-p1">学习本章时千万不要死记一长串集合公式，顺着“解决上一节留下的小遗憾”就能水到渠成地记住每一节：</p>
+<p data-block-id="b-ch9-intro-p2"><a href="#morphology">9.1 节</a>先立下<strong>腐蚀</strong>（探针完全装进前景才留中心）与<strong>膨胀</strong>（反射探针擦着一点前景就点亮中心）两块基石。腐蚀虽能刮掉细毛刺和孤立白点，却会让主目标也跟着“瘦一圈”；膨胀虽能堵上窄裂缝和小孔洞，又会让主目标“胖一圈”。于是 <a href="#opening-hitmiss">9.2 节</a>很自然地把两者先后配对：先腐蚀掉毛刺、紧接着用同一结构元膨胀回原尺寸，就是<strong>开运算</strong>；先膨胀填死小暗孔、再腐蚀退回原外轮廓，就是<strong>闭运算</strong>（两者就像拿着圆形刚性抹布在前景内部或背景外部擦拭可触达区域），再配合同时约束前景与背景邻域的<strong>击中—击不中变换</strong>即可精准定位特定局部图案。</p>
+<p data-block-id="b-ch9-intro-p3">进一步，如果只让种子点每膨胀一步都拿原图（或原图补集）当“围栏”拦回来，就进入了 <a href="#reconstruction">9.3 节</a>的<strong>形态学连通迭代算法</strong>：原图减去腐蚀内核直接给出单像素宽边界，而约束在前景内的迭代生长能完整抽出单个<strong>连通分量</strong>，约束在补集围栏内的迭代生长则能精确完成<strong>孔洞填充</strong>（<a href="#skeleton">9.4 节</a>进一步拓展介绍凸包、细化与骨架）。最后，<a href="#gray-morphology">9.5 节</a>把集合包含自然推广为灰度三维地形上的邻域极值：用尺寸大于目标颗粒的结构元做灰度开运算，就能单独估出起伏缓慢的不均匀背景光，从原图里减掉它（<strong>白顶帽变换</strong>；暗目标则用<strong>黑底帽变换</strong>），原本一头亮一头暗的米粒和金属垫片便立刻站到了平坦统一的起跑线上，为下一章的阈值分割铺平道路。</p>
+
+<h2 data-block-id="b-ch9-intro-goals">本章核心掌握目标</h2>
+<ul>
+  <li data-block-id="b-ch9-goal-1">掌握结构元平移与反射的概念，能够在二值像素方格网上准确手绘给定结构元（含非中心原点情形）对图形的腐蚀与膨胀结果。</li>
+  <li data-block-id="b-ch9-goal-2">深刻理解开运算与闭运算的几何物理意义、对偶关系与幂等性（连续用同一结构元开两次等于开一次），掌握击中—击不中变换的匹配机制。</li>
+  <li data-block-id="b-ch9-goal-3">掌握形态学边界提取公式 $\beta(A)=A-(A\ominus B)$，理解基于条件膨胀的连通分量抽取与孔洞填充迭代过程（及填孔采用 4-连通十字核防斜缝泄漏的原因）。</li>
+  <li data-block-id="b-ch9-goal-4">理解平坦结构元下灰度腐蚀/膨胀与开/闭运算的三维地形效应，能根据“暗底亮目标”或“亮底暗目标”正确选用白顶帽或黑底帽变换消除不均匀背景照明。</li>
+</ul>
+${callout('b-ch9-intro-note','二值前景约定与选学提示','全章与 MATLAB 保持一致：二值图像中白色像素（数值 1）代表前景集合 A，黑色像素（数值 0）代表背景补集 Aᶜ。目录中带星号 * 的“9.4 凸包、细化与骨架”属于选学拓展内容，不纳入常规闭卷考试要求。')}
+`));
+
 cp('9','1','morphology','集合、结构元、腐蚀与膨胀','集合与结构元 · 腐蚀与膨胀定义 · 前景背景对偶性',reading(H`
 <p data-block-id="ch9-1-hook">设想我们对一张硬币图像做了阈值分割，得到了黑白二值掩膜：硬币主体是白色前景，但背景里散落着许多单像素白噪点，硬币边缘还长出了细碎的毛刺。怎样只靠局部空间规则把这些孤立白点抹掉？一个非常直观的空间想法是：逐个检查白色像素的邻域——<strong>只要周围紧邻的位置里出现哪怕一个黑色背景像素，就把当前中心像素也改成黑色</strong>。这样一来，孤立白噪点和细毛刺周围全是黑背景，立刻被清除；而硬币内部深处的白像素四周都是同伴，得以安然保留，只是硬币外圈会整齐地“瘦”一圈。这个朴素的空间探测规则，正是<strong>形态学腐蚀（Erosion）</strong>的雏形。</p>
 <div class="image-pair">${cf('ch9-1-hook-before','morph-hook-before','处理前：二值分割后的硬币掩膜，背景散落孤立白噪点且边缘带有细小毛刺')}${cf('ch9-1-hook-after','morph-hook-after','处理后（3×3 邻域全包含腐蚀）：孤立噪点与边缘毛刺彻底消失，硬币外圈均匀向内缩窄一圈（暗青色标示被剥去的部分）')}</div>
@@ -33,10 +94,15 @@ ${lab('morph-step-lab','像素网格上的腐蚀与膨胀逐格判定','切换 3
 ${formula('b-44f87f4173724d8d',H`(A \ominus B)^c = A^c \oplus \widehat{B},\qquad (A \oplus B)^c = A^c \ominus \widehat{B}`)}
 ${cf('b-ch9-duality-fig','morph-duality-schematic','腐蚀与膨胀对偶性图解：对白色前景 A 做腐蚀后再取补集 (A ⊖ B)ᶜ（左），与先取补集得到白色背景 Aᶜ 再以反射结构元 B̂ 做膨胀 Aᶜ ⊕ B̂（右）得到完全一致的区域')}
 <p data-block-id="b-58bf2031f80848f2">需要注意，“对偶”描述的是前景与背景在补集意义下的对称性，绝不意味着腐蚀与膨胀互为逆运算——一旦某条细线或噪点在腐蚀时被彻底抹去，信息就已经不可逆地消失，后续无论怎样膨胀都无法让它凭空复原。这也恰恰启发了下一节即将登场的开运算与闭运算。</p>
-${keyCode('b-second-morph-core','使用十字结构元执行腐蚀与膨胀',H`se = strel('arbitrary', [0 1 0; 1 1 1; 0 1 0]);
+${codeExample('b-second-morph-core', {
+  kind: 'library',
+  title: '使用 3×3 十字结构元执行二值腐蚀与膨胀',
+  matlab: {
+    filename: 'morph_erode_dilate.m',
+    key: H`se = strel('arbitrary', [0 1 0; 1 1 1; 0 1 0]);
 E = imerode(BW, se);
-D = imdilate(BW, se);`)}
-${fullCode('b-second-morph-full','展开完整 MATLAB 代码',H`clear; close all;
+D = imdilate(BW, se);`,
+    full: H`clear; close all;
 file = '输入图片.png'; % 修改为自己的图片路径
 I = im2double(imread(file));
 if size(I, 3) == 3, I = rgb2gray(I); end
@@ -44,7 +110,114 @@ BW = I > 0.5;          % 约定亮像素为前景
 se = strel('arbitrary', [0 1 0; 1 1 1; 0 1 0]);
 E = imerode(BW, se);
 D = imdilate(BW, se);
-imshowpair(E, D, 'montage');`,'代码需要 Image Processing Toolbox。')}
+subplot(1, 3, 1); imshow(BW); title('输入二值掩膜 BW');
+subplot(1, 3, 2); imshow(E);  title('腐蚀 BW ⊖ B');
+subplot(1, 3, 3); imshow(D);  title('膨胀 BW ⊕ B');`,
+    env: '代码需要 Image Processing Toolbox。'
+  },
+  python: {
+    filename: 'morph_erode_dilate.py',
+    env: '依赖 numpy, scipy, pillow, matplotlib：pip install numpy scipy pillow matplotlib',
+    key: H`se = np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], dtype=bool)
+E = binary_erosion(BW, structure=se)
+D = binary_dilation(BW, structure=se)`,
+    full: H`import numpy as np
+from PIL import Image
+from scipy.ndimage import binary_erosion, binary_dilation
+import matplotlib.pyplot as plt
+
+plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
+plt.rcParams['axes.unicode_minus'] = False
+
+I = np.array(Image.open('input.png').convert('L'), dtype=float) / 255.0
+BW = I > 0.5
+se = np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], dtype=bool)
+
+E = binary_erosion(BW, structure=se)
+D = binary_dilation(BW, structure=se)
+
+fig, axes = plt.subplots(1, 3, figsize=(10.5, 3.6))
+for ax, img, t in zip(axes, [BW, E, D], ['输入二值掩膜 BW', '腐蚀 BW ⊖ B', '膨胀 BW ⊕ B']):
+    ax.imshow(img, cmap='gray')
+    ax.set_title(t)
+    ax.axis('off')
+plt.tight_layout()
+plt.show()`
+  }
+})}
+${exercise('ch9-grid-sketch', {
+  badge: '网格涂色作图题',
+  title: '带细尾巴方块在 3×3 十字结构元下的腐蚀与膨胀网格作图',
+  prompt: H`
+    <p>在 $7 \times 7$ 二值像素网格（列坐标 $x=0\dots 6$，行坐标 $y=0\dots 6$）中，前景集合 $A$ 由左侧一个 $3\times 3$ 实心块（$x\in[1,3],\, y\in[2,4]$）与右侧伸出的一条 $2$ 像素宽单行细尾巴（$(4,3), (5,3)$）组成，共 $11$ 个前景格；结构元 $B$ 为以中心为原点的 $3\times 3$ 十字形（上下左右及中心共 $5$ 格）。</p>
+    <p>试在网格纸上画出<strong>腐蚀结果 $A \ominus B$</strong> 与<strong>膨胀结果 $A \oplus B$</strong>（特别留意连接处的像素 $(3,3)$ 在腐蚀后是否保留！）。</p>
+  `,
+  hint: '检查 (3,3) 的上下左右四个邻居：(3,2)、(3,4)、(2,3) 都在 3×3 块内，而它的右邻居 (4,3) 恰好是细尾巴的第一格，也在 A 内！',
+  answer: H`
+    <p><strong>解：</strong>用十字结构元 $B$ 逐格检验包含与相交条件：</p>
+    <ul>
+      <li><strong>腐蚀 $A \ominus B$（共保留 $2$ 格，剥去 $9$ 格）</strong>：$3\times 3$ 方块中心 $(2,3)$ 的四邻域全部在块内，予以保留；<strong>极易漏算的是右侧衔接点 $(3,3)$</strong>——它的上下左三邻在方块内，右邻 $(4,3)$ 恰好被伸出的细尾巴顶住，因此十字探针在 $(3,3)$ 处 $5$ 格全中，同样保留！其余边界格与细尾巴均因上下或外侧撞上背景而被剥除。</li>
+      <li><strong>膨胀 $A \oplus B$（共 $25$ 格，新扩张 $14$ 格）</strong>：在原集合 $11$ 格基础上，方块上、下、左外缘各外扩 $3$ 格，细尾巴上、下各外扩 $2$ 格、右端外扩 $1$ 格 $(6,3)$，合计新增 $3+3+3+2+2+1=14$ 格。</li>
+    </ul>
+    <figure class="reading-figure">
+      <svg viewBox="0 0 580 198" style="width:100%;max-width:580px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:6px" role="img" aria-label="7x7二值网格十字腐蚀与膨胀标准作图解答">
+        <g font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11">
+          <!-- Panel 1: A (offset x=22, y=30, cell=20) -->
+          <text x="92" y="20" text-anchor="middle" font-weight="600" fill="#1c3039">① 输入前景集合 A（11 格）</text>
+          <g transform="translate(22,30)">
+            <rect width="140" height="140" fill="#fff" stroke="#9aa8a0"/>
+            <rect x="20" y="40" width="60" height="60" fill="#267b70"/>
+            <rect x="80" y="60" width="40" height="20" fill="#267b70"/>
+            <g stroke="#b8c4bc" stroke-width="0.8">
+              <line x1="20" y1="0" x2="20" y2="140"/><line x1="40" y1="0" x2="40" y2="140"/><line x1="60" y1="0" x2="60" y2="140"/><line x1="80" y1="0" x2="80" y2="140"/><line x1="100" y1="0" x2="100" y2="140"/><line x1="120" y1="0" x2="120" y2="140"/>
+              <line x1="0" y1="20" x2="140" y2="20"/><line x1="0" y1="40" x2="140" y2="40"/><line x1="0" y1="60" x2="140" y2="60"/><line x1="0" y1="80" x2="140" y2="80"/><line x1="0" y1="100" x2="140" y2="100"/><line x1="0" y1="120" x2="140" y2="120"/>
+            </g>
+          </g>
+          <!-- Panel 2: Erosion A ⊖ B (offset x=220, y=30) -->
+          <text x="290" y="20" text-anchor="middle" font-weight="600" fill="#176d67">② 腐蚀 A ⊖ B（留 2 格：含 (3,3)）</text>
+          <g transform="translate(220,30)">
+            <rect width="140" height="140" fill="#fff" stroke="#9aa8a0"/>
+            <!-- stripped cells in pale coral -->
+            <rect x="20" y="40" width="60" height="60" fill="#fde6df"/>
+            <rect x="80" y="60" width="40" height="20" fill="#fde6df"/>
+            <!-- surviving 2 cells: (2,3)->x=40,y=60 and (3,3)->x=60,y=60 -->
+            <rect x="40" y="60" width="40" height="20" fill="#267b70"/>
+            <g stroke="#b8c4bc" stroke-width="0.8">
+              <line x1="20" y1="0" x2="20" y2="140"/><line x1="40" y1="0" x2="40" y2="140"/><line x1="60" y1="0" x2="60" y2="140"/><line x1="80" y1="0" x2="80" y2="140"/><line x1="100" y1="0" x2="100" y2="140"/><line x1="120" y1="0" x2="120" y2="140"/>
+              <line x1="0" y1="20" x2="140" y2="20"/><line x1="0" y1="40" x2="140" y2="40"/><line x1="0" y1="60" x2="140" y2="60"/><line x1="0" y1="80" x2="140" y2="80"/><line x1="0" y1="100" x2="140" y2="100"/><line x1="0" y1="120" x2="140" y2="120"/>
+            </g>
+            <g fill="#d95338" font-size="11" text-anchor="middle">
+              <text x="30" y="54">×</text><text x="50" y="54">×</text><text x="70" y="54">×</text>
+              <text x="30" y="74">×</text><text x="90" y="74">×</text><text x="110" y="74">×</text>
+              <text x="30" y="94">×</text><text x="50" y="94">×</text><text x="70" y="94">×</text>
+            </g>
+          </g>
+          <!-- Panel 3: Dilation A ⊕ B (offset x=418, y=30) -->
+          <text x="488" y="20" text-anchor="middle" font-weight="600" fill="#8c5419">③ 膨胀 A ⊕ B（共 25 格，外扩 14 格）</text>
+          <g transform="translate(418,30)">
+            <rect width="140" height="140" fill="#fff" stroke="#9aa8a0"/>
+            <!-- newly dilated 14 cells in warm gold -->
+            <rect x="20" y="20" width="60" height="20" fill="#fce8a6"/>
+            <rect x="20" y="100" width="60" height="20" fill="#fce8a6"/>
+            <rect x="0" y="40" width="20" height="60" fill="#fce8a6"/>
+            <rect x="80" y="40" width="40" height="20" fill="#fce8a6"/>
+            <rect x="80" y="80" width="40" height="20" fill="#fce8a6"/>
+            <rect x="120" y="60" width="20" height="20" fill="#fce8a6"/>
+            <!-- original 11 cells in deep teal -->
+            <rect x="20" y="40" width="60" height="60" fill="#267b70"/>
+            <rect x="80" y="60" width="40" height="20" fill="#267b70"/>
+            <g stroke="#b8c4bc" stroke-width="0.8">
+              <line x1="20" y1="0" x2="20" y2="140"/><line x1="40" y1="0" x2="40" y2="140"/><line x1="60" y1="0" x2="60" y2="140"/><line x1="80" y1="0" x2="80" y2="140"/><line x1="100" y1="0" x2="100" y2="140"/><line x1="120" y1="0" x2="120" y2="140"/>
+              <line x1="0" y1="20" x2="140" y2="20"/><line x1="0" y1="40" x2="140" y2="40"/><line x1="0" y1="60" x2="140" y2="60"/><line x1="0" y1="80" x2="140" y2="80"/><line x1="0" y1="100" x2="140" y2="100"/><line x1="0" y1="120" x2="140" y2="120"/>
+            </g>
+          </g>
+          <text x="290" y="188" text-anchor="middle" fill="#5f7068" font-size="10.5">深青格：保留的原前景；粉红 ×：腐蚀剥去格；暖金格：膨胀新增格（点击矢量图可放大查看）</text>
+        </g>
+      </svg>
+      <figcaption>7×7 像素网格在 3×3 十字形结构元下的腐蚀与膨胀标准作图结果</figcaption>
+    </figure>
+  `
+})}
 `));
 
 cp('9','2','opening-hitmiss','开闭运算与击中—击不中','开运算与闭运算 · 抹布擦窗几何直觉 · 幂等性与击中—击不中变换',reading(H`
@@ -64,6 +237,7 @@ ${lab('opening-wipe-lab','开运算几何直觉：在前景内部“擦窗户”
 ${lab('closing-wipe-lab','闭运算几何直觉：在背景中涂抹并实时取补集','在左图背景 Aᶜ 中拖动抹布涂抹，同步观察右图取补集后窄 V 形凹槽、窄缝与内部小孔如何被保留填平。')}
 <p data-block-id="b-373dbc21694e42c7">在数学性质上，开运算收缩边界（$A \circ B \subseteq A$），闭运算填补凹陷（$A \subseteq A \bullet B$）；而且两者都满足<strong>幂等性（Idempotency）</strong>：$(A \circ B) \circ B = A \circ B$，$(A \bullet B) \bullet B = A \bullet B$——窗户已经被这块半径为 $r$ 的抹布彻底擦过一遍后，拿同一块抹布再擦第二遍不会有任何新变化。在实际二值掩膜清理中，常将“先开运算去除背景孤立白噪点、再闭运算填补目标内部小暗孔”串联使用：</p>
 ${cf('b-6a769fb286754ccb','C9-047-00','二值硬币掩膜的形态学组合清理对照：左图含散落噪点与内部小孔洞，右图经先开后闭串联滤波后恢复干净完整圆盘')}
+${quiz('morph-idempotent','开运算的幂等性 (A∘B)∘B = A∘B 表示什么含义？',['一次开运算不会改变原图像','用同一个结构元连续做两次开运算，第二次结果与第一次完全相同','先做开运算再做闭运算一定能恢复原图'],1,'幂等性说明第一次开运算得到的形状已经处处能容纳结构元 B，因此用同一个 B 再做开运算不会产生新的变化；但这既不代表 A∘B = A，也不代表开闭互为逆运算。')}
 
 <h2 data-block-id="b-87827e869f9a4f56">击中—击不中变换：前景与背景共同锁定特定形状</h2>
 <p data-block-id="b-dbf7ca4addfa45e9">腐蚀只检查“哪些位置必须是前景”，但在形状匹配定位中这远远不够。来看一个经典的具体例子：设想图像 $I$ 的前景 $A = C \cup D \cup E$ 由三个实心矩形组成——大长方形 $C$、边长恰为 $d\times d$ 的目标正方形 $D$，以及更小的正方形 $E$。我们的任务是<strong>只找出尺寸恰好等于 $D$ 的目标中心位置</strong>。如果只拿一个与 $D$ 等大的实心前景结构元 $B_1$ 去腐蚀原图（计算 $A \ominus B_1$），会发生什么？比 $B_1$ 小的 $E$ 固然因为装不下 $B_1$ 而被淘汰，$D$ 也如愿在中心留下一个点；但<strong>比 $B_1$ 更大的长方形 $C$ 内部同样装得下 $B_1$</strong>，于是在 $C$ 中间也留下了一整块误检区域！</p>
@@ -72,14 +246,18 @@ ${formula('b-0effee4207634091',H`I \circledast B_{1,2} = (A \ominus B_1) \cap (A
 ${cf('ch9-2-hitmiss-fig','hitmiss-example','利用击中—击不中变换在 A = C ∪ D ∪ E 中唯一锁定目标正方形 D 中心的全过程图解')}
 <p data-block-id="b-d5661b183f784976">对照上图六个子框可以一目了然地看懂“双保险”筛选机制：在右上补集图 $I^c$ 中做外框腐蚀 $A^c \ominus B_2$ 时，大长方形 $C$ 面积太大、外框 $B_2$ 在 $C$ 内部处处撞上 $C$ 自身，因而 $C$ 内部没有任何位置能通过第二关；小正方形 $E$ 虽然能通过外框背景检查，却早已在第一关 $A \ominus B_1$ 被淘汰；<strong>唯独尺寸不大不小恰好等于 $d\times d$ 的正方形 $D$，其中心点同时通过前景核检验与外圈背景框检验</strong>，在右下角交集图中被单像素精准锁定！若把 $B_1$ 与 $B_2$ 合并画在同一个局部网格里，既不要求为前景也不要求为背景的位置就是第 9.1 节提到的<strong>忽略位置（Don't-care，记作 <code>×</code>）</strong>。凭借“前景 <code>1</code>、背景 <code>0</code>、忽略 <code>×</code>”三种状态，击中—击不中变换还能灵活检测孤立点、细线端点与拐角：</p>
 ${disclosure('补充小例：如何用 (B₁, B₂) 检测孤立单像素亮点？',H`<p data-block-id="b-ff5aabff45c24163">要寻找 8-邻域全黑的孤立单像素亮点，只需令 $3\times 3$ 窗口中心 $(0,0)$ 属于 $B_1$（要求中心为前景），周围一圈 8 个邻居全部属于 $B_2$（要求四周全为背景）。第一项 $A \ominus B_1 = A$ 保留所有亮像素；第二项 $A^c \ominus B_2$ 挑出周围 8 邻域全黑的位置；两者取交集后，大亮块内部与边缘像素因邻居含亮像素被淘汰，唯独孤立单像素亮点被精准保留。</p>`)}
-${quiz('morph-idempotent','开运算的幂等性 (A∘B)∘B = A∘B 表示什么含义？',['一次开运算不会改变原图像','用同一个结构元连续做两次开运算，第二次结果与第一次完全相同','先做开运算再做闭运算一定能恢复原图'],1,'幂等性说明第一次开运算得到的形状已经处处能容纳结构元 B，因此用同一个 B 再做开运算不会产生新的变化；但这既不代表 A∘B = A，也不代表开闭互为逆运算。')}
 ${lab('hitmiss-lab','前景、背景与忽略位置（×）局部核对','在二值图像上点击不同位置，对照前景要求、背景要求与忽略位置核对击中—击不中输出。')}
-${keyCode('b-second-open-core','开运算与击中—击不中孤立点检测',H`se = strel('disk', 3, 0);
+${codeExample('b-second-open-core', {
+  kind: 'library',
+  title: '开运算与击中—击不中孤立点检测',
+  matlab: {
+    filename: 'open_demo.m',
+    key: H`se = strel('disk', 3, 0);
 O = imopen(BW, se);               % 等价于 imdilate(imerode(BW, se), se)
 B1 = false(3); B1(2, 2) = true;   % 中心要求为前景
 B2 = ~B1;                         % 周围8邻域要求为背景
-H = bwhitmiss(BW, B1, B2);`)}
-${fullCode('b-second-open-full','展开完整 MATLAB 代码',H`clear; close all;
+H = bwhitmiss(BW, B1, B2);`,
+    full: H`clear; close all;
 file = '输入图片.png'; % 修改为自己的图片路径
 I = im2double(imread(file));
 if size(I, 3) == 3, I = rgb2gray(I); end
@@ -92,7 +270,10 @@ B2 = ~B1;
 H = bwhitmiss(BW, B1, B2);
 subplot(1, 3, 1); imshow(E); title('腐蚀');
 subplot(1, 3, 2); imshow(O); title('开运算');
-subplot(1, 3, 3); imshow(H); title('孤立亮点匹配');`,'代码需要 Image Processing Toolbox。')}
+subplot(1, 3, 3); imshow(H); title('孤立亮点匹配');`,
+    env: '代码需要 Image Processing Toolbox。'
+  }
+})}
 `));
 
 cp('9','3','reconstruction','边界、连通分量与孔洞填充','形态学边界提取 · 像素网格连通分量抽取 · 洞内种子孔洞填充',reading(H`
@@ -120,7 +301,11 @@ ${cf('ch9-3-hole-fig','hole-grid-schematic','给定洞内一点 X₀ 的迭代�
 <p data-block-id="b-8c2f14b351cf49d3">每一次十字膨胀 $X_{k-1} \oplus B$ 试图向外扩张时，凡是撞上前景墙壁 $I$ 的格子都不属于补集 $I^c$，因此被 $\cap I^c$ 牢牢挡在墙内；当迭代至 $X_k = X_{k-1}$ 收敛停机时，$X_k$ 就恰好装满了这整个封闭孔洞，最后只需将它与原图取并集 $X_k \cup I$，孔洞便填充完毕！在下方交互网格中点击不同孔洞内部的白格设置起点 $X_0$，亲手逐步验证十字膨胀撞墙拦截与并集合成的全过程：</p>
 ${lab('hole-grid-lab','像素网格演示：给定洞内一点的迭代孔洞填充','点击左侧“8”字环或右侧小环内部的白色洞格设定 X₀，逐步核对十字膨胀、补集拦截 ∩ Iᶜ 与最终并集 Xₖ ∪ I。')}
 ${extBox('ch9-3-auto-fill-ext','工程拓展：未知孔洞位置时如何全自动填平所有孔洞？',H`<p data-block-id="ch9-3-auto-fill-text">如果一幅图像里有成百上千个孔洞，总不能人工去每个洞里点一下种子。工程函数（如 MATLAB 的 <code>imfill(BW, 'holes')</code>）采用了一个极巧的<strong>逆向灌水思路</strong>：与其找内部孔洞，不如把起始点 $X_0$ 设在<strong>整幅图像的四条外边框背景</strong>上，仍在补集 $I^c$ 约束下用 4-连通十字 $B$ 迭代 $(X_{k-1} \oplus B) \cap I^c$ 直至收敛——这就找出了所有与外界连通的外部背景；最后对这张“外部可达背景”整体<strong>取一次补集</strong>，原前景连同所有滴水不进的内部封闭孔洞便一次性全部填平！这种“以标记为起点、在掩膜约束下反复膨胀取交直至收敛”的通用算子统称为<strong>形态学重建（Morphological Reconstruction）</strong>。</p>${cf('ch9-3-auto-fill-gif','auto-hole-fill-anim','全自动孔洞填充动态演示：从四周边框背景 F 出发沿补集 Iᶜ 逐步条件膨胀漫满外部可达背景，收敛后取补集 H 一次性填平全部内部封闭孔洞')}`)}
-${keyCode('b-second-fill-core','MATLAB 中的单种子条件膨胀填孔与全自动填孔',H`% 1. 给定洞内起点 (r0, c0) 的条件膨胀迭代填孔
+${codeExample('b-second-fill-core', {
+  title: 'MATLAB 中的单种子条件膨胀填孔与全自动填孔',
+  matlab: {
+    filename: 'fill_demo.m',
+    key: H`% 1. 给定洞内起点 (r0, c0) 的条件膨胀迭代填孔
 B = [0 1 0; 1 1 1; 0 1 0];        % 4-连通十字结构元
 X = false(size(BW)); X(r0, c0) = true;
 while true
@@ -131,8 +316,8 @@ end
 BW_single_filled = X | BW;        % 收敛后取并集 X_k ∪ I
 
 % 2. 工程内置全自动填平全部封闭孔洞
-BW_all_filled = imfill(BW, 'holes');`)}
-${fullCode('b-second-fill-full','展开完整 MATLAB 代码',H`clear; close all;
+BW_all_filled = imfill(BW, 'holes');`,
+    full: H`clear; close all;
 BW = false(11, 11);
 BW(2, 3:4) = true; BW(3:4, [2 5]) = true; BW(5:6, [3 5]) = true;
 BW(7:8, [2 6]) = true; BW(9, 2:5) = true; % 构造闭合孔洞网格 I
@@ -146,7 +331,10 @@ end
 filled = X | BW;
 subplot(1, 3, 1); imshow(BW, 'InitialMagnification', 'fit');     title('原图 I');
 subplot(1, 3, 2); imshow(X, 'InitialMagnification', 'fit');      title('收敛洞内集 X_k');
-subplot(1, 3, 3); imshow(filled, 'InitialMagnification', 'fit'); title('填孔结果 X_k ∪ I');`,'代码需要 Image Processing Toolbox。')}
+subplot(1, 3, 3); imshow(filled, 'InitialMagnification', 'fit'); title('填孔结果 X_k ∪ I');`,
+    env: '代码需要 Image Processing Toolbox。'
+  }
+})}
 `));
 
 cp('9','4','skeleton','凸包、细化与骨架 *','选学拓展（非考试范围） · 凸包与迭代细化 · 草原火模型与多尺度骨架重建',reading(H`
@@ -165,11 +353,16 @@ ${formula('b-e1bbf4b119e64a3a',H`S_k(A) = (A \ominus kB) - \bigl[(A \ominus kB) 
 ${formula('ch9-4-recon-formula',H`A = \bigcup_{k=0}^{K} (S_k(A) \oplus kB)`)}
 <p data-block-id="ch9-4-lab-lead">如果把各层直接合并成单张二值图 $S(A)$ 而丢掉层号 $k$，粗细信息就会丢失。下面在分层实验中逐层查看 $S_k(A)$，再观察按对应尺度膨胀合并后如何完整复原原始目标：</p>
 ${lab('skeleton-layer-lab','骨架层与原形状重建','逐层查看 Sₖ，再把每层按对应尺度膨胀并取并集，验证多尺度骨架的无损形状重建。')}
-${keyCode('b-second-thin-core','MATLAB 中的凸包与拓扑保持细化',H`hull = bwconvhull(BW);
+${codeExample('b-second-thin-core', {
+  kind: 'library',
+  title: 'MATLAB 中的凸包与拓扑保持细化',
+  matlab: {
+    filename: 'thin_demo.m',
+    key: H`hull = bwconvhull(BW);
 T1 = bwmorph(BW, 'thin', 1);     % 细化 1 轮
 T5 = bwmorph(BW, 'thin', 5);     % 细化 5 轮
-T  = bwmorph(BW, 'thin', Inf);   % 迭代细化至收敛`)}
-${fullCode('b-second-thin-full','展开完整 MATLAB 代码',H`clear; close all;
+T  = bwmorph(BW, 'thin', Inf);   % 迭代细化至收敛`,
+    full: H`clear; close all;
 file = '输入图片.png'; % 修改为自己的图片路径
 I = im2double(imread(file));
 if size(I, 3) == 3, I = rgb2gray(I); end
@@ -181,7 +374,10 @@ T  = bwmorph(BW, 'thin', Inf);
 subplot(2, 2, 1); imshow(hull); title('凸包');
 subplot(2, 2, 2); imshow(T1);   title('细化 1 轮');
 subplot(2, 2, 3); imshow(T5);   title('细化 5 轮');
-subplot(2, 2, 4); imshow(T);    title('细化至稳定');`,'代码需要 Image Processing Toolbox。')}
+subplot(2, 2, 4); imshow(T);    title('细化至稳定');`,
+    env: '代码需要 Image Processing Toolbox。'
+  }
+})}
 `));
 
 cp('9','5','gray-morphology','灰度形态学与背景校正','三维灰度地形削峰填谷 · 白顶帽与黑底帽背景校正 · 形态学粒度测定',reading(H`
@@ -216,7 +412,12 @@ ${lab('bottom-hat-lab','黑底帽暗目标提取实验：不均匀亮背景上�
 <h2 data-block-id="ch9-5-gran-heading">形态学粒度测定（Granulometry）：无需分割的尺寸分布统计</h2>
 <p data-block-id="b-c0ef168c9ef04688">设想画面里混杂着一大一小两批圆形木塞颗粒，部分木塞还彼此紧挨，我们不想费力去做单个目标分割，却想快速知道这两批颗粒的主导半径各是多少像素。只需拿半径递增 $r = 1, 2, 3, \dots$ 的圆盘结构元依次对图像做灰度开运算 $f \circ B_r$（先做轻微平滑滤除木纹细节），每次统计整幅图剩余的表面总灰度 $S(r) = \sum_{x,y} (f \circ B_r)(x,y)$：当圆盘半径 $r$ 刚刚超过小木塞半径的那一刻，整批小木塞同时装不下圆盘而被集体削平，$S(r)$ 随之发生第一次陡降；当 $r$ 继续增大到刚刚超过大木塞半径时，整批大木塞又被集体削平，$S(r)$ 发生第二次陡降！绘出相邻半径的表面灰度减少量 $\Delta S(r) = S(r-1) - S(r)$，两个显著峰值横坐标就直接读出了大小两批木塞的主导半径——这就是<strong>形态学粒度测定</strong>：</p>
 ${lab('granulometry-lab','木塞颗粒图像的形态学粒度测定实验','逐步增大开运算圆盘半径 r，对照右图被削平的木塞批次与下方粒度谱曲线的两处显著峰值。')}
-${keyCode('b-second-background-core','白顶帽、黑底帽照明校正与粒度测定核心代码',H`% 1. 暗背景亮目标（米粒）：白顶帽校正
+${codeExample('b-second-background-core', {
+  kind: 'library',
+  title: '白顶帽、黑底帽照明校正与粒度测定核心代码',
+  matlab: {
+    filename: 'background_demo.m',
+    key: H`% 1. 暗背景亮目标（米粒）：白顶帽校正
 J_top = imtophat(I_rice, strel('disk', 12, 0));    % 等价于 I - imopen(I, se)
 
 % 2. 亮背景暗目标（金属垫片）：黑底帽提取
@@ -228,8 +429,8 @@ for r = 0:20
     opened = imopen(I_dowels, strel('disk', r, 0));
     s(r + 1) = sum(opened(:));
 end
-gran_spectrum = -diff(s);`)}
-${fullCode('b-second-background-full','展开完整 MATLAB 代码',H`clear; close all;
+gran_spectrum = -diff(s);`,
+    full: H`clear; close all;
 file = '输入图片.png'; % 修改为自己的图片路径
 I = im2double(imread(file));
 if size(I, 3) == 3, I = rgb2gray(I); end
@@ -241,7 +442,10 @@ bot_res  = bg_close - I;          % 黑底帽：提取暗小目标
 subplot(2, 2, 1); imshow(bg_open, [0 1]);  title('开运算背景估计');
 subplot(2, 2, 2); imshow(top_res, [0 1]);  title('白顶帽结果');
 subplot(2, 2, 3); imshow(bg_close, [0 1]); title('闭运算背景估计');
-subplot(2, 2, 4); imshow(bot_res, [0 1]);  title('黑底帽结果');`,'代码需要 Image Processing Toolbox。')}
+subplot(2, 2, 4); imshow(bot_res, [0 1]);  title('黑底帽结果');`,
+    env: '代码需要 Image Processing Toolbox。'
+  }
+})}
 ${disclosure('拓展阅读：非平坦结构元（Non-flat SE）',H`<p data-block-id="b-366a9dd150bb488b">一般化的非平坦结构元不仅指定邻域支撑集合 $B$，还为每个偏移赋予一个高度函数 $b(z)$（例如半球形探针）。此时腐蚀与膨胀分别定义为：</p>
 ${formula('b-b57b984a2d8549f5',H`(f \ominus b)(x) = \min_{z \in B}\bigl[f(x + z) - b(z)\bigr],\qquad (f \oplus b)(x) = \max_{z \in B}\bigl[f(x - z) + b(z)\bigr]`)}
 <p data-block-id="b-7a39838169a04ccf">当支撑域内高度恒为 $b(z) = 0$ 时，就退化为本节正文介绍的平坦结构元。注意区分二值支撑矩阵中的逻辑 <code>1</code>（代表该偏移属于 $B$）与高度值 $b(z) = 0$，避免把支撑掩膜误加成灰度偏移。</p>

@@ -1,6 +1,53 @@
 /* 第 8 章：图像压缩与数字水印 */
 'use strict';
 
+cp('8','0','ch8-intro','图像压缩与水印导读','数据冗余消减与信息隐藏 · 无损熵编码、变换量化与鲁棒水印',reading(H`
+<p data-block-id="b-ch8-intro-lead">原始像素矩阵是一种极其“奢侈”的记录方式：一张大面积蓝天下的建筑照片，成千上万个相邻像素都在重复相近的数值，而每个像素无论常见还是罕见都一律占用固定的 8 比特。<strong>图像压缩（Image Compression）</strong>做的就是把这些水分挤干，用尽量少的比特传达相同（或视觉上几乎无差）的画面信息；而本章末节的<strong>数字图像水印（Digital Watermarking）</strong>恰好反其道而行之——正因为图像和人眼感知存在不敏感的余量，我们才能把版权标识悄悄藏进像素或变换系数里而不被肉眼察觉。</p>
+
+<figure data-block-id="b-ch8-intro-svg" data-block-kind="object" class="reading-figure">
+<svg viewBox="0 0 740 162" style="width:100%;max-width:730px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="第8章三类数据冗余对应的无损压缩、有损变换压缩与数字水印路线图">
+  <g font-family="Segoe UI, system-ui, sans-serif" text-anchor="middle">
+    <!-- Top header banner: 8.1 foundation -->
+    <rect x="18" y="14" width="704" height="36" rx="6" fill="#eef4f1" stroke="#bfd0c7" stroke-width="1.4"/>
+    <text x="370" y="37" font-size="12.5" font-weight="700" fill="#1c3039">8.1 理论总纲：压缩率 C、香农信息熵 H̃ 与三段式编解码架构（映射器 → 量化器 → 符号编码器）</text>
+
+    <!-- Three columns -->
+    <rect x="18" y="62" width="224" height="86" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.6"/>
+    <text x="130" y="85" font-size="13" font-weight="700" fill="#176d67">无损压缩路线（8.2–8.3）</text>
+    <text x="130" y="105" font-size="11" fill="#35584f">消除编码冗余：Huffman / 算术 / LZW</text>
+    <text x="130" y="123" font-size="11" fill="#35584f">消除空间冗余：格雷码 RLE · 预测残差</text>
+    <text x="130" y="139" font-size="10" fill="#176d67">无量化器 · 解压后逐比特 100% 还原</text>
+
+    <rect x="258" y="62" width="224" height="86" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.6"/>
+    <text x="370" y="85" font-size="13" font-weight="700" fill="#9c4c27">有损变换压缩路线（8.4–8.5）</text>
+    <text x="370" y="105" font-size="11" fill="#5e4537">8.4 分块 8×8 DCT + 视觉量化表 (JPEG)</text>
+    <text x="370" y="123" font-size="11" fill="#5e4537">8.5 全图多级小波分解免块效应压缩</text>
+    <text x="370" y="139" font-size="10" fill="#9c4c27">利用心理视觉冗余换取十倍以上高压缩率</text>
+
+    <rect x="498" y="62" width="224" height="86" rx="7" fill="#ffffff" stroke="#8a9992" stroke-width="1.5"/>
+    <text x="610" y="85" font-size="13" font-weight="700" fill="#2c3d37">信息隐藏与攻防（8.6）</text>
+    <text x="610" y="105" font-size="11" fill="#4f6159">空域 LSB 最低位脆弱水印（一压即碎）</text>
+    <text x="610" y="123" font-size="11" fill="#4f6159">DCT 中低频骨干系数鲁棒盲水印</text>
+    <text x="610" y="139" font-size="10" fill="#5c6e66">直接检验有损压缩到底扔掉了什么信息</text>
+  </g>
+</svg>
+<figcaption>第 8 章结构地图：从三类冗余出发，分立“严格可逆无损编码”与“高倍率有损变换编码”，并在数字水印攻防中完成互证</figcaption>
+</figure>
+
+<h2 data-block-id="b-ch8-intro-logic">全章六节的阅读线索</h2>
+<p data-block-id="b-ch8-intro-p1">抓住 <a href="#compression-fundamentals">8.1 节</a>提出的<strong>三类冗余（编码冗余、空间像素间冗余、心理视觉冗余）</strong>，就能一眼看清后面每一节算法在“三段式流水线”里负责哪一环：</p>
+<p data-block-id="b-ch8-intro-p2">如果应用场景要求<strong>绝对不能改掉任何一个像素值</strong>（如医学诊断原片归档、程序图标与文字扫描），我们就跳过不可逆的量化器，走<strong>无损压缩路线</strong>：<a href="#entropy-coding">8.2 节</a>专门对付编码冗余，用“高频符号配短码、低频符号配长码”的 <strong>Huffman 编码</strong>、突破整数比特限制的<strong>算术编码</strong>或动态建词表的 <strong>LZW 字典编码</strong>逼近香农熵下界；<a href="#predictive-coding">8.3 节</a>则往前加一道可逆映射器来消除相邻像素的空间冗余——要么把图像拆成格雷码位平面做<strong>游程编码（RLE）</strong>，要么只记录当前像素与左邻/上邻预测值之间的微小残差（<strong>无损预测编码</strong>）。</p>
+<p data-block-id="b-ch8-intro-p3">如果面向日常照片存储与网络传输，愿意舍弃人眼察觉不到的细碎高频起伏来换取十倍以上的体积缩减，就进入承接第 7 章的<strong>有损变换压缩路线</strong>：<a href="#jpeg-coding">8.4 节</a>完整拆解通行全球的 <strong>JPEG 标准</strong>（$8\times 8$ 分块 DCT → 除以高频步长大、低频步长小的心理视觉量化表取整 → Zig-zag 蛇形扫描聚集长串零值），并揭示极低码率下“块效应”的由来；<a href="#wavelet-coding">8.5 节</a>用全图多级小波变换替代硬分块（JPEG 2000 核心思想），彻底告别块接缝并支持“先出模糊全貌、再逐步变清晰”的渐进传输。最后在 <a href="#watermarking">8.6 节</a>中，你将亲眼看到 JPEG 量化如何瞬间粉碎藏在像素最低有效位（LSB）里的空间域水印，而藏在 DCT 重要系数上的变换域水印却能顽强存活——反过来加深对有损压缩机理的理解。</p>
+
+<h2 data-block-id="b-ch8-intro-goals">本章核心掌握目标</h2>
+<ul>
+  <li data-block-id="b-ch8-goal-1">区分编码冗余、空间冗余与心理视觉冗余，能计算压缩率 $C$、相对数据冗余 $R$、平均码长 $L_{\mathrm{avg}}$ 与香农一阶信息熵 $\tilde{H}$。</li>
+  <li data-block-id="b-ch8-goal-2">掌握前缀码唯一可译条件，能够根据给定符号概率表独立构造 Huffman 编码树并写出各符号变长码字，理解 RLE、格雷码位平面与预测残差降熵的原理。</li>
+  <li data-block-id="b-ch8-goal-3">掌握 JPEG 分块 DCT 压缩流程（零移、心理视觉量化表除法取整、Zig-zag 扫描）及块效应成因，理解小波压缩免块效应与渐进传输的优势。</li>
+  <li data-block-id="b-ch8-goal-4">理解空间域 LSB 脆弱水印与变换域（DCT）鲁棒水印在不可见性与抗有损压缩攻击能力上的本质差异。</li>
+</ul>
+`));
+
 cp('8','1','compression-fundamentals','图像压缩基础：三类冗余与信息熵','压缩率与相对冗余 · 编码/空间/心理视觉三类冗余 · 香农一阶熵与三段式通用框图',reading(H`
 <p data-block-id="ch8-1-hook">先来算一笔日常存储账：一幅普通的 $1024 \times 768$ 真彩色图像（每像素红、绿、蓝各占 8 bit，共 24 bit），如果不加压缩直接把像素阵列存进硬盘，需要 $1024 \times 768 \times 3 \approx 2.26\text{ MB}$；如果拍摄一段 $1920 \times 1080$、每秒 30 帧的未压缩全彩视频，短短 1 分钟的数据量就高达 $10.4\text{ GB}$！然而平时手机拍一张几百万像素的风景照，文件往往只有几百 KB，网页加载更是眨眼即成——被挤掉的那 $80\% \sim 95\%$ 字节究竟去了哪里？这就是本章要揭开的<strong>图像数据压缩（Image Compression）</strong>艺术。</p>
 
@@ -199,11 +246,17 @@ ${formula('ch8-3-dpcm-eq',H`\hat{f}(x,y) = \operatorname{round}\!\big[\alpha\,f(
 <p data-block-id="ch8-3-lab-lead">在下方组合实验里，先切换自然二进制码与格雷码观察位平面游程的显著改善，再查看 DPCM 空间预测是如何将照片的一阶熵砍掉近一半的：</p>
 `)+lab('dpcm-bitplane-lab','格雷码位平面游程对比与 DPCM 空间预测残差降熵实验','左侧对比同一位平面在自然二进制与格雷码下的碎片程度及平均游程长度；右侧对比原图灰度直方图与线性预测残差直方图的形态差异、熵值降幅及有损量化步长影响。')+reading(H`
 ${extBox('ch8-3-video-ext','扩展知识：从“空间预测”跨向“时间运动补偿预测”（现代视频编码的核心）','理解了拿左边像素预测当前像素的 DPCM，你就已经摸到了现代视频压缩（MPEG、H.264/AVC、H.265/HEVC）的一半大门！视频一秒几十帧，第 t 帧里的汽车往往只是第 t−1 帧同一辆汽车往右平移了几个像素。编码器只需在前一帧附近搜索最匹配的图像块，记录下短短两个位移坐标（称为“运动矢量”），再对两块相减后的微弱残差做变换量化，就能轻松实现上百倍的视频压缩比。')}
-${keyCode('ch8-3-code','MATLAB 检验格雷码位平面与一阶左邻预测残差熵',H`I = uint8(imread('input.png'));
+${codeExample('ch8-3-code', {
+  title: 'MATLAB 检验格雷码位平面与一阶左邻预测残差熵',
+  matlab: {
+    filename: 'ch8_3_code_demo.m',
+    key: H`I = uint8(imread('input.png'));
 G = bitxor(I, bitshift(I, -1));              % 自然二进制一键转格雷码 g = a ⊕ (a >> 1)
 plane6_bin  = bitget(I, 7);                  % 提取自然二进制第 6 位平面 (MATLAB 位序 1~8)
 plane6_gray = bitget(G, 7);                  % 提取格雷码第 6 位平面（伪轮廓碎纹显著减少）
-err = double(I(:, 2:end)) - double(I(:, 1:end-1)); % 左邻无损预测残差`)}
+err = double(I(:, 2:end)) - double(I(:, 1:end-1)); % 左邻无损预测残差`
+  }
+})}
 ${quiz('ch8-3-quiz','在平滑渐变区域中，像素灰度从 127 缓慢过渡到 128。改用格雷码表示后再提取 8 个二值位平面，相比自然二进制位平面会带来什么直接好处？',['把图像变成有损压缩','跨过 127↔128 边界时从“8 个位平面同时翻转”变为“仅最高位翻转”，消除低位伪断裂并大幅延长连续游程','使原图对比度自动增强'],1,'自然二进制中 01111111 与 10000000 汉明距离为 8，所有位平面同时跳变；格雷码相邻整数汉明距离恒为 1，保持了位平面与原图空间平滑区域的一致性，无损可逆且显著利于游程编码。')}
 `));
 
@@ -268,13 +321,19 @@ ${formula('ch8-4-quant-eq',H`\hat{T}(u,v) = \operatorname{round}\!\left[\frac{T(
 <p data-block-id="ch8-4-ex817">在冈萨雷斯例 8.17 的 $8 \times 8$ 真实子块中，原始像素从左上 <code>52</code> 平缓过渡到中间偏亮 <code>154</code>。减去 <code>128</code> 做二维 DCT 后，左上直流项 $T(0,0) \approx -415.4$，除以步长 $Q(0,0)=16$ 四舍五入为 $\hat{T}(0,0) = -26$；而全块 64 个位置在量化后<strong>只剩下左上角 18 个非零整数，Zig-zag 序列从第 26 号位置往后的整整 38 个末尾高频零被一个 4 比特的 <code>EOB</code> 符号一笔勾销</strong>！整块 512 bit 被压缩为 92 bit（压缩率 $5.6:1$），乘回 $Q$ 逆变换还原后的均方根误差仅有 $5.8$ 个灰阶，肉眼几乎看不出区别。不过这也同时揭示了 JPEG 在极高压缩比下的软肋：当量化倍率放得过大时，很多 $8 \times 8$ 子块的 63 个交流系数被全军覆没清零，每个小块只剩下一个常数平均值，拼回全图便浮现出阶梯状的<strong>块效应（Blocking Artifacts）</strong>。在下方显微镜实验中点击照片任意部位或查看原书标准块，亲手拖动量化倍率验证全过程：</p>
 `)+lab('jpeg-block-lab','JPEG 8×8 子块显微镜与全图量化块效应实验室','默认展示冈萨雷斯例 8.17 标准 8×8 块（也可切换到真实照片并点击任意位置取块）；拖动唯一的“量化步长倍率”滑块，实时联动查看 DCT 矩阵、量化后稀疏整数阵（高亮非零个数与 EOB 截断点）以及全图重建效果。')+reading(H`
 ${extBox('ch8-4-chroma-ext','扩展知识：彩色 JPEG 如何利用色彩空间先砍一半数据？（YCbCr 与 4:2:0 色度下采样）','结合第 6 章的色彩解耦思想，人眼对明暗细节（亮度）的分辨力远高于对颜色浓淡边界（色度）的分辨力。因此彩色 JPEG 编码前绝不直接在 RGB 三通道上做 DCT，而是先线性变换到亮度—色差空间 YCbCr，完整保留亮度通道 Y 的全尺寸像素，直接把两个色差通道 Cb 和 Cr 的宽、高各缩小一半（每 2×2 四个像素共享一组 Cb, Cr，称为 4:2:0 采样）。仅这一步预处理，像素总量就从 3MN 降到了 1.5MN，在进入 DCT 量化前便近乎无感地省掉了一半数据！')}
-${keyCode('ch8-4-code','MATLAB 复现单块 8×8 JPEG 基准量化与反量化重建',H`Q = [16 11 10 16 24 40 51 61; 12 12 14 19 26 58 60 55; ...
+${codeExample('ch8-4-code', {
+  title: 'MATLAB 复现单块 8×8 JPEG 基准量化与反量化重建',
+  matlab: {
+    filename: 'ch8_4_code_demo.m',
+    key: H`Q = [16 11 10 16 24 40 51 61; 12 12 14 19 26 58 60 55; ...
      14 13 16 24 40 57 69 56; 14 17 22 29 51 87 80 62; ...
      18 22 37 56 68 109 103 77; 24 35 55 64 81 104 113 92; ...
      49 64 78 87 103 121 120 101; 72 92 95 98 112 100 103 99];
 T = dct2(double(block8x8) - 128);            % 零移并做二维 8×8 DCT
 T_hat = round(T ./ Q);                       % 心理视觉量化取整（产生大量 0）
-block_rec = uint8(min(max(round(idct2(T_hat .* Q) + 128), 0), 255));`)}
+block_rec = uint8(min(max(round(idct2(T_hat .* Q) + 128), 0), 255));`
+  }
+})}
 ${quiz('ch8-4-quiz','在 JPEG 基准编码中，对量化后的 8×8 系数矩阵不按普通逐行扫描，而改按对角线 Zig-zag 蛇形顺序重排为一维序列，其核心目的是什么？',['进一步改变 DCT 系数的数值大小','按空间频率由低到高排列，将右下角大片高频零系数归拢到一维数组末尾，以便用短游程和单个块结束符 EOB 高效压缩','彻底消除高压缩比下的 8×8 块边界伪影'],1,'Zig-zag 扫描本身是纯粹的坐标重排（无损），它顺应二维频率递增次序，使非零低频集中在序列前端、零值高频连成超长尾串，从而极大提升后续游程+霍夫曼编码效率。')}
 `));
 
@@ -318,11 +377,17 @@ ${formula('ch8-6-nc-eq',H`\mathrm{NC}(\mathbf{w},\hat{\mathbf{w}}) = \frac{\sum_
 <p data-block-id="ch8-6-lab-lead">在下方攻防实验台中，我们把同一枚 $32 \times 32$ 的二值 <code>DIP</code> 徽标分别嵌进<strong>空间域最低位（LSB 脆弱水印）</strong>和<strong><code>8×8</code> DCT 中低频系数对（变换域鲁棒水印）</strong>。未受攻击时两张含水印图肉眼均完美无瑕且徽标 100% 提取；现在试着轻轻拉动“攻击强度”滑块施加一次标准 JPEG 压缩或微弱高斯噪声，见证两者的生死判若云泥：</p>
 `)+lab('watermark-robustness-lab','空间域 LSB 脆弱水印 vs. DCT 变换域鲁棒水印的抗压缩/抗噪攻防测试','先在攻击强度为 0 时确认两种含水印图均具高 PSNR 且均能 100% 还原 DIP 徽标；随后拖动滑块施加 JPEG 量化压缩或高斯噪声攻击，对比下方提取出的两枚徽标图案与归一化相关度 NC。')+reading(H`
 ${extBox('ch8-6-blind-ext','扩展知识：私有水印（非盲检测）与公开水印（盲检测）','根据解码检测时手头需要的辅助信息不同，数字水印系统分为两类：如果提取水印时必须拿“未加水印的原始底图 f”做相减参照（例如早期的全图最高幅值扩频水印），称为私有（非盲）水印系统，安全性极高但版权方必须妥善保管每张原图；如果解码端完全不需要原始底图、仅凭待测图片和密钥就能直接判读水印（例如上方实验演示的块内对称中频系数大小关系调制），则称为公开（盲）水印系统，在互联网大规模自动巡检中更为实用。')}
-${keyCode('ch8-6-code','MATLAB 对比最低有效位 LSB 嵌入提取与 JPEG 压缩破坏',H`I = imread('host_256.png');                  % 256×256 uint8 宿主图像
+${codeExample('ch8-6-code', {
+  title: 'MATLAB 对比最低有效位 LSB 嵌入提取与 JPEG 压缩破坏',
+  matlab: {
+    filename: 'ch8_6_code_demo.m',
+    key: H`I = imread('host_256.png');                  % 256×256 uint8 宿主图像
 W = uint8(imresize(logo_bw, [256 256]) > 0); % 二值水印掩膜 (0 或 1)
 I_lsb = bitset(I, 1, W);                     % 将水印写入第 1 位平面 (LSB)，PSNR ≈ 51 dB
 W_ok  = bitget(I_lsb, 1);                    % 无攻击时 100% 精确提取
 imwrite(I_lsb, 'temp_attacked.jpg', 'Quality', 75);
-W_broken = bitget(imread('temp_attacked.jpg'), 1); % 经 JPEG 75% 压缩后 LSB 水印彻底损毁`)}
+W_broken = bitget(imread('temp_attacked.jpg'), 1); % 经 JPEG 75% 压缩后 LSB 水印彻底损毁`
+  }
+})}
 ${quiz('ch8-6-quiz','为了使不可见版权水印能够稳健抵御常规有损 JPEG 压缩，在变换域（如 DCT 或小波域）选择嵌入位置时应当遵循什么原则？',['专门嵌入最高频系数，因为改动最高频人眼最不容易察觉','嵌入能量显著的中低频视觉重要系数——常规压缩会保留它们，而强行抹除它们的攻击也会同时毁掉图像自身的可用视觉内容','只替换空间像素的最低有效位 LSB'],1,'高频系数与空间 LSB 均处于心理视觉冗余区，在有损 JPEG 量化中会被优先丢弃或打乱；只有将微弱扩频或差分调制绑定在图像不可或缺的中低频骨干分量上，水印才能与图像的视觉质量同生共死。')}
 `));

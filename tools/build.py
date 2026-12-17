@@ -42,7 +42,6 @@ SCRIPT_ORDER = [
     'src/chapters/ch09-morphology.js',
     'src/chapters/ch10-segmentation.js',
     'src/chapters/ch11-features.js',
-    'src/chapters/ch12-review.js',
     'src/framework/assemble-book.js',
     'src/framework/textbook-references.js',
     'src/labs/spatial-labs.js',
@@ -114,10 +113,15 @@ def build_single_html(output_path: Path) -> Path:
     for item in manifest:
         raw = (ROOT / 'assets' / 'images' / item['file']).read_bytes()
         b64 = base64.b64encode(raw).decode('ascii')
-        assets_data[item['id']] = {
+        entry = {
             'src': f"data:{item['mime']};base64,{b64}",
             'label': item['label'],
         }
+        if item.get('source_url'):
+            entry['sourceUrl'] = item['source_url']
+        if item.get('source_name'):
+            entry['sourceName'] = item['source_name']
+        assets_data[item['id']] = entry
 
     katex = ROOT / 'vendor' / 'katex'
     katex_css = clean_katex_css(inline_base64=True)
@@ -165,10 +169,15 @@ def build_web_site(web_dir: Path, include_offline_download: bool = False) -> Pat
     for item in manifest:
         src_img = ROOT / 'assets' / 'images' / item['file']
         shutil.copy2(src_img, web_dir / 'assets' / 'images' / item['file'])
-        assets_data[item['id']] = {
+        entry = {
             'src': f"./assets/images/{item['file']}",
             'label': item['label'],
         }
+        if item.get('source_url'):
+            entry['sourceUrl'] = item['source_url']
+        if item.get('source_name'):
+            entry['sourceName'] = item['source_name']
+        assets_data[item['id']] = entry
 
     katex = ROOT / 'vendor' / 'katex'
     (web_dir / 'vendor' / 'katex' / 'katex.min.css').write_text(clean_katex_css(inline_base64=False), encoding='utf-8')

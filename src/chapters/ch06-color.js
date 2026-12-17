@@ -1,6 +1,58 @@
 /* 第 6 章：彩色图像处理 */
 'use strict';
 
+cp('6','0','ch6-intro','彩色图像处理导读','三通道视觉机理 · 色彩空间几何、通道策略与伪彩色',reading(H`
+<p data-block-id="b-ch6-intro-lead">前五章处理的灰度图像，每个像素只记录一个明暗数值；而在日常摄影、遥感地物识别与病理切片分析中，我们面对的绝大多数都是<strong>彩色图像</strong>——每个像素变成了由三个分量组成的向量。人眼能够分辨的灰度级通常只有几十种，却能轻松区分成千上万种不同的色调与深浅，色彩因此为图像分析和可视化提供了远比单通道灰度丰富的线索。</p>
+<p data-block-id="b-ch6-intro-question">初学本章时最关键的认知跃迁是：<strong>彩色图像处理绝不等于“把灰度算法对红、绿、蓝三个通道简单重复三遍”</strong>。在 RGB 空间里，物体的固有颜色（色度）与光照强弱（明暗）是紧紧耦合在一起的——一旦对三个通道各自执行非线性增强，原本和谐的色彩比例就会被打破而严重偏色。只有先看懂不同颜色模型的几何分工，才能决定“该在哪个空间、动哪几个通道”。</p>
+
+<figure data-block-id="b-ch6-intro-svg" data-block-kind="object" class="reading-figure">
+<svg viewBox="0 0 740 136" style="width:100%;max-width:730px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="第6章彩色图像处理两大分支与颜色空间转换主线">
+  <defs>
+    <marker id="ch6-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M1 1L9 5L1 9Z" fill="#35584f"/>
+    </marker>
+  </defs>
+  <g font-family="Segoe UI, system-ui, sans-serif" text-anchor="middle">
+    <rect x="16" y="28" width="160" height="80" rx="7" fill="#ffffff" stroke="#cbd6ce" stroke-width="1.5"/>
+    <text x="96" y="53" font-size="13" font-weight="700" fill="#1c3039">6.1 硬件原色模型</text>
+    <text x="96" y="73" font-size="11" fill="#4f6159">三类视锥光谱重叠</text>
+    <text x="96" y="91" font-size="11" fill="#4f6159">发光 RGB · 印刷 CMYK</text>
+
+    <line x1="176" y1="68" x2="210" y2="68" stroke="#35584f" stroke-width="1.8" marker-end="url(#ch6-arr)"/>
+
+    <rect x="214" y="28" width="176" height="80" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.6"/>
+    <text x="302" y="53" font-size="13" font-weight="700" fill="#176d67">6.2 视觉与感知空间</text>
+    <text x="302" y="73" font-size="11" fill="#35584f">立方体形变为双六棱锥</text>
+    <text x="302" y="91" font-size="11" fill="#35584f">HSI / HSV 解耦 · CIELAB</text>
+
+    <line x1="390" y1="68" x2="424" y2="68" stroke="#35584f" stroke-width="1.8" marker-end="url(#ch6-arr)"/>
+
+    <rect x="428" y="28" width="146" height="80" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.6"/>
+    <text x="501" y="53" font-size="13" font-weight="700" fill="#176d67">6.3 真彩色通道策略</text>
+    <text x="501" y="73" font-size="11" fill="#35584f">RGB 逐通道 vs. 仅动 V</text>
+    <text x="501" y="91" font-size="11" fill="#35584f">保色增强与偏色规避</text>
+
+    <rect x="594" y="28" width="130" height="80" rx="7" fill="#f6f2eb" stroke="#b97443" stroke-width="1.6"/>
+    <text x="659" y="53" font-size="13" font-weight="700" fill="#8f4e22">6.4 伪彩色映射</text>
+    <text x="659" y="73" font-size="11" fill="#5c4b3e">单通道灰度 → 彩色表</text>
+    <text x="659" y="91" font-size="11" fill="#5c4b3e">标签着色与热力图叠加</text>
+  </g>
+</svg>
+<figcaption>第 6 章整体脉络：6.1–6.3 节处理多通道真彩色图像（Full-Color），6.4 节为单通道灰度或指标赋色可视化（Pseudocolor）</figcaption>
+</figure>
+
+<h2 data-block-id="b-ch6-intro-sections">全章四节的内容安排</h2>
+<p data-block-id="b-ch6-intro-s1">前两节解决<strong>“色彩怎么用数学坐标表示”</strong>：<a href="#color-models">6.1 节</a>从可见光谱与人眼红、绿、蓝三类视锥细胞的响应重叠机理讲起，阐明显示器发光叠加的 <strong>RGB 加色模型</strong>与打印机油墨吸收白光的 <strong>CMY / CMYK 减色模型</strong>；<a href="#hsv">6.2 节</a>顺着 RGB 立方体的黑白对角灰轴做连续几何形变，把明暗高度与离轴色度拆开，导出符合人类调色直觉的<strong>色相（H）、饱和度（S）、明度（I / V）</strong>空间，以及欧氏距离与人眼主观色差相匹配的 <strong>CIELAB</strong> 感知均匀空间。</p>
+<p data-block-id="b-ch6-intro-s2">后两节解决<strong>“面对具体任务该怎样处理彩色数据”</strong>，对应彩色图像处理的两个经典分支：一是<strong>真彩色处理（<a href="#color-space">6.3 节</a>）</strong>，输入本身就是三通道彩色照片，通过将平滑、锐化、线性提亮与直方图均衡化四类运算放在“RGB 逐通道处理”与“仅处理 HSV 明度通道 V”下同屏比对，划清何时两者近似等价、何时必须锁定色相与饱和度；二是<strong>伪彩色处理（<a href="#pseudocolor">6.4 节</a>）</strong>，输入其实只有单通道灰度值（如医学 X 光、地形高度、分割标签或误差分布图），人为按灰度切片或连续色表赋予鲜明色彩并以半透明方式叠回原图，帮助人眼迅速捕捉异常区域。</p>
+
+<h2 data-block-id="b-ch6-intro-goals">本章核心掌握目标</h2>
+<ul>
+  <li data-block-id="b-ch6-goal-1">理解三原色视觉生理基础，掌握 RGB 加色混合与 CMY/CMYK 减色混合的互补换算及滤光片透光规律。</li>
+  <li data-block-id="b-ch6-goal-2">理解从 RGB 立方体到 HSI/HSV 双锥空间的几何对应关系（对角灰轴定明暗、离轴距离定饱和度、绕轴角度定色相），了解低饱和近灰区色相 H 对噪声极度敏感的特性以及 CIELAB 的感知均匀意义。</li>
+  <li data-block-id="b-ch6-goal-3">掌握彩色图像增强的通道策略（尤其是仅对 V 或 $L^*$ 通道做直方图均衡化以防止偏色），并能运用色表映射实现单通道图像的伪彩色与热力图叠加。</li>
+</ul>
+`));
+
 cp('6','1','color-models','颜色形成与 RGB、CMY','可见光谱与视锥响应曲线 · RGB 加色与 CMY/CMYK 减色混合',reading(H`
 <p data-block-id="b-ch6-hook">进入彩色图像处理之前，不妨先想一个有趣的问题：<strong>“既然一张彩色图像就是红、绿、蓝三个通道叠在一起，把前三章学过的平滑、锐化、直方图均衡化对三个通道分别跑一遍不就完了吗？彩色处理还有什么需要专门学的？”</strong>——先别急着点头！等走到 6.3 节亲眼看到三通道分别均衡化如何把油画里的蓝天与草地染成怪异色调时，你就会明白为什么彩色图像处理远不止“把灰度算法乘以 3”这么简单。让我们先从光与色彩的本质认识最基础的颜色模型。</p>
 
@@ -22,16 +74,22 @@ ${cf('b-b014e1b663be4b6a','C6-026-00','归一化 RGB 颜色立方体及其八个
 <p data-block-id="b-4415fdf21c394357">为什么彩色打印机墨盒除了 C、M、Y 三色，总还要单独配第 4 个<strong>黑色墨盒 K（CMYK）</strong>？背后有两个很现实的工程原因：第一，化学油墨并非理想纯色，把青、品红、黄三种彩色墨水等量混在一起印在纸上，得到的往往是一团浑浊的深褐色而不是纯粹的浓黑；第二，书刊文字大量使用纯黑，用便宜的单黑碳粉直接印，比拿三份昂贵的彩色墨水叠印既省墨又不容易浸湿纸张！从 RGB 提取公共暗分量 $K$ 转换为 CMYK 的理想公式为：</p>
 ${formula('b-e881c4b7380445f5',H`K=1-\max(R,G,B),\qquad C=\frac{1-R-K}{1-K},\quad M=\frac{1-G-K}{1-K},\quad Y=\frac{1-B-K}{1-K}`,'当 R = G = B = 0（纯黑）时 K = 1，此时直接规定 C = M = Y = 0，完全使用黑墨印刷。')}
 ${quiz('color-filter','将一片理想“品红色（Magenta）”滤光片与一片理想“青色（Cyan）”滤光片叠在一起，让一束白光穿过它们，最终透出来的光是什么颜色？',['红光','绿光','蓝光'],2,'品红滤光片吸收绿光（放行红+蓝），青色滤光片吸收红光（放行绿+蓝）；两片叠在一起先后滤掉了绿光和红光，唯有蓝光能顺利穿过两道关卡！')}
-${keyCode('b-batch-rgb-code','MATLAB 拆解并查看 RGB 图像的三个通道',H`pixel = squeeze(I(row, col, :));  % 读取单个像素的 [R; G; B] 三元组
-CMY   = 1 - pixel;                % 归一化 [0, 1] 下的理想 CMY 转换`)}
-${fullCode('b-batch-rgb-full','展开完整 MATLAB 代码：分通道显示彩色图像',H`I = im2double(imread('color_input.png'));
+${codeExample('b-batch-rgb-code', {
+  title: 'MATLAB 拆解并查看 RGB 图像的三个通道',
+  matlab: {
+    filename: 'batch_rgb_code_demo.m',
+    key: H`pixel = squeeze(I(row, col, :));  % 读取单个像素的 [R; G; B] 三元组
+CMY   = 1 - pixel;                % 归一化 [0, 1] 下的理想 CMY 转换`,
+    full: H`I = im2double(imread('color_input.png'));
 assert(size(I,3) == 3, '请提供三通道 RGB 彩色图像');
 titles = {'R 通道（红）', 'G 通道（绿）', 'B 通道（蓝）'};
 for c = 1:3
     subplot(1, 3, c);
     imshow(I(:, :, c), [0 1]);
     title(titles{c});
-end`)}
+end`
+  }
+})}
 `));
 
 cp('6','2','hsv','色相、饱和度、明度与感知均匀空间','RGB 立方体几何性质 · 双六棱锥形变与截面 · HSV 调色与灰度陷阱 · CIELAB 感知均匀空间',reading(H`
@@ -71,15 +129,22 @@ ${extBox('b-hsi-hsv-hsl-diff','HSI、HSV（HSB）与 HSL（HLS）的区别辨析
 <div class="image-pair">${cf('b-hsv-sky-s','hsv-sky-s','S（饱和度）通道：蓝天与草地较亮，灰云与白墙处饱和度趋近于 0')}${cf('b-hsv-sky-v','hsv-sky-v','V（明度）通道：全图明暗层次平滑自然，无杂斑伪影')}</div>
 ${lab('hsv-lab','金鱼图 HSV 分量独立调整与“只让天空更蓝”局部选色探究','先在金鱼图上分别拖动色相偏移、饱和度与明度滑块；随后点开底部“探究：只调整选中的颜色”，在天空建筑图上点击天空选色，试着把“最低饱和度”拉回 0 看看灰白云层和建筑上冒出的误选杂斑！')}
 ${quiz('hsv-gray','对于一个纯灰色像素（R = G = B = 128，即饱和度 S = 0），如果在 HSV 空间只改变它的色相 H 而不改变 S 和 V，再转回 RGB 后它的颜色会怎样？',['变成对应色相的鲜艳彩色','依然保持原来的纯灰色 (128, 128, 128) 不变','变成纯黑色'],1,'饱和度 S = 0 意味着该点正好落在中心灰度轴上（到轴距离为 0），绕轴旋转任意角度仍在原地，转回 RGB 三个通道依然全等于 V。')}
-${keyCode('b-batch-hsv-code','MATLAB 在 HSV 空间单独调整图像饱和度',H`HSV = rgb2hsv(I);
+${codeExample('b-batch-hsv-code', {
+  kind: 'library',
+  title: 'MATLAB 在 HSV 空间单独调整图像饱和度',
+  matlab: {
+    filename: 'batch_hsv_code_demo.m',
+    key: H`HSV = rgb2hsv(I);
 HSV(:, :, 2) = min(1, 1.4 * HSV(:, :, 2)); % 仅将第2通道（饱和度 S）提升 1.4 倍并限幅
-J = hsv2rgb(HSV);`)}
-${fullCode('b-batch-hsv-full','展开完整 MATLAB 代码：HSV 分量调整对比',H`I = im2double(imread('color_input.png'));
+J = hsv2rgb(HSV);`,
+    full: H`I = im2double(imread('color_input.png'));
 assert(size(I,3) == 3, '请提供三通道 RGB 图像');
 HSV = rgb2hsv(I);
 HSV(:, :, 2) = 0.5 * HSV(:, :, 2);         % 降低一半饱和度
 J = hsv2rgb(HSV);
-imshowpair(I, J, 'montage'); title('原图 vs. 饱和度减半结果');`)}
+imshowpair(I, J, 'montage'); title('原图 vs. 饱和度减半结果');`
+  }
+})}
 
 <h2 data-block-id="b-batch-lab-distance-heading">3. 设备无关与感知均匀的颜色标尺：CIE 1931 XYZ 与 CIELAB（$L^*a^*b^*$）</h2>
 <p data-block-id="b-cd1ffe10581748ce">无论是 RGB、CMYK 还是由 RGB 直接换算出的 HSV，在严谨的色彩度量中都有两处局限：第一，它们都是<strong>设备相关的（Device-Dependent）</strong>——同样写着 <code>RGB = (255, 0, 0)</code>，在普通办公显示器和广色域专业屏上发出的红光物理纯度并不相同；第二，它们在<strong>人眼感知上是不均匀的</strong>——在深蓝或高亮绿区域移动 $50$ 个 RGB 欧氏距离单位，人眼觉得两块颜色几乎一样；而在青灰或蓝绿交界处移动完全相同的 $50$ 个 RGB 单位，人眼却觉得判若两色！</p>
@@ -90,15 +155,22 @@ ${cf('b-108a4c1ea766488b','C6-059-00','CIELAB（L*a*b*）三维色彩空间示�
 <li data-block-id="b-lab-uniform"><strong>核心优势（感知均匀性与色差公式 $\Delta E^*_{ab}$）</strong>：CIELAB 的设计目标是让<strong>空间中任意位置、任意方向上相等的几何欧氏距离 $\Delta E^*_{ab}=\sqrt{(\Delta L^*)^2+(\Delta a^*)^2+(\Delta b^*)^2}$，对应人眼近似相等的颜色差异感受</strong>。在下方测试中对比两组颜色对的 RGB 欧氏距离与 CIELAB 欧氏距离，即可直观体会什么是“感知均匀性”：</li>
 </ul>
 ${lab('cielab-uniformity-lab','感知均匀性测试：对比颜色对在 RGB 与 CIELAB 空间中的欧氏距离','默认展示两组 RGB 欧氏距离完全相同（ΔRGB = 50.0）的颜色对：观察哪一组人眼看几乎没变、哪一组色差显著，并对照它们各自的 CIELAB 距离 ΔE*ab；也可切换预设或点击色块自由选色测试。')}
-${keyCode('b-batch-lab-code','MATLAB 在 CIELAB 空间计算色差或单独提升感知明度 L*',H`Lab = rgb2lab(I);                          % 默认按 sRGB 标准转入 CIELAB
+${codeExample('b-batch-lab-code', {
+  kind: 'library',
+  title: 'MATLAB 在 CIELAB 空间计算色差或单独提升感知明度 L*',
+  matlab: {
+    filename: 'batch_lab_code_demo.m',
+    key: H`Lab = rgb2lab(I);                          % 默认按 sRGB 标准转入 CIELAB
 Lab(:, :, 1) = min(100, Lab(:, :, 1) + 10); % 仅将明度 L*（范围 0~100）增加 10
-J = min(1, max(0, lab2rgb(Lab)));`)}
-${fullCode('b-batch-lab-full','展开完整 MATLAB 代码：基于 CIELAB 明度通道的无偏色提亮',H`I = im2double(imread('color_input.png'));
+J = min(1, max(0, lab2rgb(Lab)));`,
+    full: H`I = im2double(imread('color_input.png'));
 assert(size(I,3) == 3, '请提供三通道 RGB 图像');
 Lab = rgb2lab(I);
 Lab(:, :, 1) = min(100, Lab(:, :, 1) + 10);
 J = min(1, max(0, lab2rgb(Lab)));
-imshowpair(I, J, 'montage'); title('原图 vs. CIELAB 明度提升结果');`)}
+imshowpair(I, J, 'montage'); title('原图 vs. CIELAB 明度提升结果');`
+  }
+})}
 `));
 
 cp('6','3','color-space','彩色图像处理的通道策略','分通道处理与 V 通道处理的异同 · 模糊、锐化、线性提亮与直方图均衡化对比',reading(H`
@@ -112,10 +184,15 @@ ${lab('color-processing-lab','四类经典运算对比：RGB 逐通道处理 vs.
 <li data-block-id="b-color-proc-histeq"><strong>直方图均衡化为何在逐通道下严重偏色？</strong>因为一张彩色照片的 R、G、B 三个通道拥有<strong>截然不同的灰度直方图</strong>（例如蓝天白云多的画面里 B 通道偏亮，草地阴影多的画面里 R、B 分布迥异）！对三个通道分别做均衡化，等于根据三条完全不同的累计分布函数（CDF）生成<strong>三条各自为政的非线性拉伸曲线</strong>，强行把像素原有的 $R:G:B$ 比例拧歪，导致云层泛黄、草地阴影变成刺眼的紫蓝色。相反，<strong>先用 <code>rgb2hsv</code> 转入 HSV 空间，只对明度 $V$ 通道做一次直方图均衡化，原封不动保留色相 $H$ 与饱和度 $S$，再转回 RGB</strong>，就能在大幅拉开暗部与层次对比度的同时稳稳守住自然色彩！</li>
 </ul>
 ${disclosure('数值小算例：大幅乘数导致越界截断时也会悄悄扭曲颜色比例',H`<p data-block-id="b-a0522ab7655644b0">取一个暖橙色像素 $(R,G,B)=(100, 50, 25)$，三通道比例为 $4:2:1$。若整体乘 $1.3$ 得到 $(130, 65, 32.5)$，未越过 $255$，比例仍为 $4:2:1$，色相丝毫不变；但如果乘以过大的倍数（如 $\times 3$）并按 8 位上限 $255$ 截断，RGB 逐通道截断会变成 $(255, 150, 75)$，比例被扭曲成 $3.4:2:1$（向黄色漂移），而仅将 V 限幅在 $1$ 则能保持 $4:2:1$ 的纯正橙色色相。</p>`)}
-${keyCode('b-batch-coloreq-code','MATLAB 彩色图像直方图均衡化的正确姿势（仅处理 V 通道）',H`HSV = rgb2hsv(I);                        % I 为 uint8 或 [0,1] 彩色图像
+${codeExample('b-batch-coloreq-code', {
+  kind: 'library',
+  title: 'MATLAB 彩色图像直方图均衡化的正确姿势（仅处理 V 通道）',
+  matlab: {
+    filename: 'batch_coloreq_code_demo.m',
+    key: H`HSV = rgb2hsv(I);                        % I 为 uint8 或 [0,1] 彩色图像
 HSV(:, :, 3) = histeq(HSV(:, :, 3));     % 仅对第 3 通道（明度 V）做直方图均衡化
-J = hsv2rgb(HSV);`)}
-${fullCode('b-batch-coloreq-full','展开完整 MATLAB 代码：对比 RGB 逐通道均衡化与 HSV-V 通道均衡化',H`I = imread('example_color.jpg');
+J = hsv2rgb(HSV);`,
+    full: H`I = imread('example_color.jpg');
 
 % 1. 错误示范：对 R, G, B 三通道分别独立做直方图均衡化（易产生明显偏色）
 J_rgb = zeros(size(I), 'uint8');
@@ -130,7 +207,9 @@ J_hsv = im2uint8(hsv2rgb(HSV));
 
 subplot(1, 3, 1); imshow(I);     title('原始彩色图像');
 subplot(1, 3, 2); imshow(J_rgb); title('RGB 逐通道均衡化（偏色）');
-subplot(1, 3, 3); imshow(J_hsv); title('仅 V 通道均衡化（色调自然）');`)}
+subplot(1, 3, 3); imshow(J_hsv); title('仅 V 通道均衡化（色调自然）');`
+  }
+})}
 `));
 
 cp('6','4','pseudocolor','伪彩色与结果叠加','灰度切片与离散标签着色 · 连续色表查表映射 · 半透明热力图叠加',reading(H`
@@ -146,11 +225,16 @@ ${cf('b-91123d593ce94e8d','C6-084-01','单通道灰度图与伪彩色可视化�
 <p data-block-id="b-ba36d42259b744fa">在病理分析或目标检测（例如将像素级病灶预测概率 $p\in[0,1]$ 可视化在组织切片底图上）中，如果只看纯伪彩色热图，医生就看不清底下对应的细胞组织结构了。此时只需调用 3.05 节学过的<strong>线性加权混合公式</strong>，将伪彩色图 $P(x,y)$ 按透明度权重 $\alpha$ 叠回灰度（或原彩色）底图 $I(x,y)$ 上，就能一眼兼顾“病灶概率有多高”与“长在哪个解剖结构上”：</p>
 ${formula('b-d3782d6d392046db',H`C(x,y)=(1-\alpha)\,I(x,y)+\alpha\,P(x,y),\qquad 0\le\alpha\le 1`,'α = 0 时显示原始底图，α = 1 时显示纯伪彩色图，α = 0.4 ~ 0.6 时兼顾解剖底图纹理与彩色高亮。')}
 ${lab('pseudocolor-lab','伪彩色编码切换与半透明热图叠加实验','切换头部医学影像与米粒原图，对比“连续色表”与“四档离散切片”的视觉效果；拖动叠加权重 α 观察彩色热图与解剖底图的融合，点击左图任意位置可读取原灰度与映射后的 RGB 值。')}
-${keyCode('b-batch-pseudo-code','MATLAB 查表生成伪彩色并以权重 α 叠加回原图',H`map = parula(256);                                  % 生成 256×3 连续色表
+${codeExample('b-batch-pseudo-code', {
+  kind: 'library',
+  title: 'MATLAB 查表生成伪彩色并以权重 α 叠加回原图',
+  matlab: {
+    filename: 'batch_pseudo_code_demo.m',
+    key: H`map = parula(256);                                  % 生成 256×3 连续色表
 P   = ind2rgb(uint8(round(255 * I)), map);          % 按灰度级查表转为 RGB 伪彩色图
 alpha = 0.6;
-J   = (1 - alpha) * repmat(I, 1, 1, 3) + alpha * P; % 与三通道化的原灰度底图线性叠加`)}
-${fullCode('b-batch-pseudo-full','展开完整 MATLAB 代码：灰度图伪彩色查表与半透明叠加',H`clear; close all;
+J   = (1 - alpha) * repmat(I, 1, 1, 3) + alpha * P; % 与三通道化的原灰度底图线性叠加`,
+    full: H`clear; close all;
 file = 'gray_input.png';
 I = im2double(imread(file));
 if size(I,3) == 3, I = rgb2gray(I); end
@@ -162,5 +246,7 @@ J   = (1 - alpha) * repmat(I, 1, 1, 3) + alpha * P;
 
 subplot(1,3,1); imshow(I, [0 1]); title('原始单通道灰度图');
 subplot(1,3,2); imshow(P);        title('纯伪彩色映射 (α = 1)');
-subplot(1,3,3); imshow(J);        title('半透明叠加结果 (α = 0.6)');`)}
+subplot(1,3,3); imshow(J);        title('半透明叠加结果 (α = 0.6)');`
+  }
+})}
 `));

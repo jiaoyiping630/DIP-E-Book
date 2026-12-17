@@ -45,8 +45,8 @@ def check_assets():
 def check_chapters_and_labs(known_assets: set):
     chapters_dir = ROOT / 'src' / 'chapters'
     chapter_files = sorted(chapters_dir.glob('ch*.js'))
-    if len(chapter_files) != 13:
-        fail(f'期望 13 个独立章节文件，实际找到 {len(chapter_files)} 个')
+    if len(chapter_files) != 12:
+        fail(f'期望 12 个独立章节文件，实际找到 {len(chapter_files)} 个')
 
     cp_re = re.compile(r"""^\s*cp\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]+)['"]""", re.M)
     ch3_re = re.compile(r"""^\s*\{id:\s*['"]([^'"]+)['"]\s*,\s*num:\s*['"]([^'"]+)['"]""", re.M)
@@ -69,9 +69,9 @@ def check_chapters_and_labs(known_assets: set):
         used_labs.update(lab_call_re.findall(text))
         referenced_assets.update(asset_ref_re.findall(text))
 
-    if len(page_ids) != 61:
-        fail(f'期望全书共 61 个页面小节，实际解析到 {len(page_ids)} 个')
-    if len(set(page_ids)) != 61:
+    if len(page_ids) != 68:
+        fail(f'期望全书共 68 个页面小节，实际解析到 {len(page_ids)} 个')
+    if len(set(page_ids)) != 68:
         fail('存在重复的页面 ID')
 
     missing_assets = referenced_assets - known_assets
@@ -135,7 +135,147 @@ def check_repo_safety():
     return checked_files
 
 
+def check_js_syntax():
+    for js_path in sorted((ROOT / 'src').rglob('*.js')):
+        rel = js_path.relative_to(ROOT).as_posix()
+        code = js_path.read_text(encoding='utf-8')
+        n, i, line, col = len(code), 0, 1, 1
+        stack = []
+        prev_sig = ''
+
+        def adv(steps=1):
+            nonlocal i, line, col
+            for _ in range(steps):
+                if i < n:
+                    if code[i] == '\n':
+                        line += 1
+                        col = 1
+                    else:
+                        col += 1
+                    i += 1
+
+        while i < n:
+            ch = code[i]
+            top = stack[-1][0] if stack else None
+            if top == '`':
+                if ch == '\\':
+                    adv(2)
+                    continue
+                if ch == '`':
+                    stack.pop()
+                    cl, cc = line, col
+                    adv(1)
+                    j = i
+                    while j < n and code[j] in ' \t\r\n':
+                        j += 1
+                    if j < n and code[j] not in (',', ')', '+', ';', '}', ']', ':', '?'):
+                        fail(f'JS 模板字符串疑似混入未转义反引号：{rel}:{cl}:{cc}（闭合后紧跟 {code[j]!r}）')
+                    prev_sig = '`'
+                    continue
+                if ch == '$' and i + 1 < n and code[i + 1] == '{':
+                    stack.append(('${', line, col))
+                    adv(2)
+                    prev_sig = '${'
+                    continue
+                adv(1)
+                continue
+
+            if ch in ' \t\r\n':
+                adv(1)
+                continue
+            if ch == '/' and i + 1 < n and code[i + 1] == '/':
+                while i < n and code[i] != '\n':
+                    adv(1)
+                continue
+            if ch == '/' and i + 1 < n and code[i + 1] == '*':
+                sl, sc = line, col
+                adv(2)
+                while i + 1 < n and not (code[i] == '*' and code[i + 1] == '/'):
+                    adv(1)
+                if i + 1 >= n:
+                    fail(f'JS 多行注释未闭合：{rel}:{sl}:{sc}')
+                adv(2)
+                continue
+            if ch in ("'", '"'):
+                q, sl, sc = ch, line, col
+                adv(1)
+                while i < n and code[i] != q:
+                    if code[i] == '\\':
+                        adv(2)
+                        continue
+                    if code[i] == '\n':
+                        fail(f'JS 字符串未闭合：{rel}:{sl}:{sc}')
+                    adv(1)
+                if i >= n:
+                    fail(f'JS 字符串未闭合：{rel}:{sl}:{sc}')
+                adv(1)
+                prev_sig = 'str'
+                continue
+            if ch == '`':
+                stack.append(('`', line, col))
+                adv(1)
+                continue
+            if ch == '/' and prev_sig in ('', '(', ',', '=', ':', '[', '!', '&', '|', '?', '{', ';', '=>', 'return'):
+                sl, sc = line, col
+                adv(1)
+                in_cc = False
+                while i < n:
+                    if code[i] == '\\':
+                        adv(2)
+                        continue
+                    if code[i] == '[':
+                        in_cc = True
+                        adv(1)
+                        continue
+                    if code[i] == ']':
+                        in_cc = False
+                        adv(1)
+                        continue
+                    if code[i] == '/' and not in_cc:
+                        adv(1)
+                        while i < n and code[i].isalpha():
+                            adv(1)
+                        break
+                    if code[i] == '\n':
+                        fail(f'JS 正则字面量未闭合：{rel}:{sl}:{sc}')
+                    adv(1)
+                prev_sig = 're'
+                continue
+            if ch in '([{':
+                stack.append((ch, line, col))
+                adv(1)
+                prev_sig = ch
+                continue
+            if ch in ')]}':
+                if not stack:
+                    fail(f'JS 多余闭合括号 {ch!r}：{rel}:{line}:{col}')
+                ot, ol, oc = stack[-1]
+                if ch == '}' and ot == '${':
+                    stack.pop()
+                    adv(1)
+                    continue
+                exp = {')': '(', ']': '[', '}': '{'}[ch]
+                if ot != exp:
+                    fail(f'JS 括号不匹配：{rel}:{line}:{col} 处遇到 {ch!r}，但 {ol}:{oc} 打开的是 {ot!r}')
+                stack.pop()
+                adv(1)
+                prev_sig = ch
+                continue
+            if ch.isalpha() or ch in '_$':
+                s = i
+                while i < n and (code[i].isalnum() or code[i] in '_$'):
+                    adv(1)
+                prev_sig = 'return' if code[s:i] == 'return' else 'id'
+                continue
+            adv(1)
+            prev_sig = ch
+
+        if stack:
+            fail(f'JS 文件末尾存在未闭合符号 {stack[-1]}：{rel}')
+
+
 def main():
+    check_js_syntax()
     known_assets = check_assets()
     n_chapters, n_pages, n_labs = check_chapters_and_labs(known_assets)
     n_files = check_repo_safety()

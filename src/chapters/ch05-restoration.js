@@ -1,6 +1,28 @@
 /* 第 5 章：图像复原与重建 */
 'use strict';
 
+cp('5','0','ch5-intro','图像复原导读','基于退化机理的逆向恢复 · 空域去噪、频域陷波与反卷积',reading(H`
+<p data-block-id="b-ch5-intro-lead">学完第 3 章和第 4 章的平滑、锐化与高低通滤波，很多初学者会好奇：<strong>“既然前面已经讲过去噪和变清晰，第 5 章的‘图像复原’跟前面的‘图像增强’到底有什么不同？”</strong></p>
+<p data-block-id="b-ch5-intro-diff">一句话就能分清两者的立场：<strong>图像增强</strong>好比“主观修图”，手里没有标准答案，只要调出来的明暗反差让人眼看着舒服就算成功；而<strong>图像复原（Image Restoration）</strong>好比“顺藤摸瓜还原现场”——它假设眼前这幅糟糕的观测图 $g(x,y)$ 是由某幅客观存在的清晰原图 $f(x,y)$ 经过物理退化（如快门手抖拖影、镜头失焦、大气湍流模糊）并混入传感器噪声 $\eta(x,y)$ 造成的。我们的任务是先对退化过程建立数学模型，再按客观误差最小准则设计逆向滤波器，尽可能真实地把原图估计 $\hat{f}(x,y)$ 恢复出来：</p>
+${formula('b-ch5-intro-eq',H`g(x,y)=(h*f)(x,y)+\eta(x,y)\quad\Longleftrightarrow\quad G(u,v)=H(u,v)F(u,v)+N(u,v)`,'h(x,y) 为空间点扩散函数（PSF），H(u,v) 为其傅里叶变换（退化传递函数），η 与 N 分别为空间域和频率域的加性噪声。')}
+
+<h2 data-block-id="b-ch5-intro-route">按“退化里含有哪些成分”串起全章五节</h2>
+<p data-block-id="b-ch5-intro-r1">盯住上面这行核心方程里的两项干扰——<strong>退化核 $H$</strong> 与<strong>加性噪声 $N$</strong>，全章五节的排布逻辑就一目了然：</p>
+<p data-block-id="b-ch5-intro-r2"><strong>第一步：认识模型与噪声分布（<a href="#degradation">5.1 节</a>）</strong>。先弄清线性位置不变退化系统的结构，学习如何通过拍摄孤立亮点或截取图像中的平坦背景块，从局部直方图的形状识别高斯噪声、均匀噪声、瑞利噪声或椒盐脉冲噪声，并估出噪声均值与方差。</p>
+<p data-block-id="b-ch5-intro-r3"><strong>第二步：只有噪声、没有模糊核时（$H(u,v)=1$）的针对性去噪（<a href="#noise-filters">5.2</a>–<a href="#periodic-noise">5.3 节</a>）</strong>。此时 $g = f + \eta$，按噪声的空间规律兵分两路：对于随机散落的像素级噪声（5.2 节），在空间域系统比较算术/几何/谐波/反谐波均值、排序统计滤波以及能够“看菜下饭”保住边缘与高密度椒盐细节的<strong>局部方差自适应滤波与自适应中值滤波</strong>；对于铺满全图的规则周期条纹干扰（5.3 节），则切换到频率域，用成对中心对称的<strong>陷波滤波器（Notch Filter）</strong>精准剔除干扰尖峰。</p>
+<p data-block-id="b-ch5-intro-r4"><strong>第三步：既被模糊又含噪声时（$H \ne 1$ 且 $N \ne 0$）的反卷积与定量评价（<a href="#restoration">5.4</a>–<a href="#restoration-evaluation">5.5 节</a>）</strong>。这是本章的重头戏：5.4 节首先揭示为什么最天真的“直接除以 $H(u,v)$（直接逆滤波）”会在 $|H|\to 0$ 的高频处把微弱噪声放大成满屏雪花，进而推导出在分母加入噪信比安全垫 $K$ 的<strong>维纳滤波（最小均方误差复原）</strong>，以及利用拉普拉斯算子惩罚高频噪点起伏的<strong>约束最小二乘方滤波（CLSF）</strong>；最后在 5.5 节建立有参考真值时的客观评价指标（<strong>MSE 与 PSNR</strong>），并衔接现代基于参数拟合与深度学习的数据驱动复原思路。</p>
+
+<div class="image-pair">${cf('b-ch5-intro-fig1','C5-023-01','仅受加性随机噪声污染的观测图像（对应 5.2 节空间域统计与自适应去噪）')}${cf('b-ch5-intro-fig2','C5-038-00','受周期性扫描条纹污染的月球影像（对应 5.3 节频率域共轭对称陷波复原）')}</div>
+
+<h2 data-block-id="b-ch5-intro-goals">本章核心掌握目标</h2>
+<ul>
+  <li data-block-id="b-ch5-goal-1">掌握线性退化模型 $G = HF + N$，能根据噪声类型（高斯、单极盐/胡椒、双极高密度椒盐、混合噪声）准确选配空间域滤波器。</li>
+  <li data-block-id="b-ch5-goal-2">理解自适应局部降噪滤波器在平坦区与强边缘处的权重切换机理，以及自适应中值滤波 A/B 两阶段的动态扩窗保细节逻辑。</li>
+  <li data-block-id="b-ch5-goal-3">能从频域方程 $\hat{F} = F + N/H$ 阐明直接逆滤波病态崩溃的原因，掌握维纳滤波与约束最小二乘方滤波的公式结构及大参数 $K, \gamma$ 的画面效应差异。</li>
+  <li data-block-id="b-ch5-goal-4">能够根据给定像素或全图误差计算均方误差（MSE）与峰值信噪比（PSNR），理解客观指标与真实盲复原场景的适用边界。</li>
+</ul>
+`));
+
 cp('5','1','degradation','图像退化模型与噪声','退化与复原系统模型 · 点扩散函数（PSF） · 加性噪声统计估计',reading(H`
 <p data-block-id="b-78cc59ad0e924a71">拍自家活蹦乱跳的宠物，心里期待的是毛发根根分明的清晰照片，按下快门得到的却常常是一团模糊残影外加满屏暗光噪点。图像在形成、记录、处理和传输过程中，由于光学镜头失焦、快门期间相对运动、大气湍流扰动以及传感器电子热噪声等不完善因素，导致图像质量下降，这种现象叫做<strong>图像退化（Image Degradation）</strong>。</p>
 <p data-block-id="b-restoration-vs-enhancement">第三章和第四章学的“图像增强”主要围绕人眼主观观感来调明暗、拉反差；而本章的<strong>图像复原（Image Restoration）</strong>则走一条更讲究物理依据的路线：先搞清楚“清晰原图 $f(x,y)$ 究竟经历了怎样的退化才变成眼前这幅糟糕观测 $g(x,y)$ 的”，再据此设计滤波器去逆转退化过程，尽可能客观地恢复出原图估计 $\hat{f}(x,y)$。</p>
@@ -44,9 +66,14 @@ ${formula('b-419df58808a04983',H`g(x,y)=(h*f)(x,y)+\eta(x,y)\quad\Longleftrighta
 <p data-block-id="rev-20261108-degrade-observe">在下面的交互实验中，我们准备了一张清晰原图和一个 $21\times 21$ 的退化核画布：当位移长度为 $0$ 时，核正中心为 $1$、其余全为 $0$，图像丝毫无损；试着拉大位移长度并转动角度，亲眼看看单点线段核是怎样把整张图像沿指定方向拖糊的：</p>
 ${lab('degradation-lab','模拟相机手抖：运动模糊退化核与卷积效果','先从位移长度 0 拉大到 12，观察中间 21×21 核中亮线段的伸展与右图的拖影；再旋转位移方向（−90° ~ 90°），观察水平边缘与竖直边缘在不同运动方向下谁更模糊。')}
 <p data-block-id="b-b742a6291c5847c6">实际工程中获取未知退化函数 $H(u,v)$ 主要有三条途径：一是<strong>图像观察法</strong>，从画面里已知原本锐利的边缘局部反推；二是<strong>实验测量法</strong>，用同款相机在相同配置下专门拍一颗极小亮点，直接测出冲激响应；三是<strong>物理建模法</strong>，例如根据长曝光大气湍流物理规律建立高斯型衰减模型 $H(u,v)=e^{-k(u^2+v^2)^{5/6}}$，或根据匀速直线运动积分导出运动模糊传递函数。</p>
-${keyCode('b-batch-motion-core','MATLAB 生成运动模糊退化图像',H`h = fspecial('motion', 15, 30);          % 长度 15 像素、角度 30° 的运动核
-g = imfilter(I, h, 'conv', 'symmetric'); % 空间卷积模拟运动退化`)}
-${fullCode('b-batch-motion-full','展开完整 MATLAB 代码：生成并可视化运动模糊核与退化图',H`clear; close all;
+${codeExample('b-batch-motion-core', {
+  kind: 'library',
+  title: 'MATLAB 生成运动模糊退化图像',
+  matlab: {
+    filename: 'batch_motion_demo.m',
+    key: H`h = fspecial('motion', 15, 30);          % 长度 15 像素、角度 30° 的运动核
+g = imfilter(I, h, 'conv', 'symmetric'); % 空间卷积模拟运动退化`,
+    full: H`clear; close all;
 file = 'input.png';                      % 替换为你的清晰图像路径
 I = im2double(imread(file));
 if size(I,3) == 3, I = rgb2gray(I); end
@@ -56,7 +83,9 @@ g = imfilter(I, h, 'conv', 'symmetric');
 
 subplot(1,3,1); imshow(I); title('清晰原图 f');
 subplot(1,3,2); imagesc(h); axis image; colorbar; title('运动退化核 h (PSF)');
-subplot(1,3,3); imshow(g); title('运动退化图像 g');`)}
+subplot(1,3,3); imshow(g); title('运动退化图像 g');`
+  }
+})}
 
 <h2 data-block-id="b-9b1a80c15679441f">2. 加性噪声家族与局部平坦区噪声估计</h2>
 <p data-block-id="b-2c8b4390a2bc48b7">再来看退化公式里的第二项——随机噪声 $\eta(x,y)$。它主要源于弱光下的光子散粒波动、传感器暗电流和电路读出热扰动。这里先澄清一组极易混淆的概念辨析：<strong>“高斯噪声”一定就是“白噪声”吗？不一定！</strong>这两个词描述的是完全不同的维度——“<strong>白噪声（White Noise）</strong>”仿照白光包含所有频率的光学概念，指的是噪声的功率谱近似平坦（不同空间位置的噪声起伏互不相关）；而“<strong>高斯、均匀、瑞利、指数、厄兰（伽马）、椒盐</strong>”描述的则是单个像素上噪声数值大小服从什么<strong>概率密度分布（PDF）</strong>。空间不相关的均匀噪声或椒盐噪声同样是白噪声，而经过平滑滤波后的高斯噪声则会带上空间相关性，不再是白噪声。</p>
@@ -79,31 +108,17 @@ ${formula('b-02be4c970f654593',H`\hat f_{\mathrm{ch}}(x,y)=\frac{\sum_{(s,t)\in 
 <li data-block-id="b-ch-neg-q"><strong>当 $Q < 0$（负阶数，含 $Q=-1$ 谐波平均）时</strong>：幂次在分母上，数值越小权重反而越大，高灰度白盐粒（Salt）权重极小被顺利压制——因此<strong>负阶数 $Q < 0$ 专门滤除亮盐噪声</strong>！同理，若遇到值为 $0$ 的黑胡椒噪点，分母趋于无穷大（零除），整片窗口瞬间塌缩成纯黑块！（几何平均连乘里只要混进一个 $0$ 也会全军覆没变黑，因此几何与谐波平均都处理不了胡椒噪声，但处理高斯噪声时几何平均比算术平均能保留更多边缘细节。）</li>
 </ul>
 <p data-block-id="rev-20261108-noise-window-start">在下方局部窗口计算器中点击含噪原图不同位置，拖动阶数 $Q$ 从 $-2$ 到 $+2$，观察这几种均值在同一组 9 个数字上算出的巨大反差：</p>
-${lab('restoration-window-lab','3×3 局部窗口内的各类均值与自适应权重验算','点击含噪图像中的亮斑、暗点或平坦背景，对比算术、几何、谐波与反谐波均值（拖动 Q 对比正负阶数），并观察右侧局部方差自适应滤波的权重比值。')}
-
-<h2 data-block-id="b-order-stat-heading">2. 统计排序滤波器：同时存在黑白双极椒盐怎么办？</h2>
-<p data-block-id="b-ed43015a45c04335">既然反谐波均值一次只能对付单极脉冲（要么纯盐、要么纯椒），当画面同时撒满了黑白<strong>双极椒盐噪声</strong>时，<strong>中值滤波（Median Filter）</strong>便成了不二之选。此外，排序统计家族还有三位实用成员：<strong>最小值滤波</strong>（除白盐粒）、<strong>最大值滤波</strong>（除黑胡椒），以及融合了排序与平均优点的<strong>修正阿尔法均值滤波（Alpha-Trimmed Mean Filter）</strong>——先把窗口内 $m$ 个像素从小到大排好队，对称掐掉队首最低的 $d/2$ 个极暗值和队尾最高的 $d/2$ 个极亮值，再把中间剩下的 $m-d$ 个温和像素求平均，非常适合同时混有<strong>高斯随机噪声 + 椒盐脉冲噪声</strong>的复杂图像！</p>
-${cf('b-8010848bfd174d3e','C5-023-01','受加性随机噪声污染的人像测试图：可在下方实验中对比各类均值、排序与自适应滤波器的保边去噪表现')}
-${lab('noise-filter-lab','在含噪测试图上对比不同滤波方法与窗口大小','切换不同含噪测试图、滤波方法（中值、均值、高斯、最大/最小值）及窗口尺寸（3×3 ~ 7×7），点击图像任意点可在底栏查看该窗口完整的排序或平均算式。')}
-
-<h2 data-block-id="b-5fc85dd098624259">3. 更聪明的“看菜下饭”：两种自适应滤波器</h2>
-<p data-block-id="b-2645e6f543f44b06">前面所有滤波器对整张图都用死板的同一套规则：窗口小了除不净噪，窗口大了又把精细边缘全抹糊了。能不能让滤波器自己观察当前窗口里的局势，动态调整动作？下面介绍两种思路非常巧妙的<strong>自适应滤波器</strong>：</p>
-<p data-block-id="b-adaptive-local-explain"><strong>（1）自适应局部降噪滤波器</strong>：假设我们已经用 5.1 节的平坦块方法估出了全图噪声方差 $\sigma_\eta^2$，滑窗走到 $(x,y)$ 时实时算出当前窗口的局部均值 $m_L$ 和局部方差 $\sigma_L^2$，按如下公式输出：</p>
-${formula('b-5276f95160634a0e',H`\hat f(x,y)=g(x,y)-\min\!\left(1,\,\frac{\sigma_\eta^2}{\sigma_L^2}\right)\big[g(x,y)-m_L\big]`,'m_L 与 σ²_L 为当前窗口样本均值与方差；取 min(1, ·) 防止抽样波动使 σ²_L < σ²_η 时产生反向过冲。')}
-<p data-block-id="b-adaptive-three-cases">把三种典型局部情形代入上式，公式的设计巧思便跃然纸上：① 若全图根本无噪声（$\sigma_\eta^2=0$），括号系数为 $0$，直接原样返回 $g(x,y)$；② 若窗口正好骑在明暗反差剧烈的真实边缘或纹理上，局部方差远大于噪声方差（$\sigma_L^2 \gg \sigma_\eta^2$），比值趋近于 $0$，同样原样保留 $g(x,y)$，<strong>绝不模糊真实边缘</strong>；③ 若窗口处在原本平滑的背景区，像素波动全由噪声引起（$\sigma_L^2 \approx \sigma_\eta^2$），比值等于 $1$，$g(x,y)$ 被减掉后恰好输出<strong>局部算术均值 $m_L$</strong>，全力抹平背景噪声！</p>
-<p data-block-id="b-616ebba17d8f434f"><strong>（2）自适应中值滤波器（Adaptive Median Filter）</strong>：普通 $3\times 3$ 中值滤波在椒盐噪声密度超过 $20\%\sim 30\%$ 时就会力不从心——因为 $9$ 个格子里可能塞进了 $5$ 颗以上噪点，连排在正中间的中位数 $z_{\mathrm{med}}$ 自己也变成了 $0$ 或 $255$！自适应中值通过<strong>阶段 A（验中位数真身）</strong>和<strong>阶段 B（验中心点清白）</strong>两步走完美化解了这个难题：</p>
-<ul>
-<li data-block-id="b-am-stage-a"><strong>阶段 A</strong>：检查当前窗口的中位数是否严格夹在极小与极大值之间（$z_{\min} < z_{\mathrm{med}} < z_{\max}$）。如果<strong>不满足</strong>，说明中位数自己也落在了黑白脉冲极值上，当前窗口太小不可信——立刻<strong>把窗口从 $3\times 3$ 扩大到 $5\times 5$、$7\times 7$……</strong>重新找中位数（若扩到预设上限 $S_{\max}$ 仍全为极值则直接输出 $z_{\mathrm{med}}$）；一旦满足，说明找到了干净可靠的中位数，转入阶段 B！</li>
-<li data-block-id="b-am-stage-b"><strong>阶段 B</strong>：回头检查当前中心像素自己 $z_{xy}$ 是不是夹在 $(z_{\min}, z_{\max})$ 之间？<strong>如果是，说明中心像素本身根本不是脉冲噪点，原封不动保留 $z_{xy}$</strong>（连细线和真实细节都毫发无损！）；只有当中心像素自己确实是极端脉冲时，才拿刚才算准的干净中位数 $z_{\mathrm{med}}$ 替换它。</li>
-</ul>
-${lab('adaptive-median-lab','自适应中值滤波的两阶段决策追踪与高密度椒盐去噪','先在上方 9×9 网格中点击“下一步”观察窗口如何从 3×3 自动扩大避开极值中位数；再在下方整图对比中把椒盐密度拉到 0.45~0.60，对比固定 3×3 中值崩溃成麻点而自适应中值依然干净保住细线的效果！')}
-${table('b-f77e91015fa343d0',['主要噪声类型','推荐优先选用的空间滤波器','核心原因总结'],[['高斯白噪声 / 均匀随机噪声','算术均值、高斯滤波、几何均值或自适应局部降噪','正负零均值随机起伏通过多样本平均相互抵消，自适应滤波还能兼顾保边'],['单极亮盐噪声（纯白脉冲）','负阶数反谐波均值（Q < 0，含谐波均值）或最小值滤波','赋予高灰度极小权重（或直接取窗口最小值）抑制白点'],['单极暗胡椒噪声（纯黑脉冲）','正阶数反谐波均值（Q > 0）或最大值滤波','赋予零/低灰度极小权重（或直接取窗口最大值）抑制黑点'],['中低密度双极椒盐噪声','标准中值滤波（3×3）','黑白极值排在队列首尾两端，不影响居中排位的中位数'],['高密度椒盐噪声（如 > 30%）','自适应中值滤波','按需动态扩大窗口确保中位数干净，且对非脉冲中心像素零误伤'],['高斯 + 椒盐混合噪声','修正阿尔法均值滤波（Alpha-Trimmed Mean）','先排序剪除两端极端椒盐脉冲，再对中间样本求平均抑制高斯波动']])}
-${keyCode('b-batch-counter-core','MATLAB 实现反谐波均值滤波（以 Q = 1 滤除胡椒噪声为例）',H`W = ones(3); Q = 1;
+${lab('restoration-window-lab','3×3 局部窗口内的四类均值滤波验算','点击含噪图像中的亮斑、暗点或平坦背景，拖动阶数 Q 从 −2 到 +2，在同一组 9 个像素样本上对比算术、几何、谐波与反谐波均值的计算结果。')}
+${codeExample('b-batch-counter-core', {
+  title: '实现反谐波均值滤波（以 Q = 1 滤除胡椒噪声为例）',
+  matlab: {
+    filename: 'contraharmonic_mean_demo.m',
+    key: H`W = ones(3); Q = 1;
 num = imfilter(I.^(Q+1), W, 'symmetric');
 den = imfilter(I.^Q,     W, 'symmetric');
-J = zeros(size(I)); valid = den > 0;
-J(valid) = num(valid) ./ den(valid);`)}
-${fullCode('b-batch-counter-full','展开完整 MATLAB 代码：测试反谐波均值滤波',H`clear; close all;
+J = zeros(size(I)); valid = den > 1e-12;
+J(valid) = num(valid) ./ den(valid);`,
+    full: H`clear; close all;
 file = 'input.png';
 I = im2double(imread(file));
 if size(I,3) == 3, I = rgb2gray(I); end
@@ -114,7 +129,65 @@ den = imfilter(I.^Q,     W, 'symmetric');
 J = zeros(size(I)); valid = den > 1e-12;
 J(valid) = num(valid) ./ den(valid);
 
-imshowpair(I, J, 'montage'); title('输入图像 vs. 反谐波滤波结果');`)}
+imshowpair(I, J, 'montage'); title('输入图像 vs. 反谐波均值滤波结果');`
+  },
+  python: {
+    filename: 'contraharmonic_mean_demo.py',
+    env: '依赖 numpy, pillow, matplotlib：pip install numpy pillow matplotlib',
+    key: H`Q = 1.0
+P = np.pad(I, 1, mode='symmetric')
+patches = np.stack([P[r:r+M, c:c+N] for r in range(3) for c in range(3)], axis=0)
+num = np.sum(patches ** (Q + 1.0), axis=0)
+den = np.sum(patches ** Q, axis=0)
+J = np.divide(num, den, out=np.zeros_like(I), where=den > 1e-12)`,
+    full: H`import numpy as np
+from PIL import Image
+import matplotlib.pyplot as plt
+
+plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
+plt.rcParams['axes.unicode_minus'] = False
+
+I = np.array(Image.open('input.png').convert('L'), dtype=np.float64) / 255.0
+M, N = I.shape
+
+Q = 1.0  # Q > 0 滤除暗胡椒噪声；若取 Q < 0 滤除白盐噪声，需先用 np.maximum(patches, 1e-6) 防零除
+P = np.pad(I, 1, mode='symmetric')
+patches = np.stack([P[r:r+M, c:c+N] for r in range(3) for c in range(3)], axis=0)
+num = np.sum(patches ** (Q + 1.0), axis=0)
+den = np.sum(patches ** Q, axis=0)
+J = np.divide(num, den, out=np.zeros_like(I), where=den > 1e-12)
+
+fig, axes = plt.subplots(1, 2, figsize=(8, 4))
+axes[0].imshow(I, cmap='gray', vmin=0, vmax=1); axes[0].set_title('输入图像')
+axes[1].imshow(np.clip(J, 0, 1), cmap='gray', vmin=0, vmax=1); axes[1].set_title(f'反谐波均值滤波 (Q={Q:g})')
+for ax in axes: ax.axis('off')
+plt.tight_layout(); plt.show()`
+  }
+})}
+
+<h2 data-block-id="b-order-stat-heading">2. 统计排序滤波器：同时存在黑白双极椒盐怎么办？</h2>
+<p data-block-id="b-ed43015a45c04335">既然反谐波均值一次只能对付单极脉冲（要么纯盐、要么纯椒），当画面同时撒满了黑白<strong>双极椒盐噪声</strong>时，<strong>中值滤波（Median Filter）</strong>便成了不二之选。此外，排序统计家族还有三位实用成员：<strong>最小值滤波</strong>（除白盐粒）、<strong>最大值滤波</strong>（除黑胡椒），以及融合了排序与平均优点的<strong>修正阿尔法均值滤波（Alpha-Trimmed Mean Filter）</strong>——先把窗口内 $m$ 个像素从小到大排好队，对称掐掉队首最低的 $d/2$ 个极暗值和队尾最高的 $d/2$ 个极亮值，再把中间剩下的 $m-d$ 个温和像素求平均，非常适合同时混有<strong>高斯随机噪声 + 椒盐脉冲噪声</strong>的复杂图像！</p>
+${cf('b-8010848bfd174d3e','C5-023-01','受加性随机噪声污染的人像测试图：可在下方实验中对比均值与各类统计排序滤波器的去噪表现')}
+${lab('noise-filter-lab','在含噪测试图上对比均值与统计排序滤波器','切换不同含噪测试图、滤波方法（中值、修正阿尔法均值、算术均值、高斯、最大/最小值）及窗口尺寸（3×3 ~ 7×7），点击图像任意点可在底栏查看该窗口完整的排序、剪裁或平均算式。')}
+
+<h2 data-block-id="b-5fc85dd098624259">3. 更聪明的“看菜下饭”：两种自适应滤波器</h2>
+<p data-block-id="b-2645e6f543f44b06">前面所有滤波器对整张图都用死板的同一套规则：窗口小了除不净噪，窗口大了又把精细边缘全抹糊了。能不能让滤波器自己观察当前窗口里的局势，动态调整动作？下面介绍两种思路非常巧妙的<strong>自适应滤波器</strong>：</p>
+<p data-block-id="b-adaptive-local-explain"><strong>（1）自适应局部降噪滤波器</strong>：假设我们已经用 5.1 节的平坦块方法估出了全图噪声方差 $\sigma_\eta^2$，滑窗走到 $(x,y)$ 时实时算出当前窗口的局部均值 $m_L$ 和局部方差 $\sigma_L^2$，按如下公式输出：</p>
+${formula('b-5276f95160634a0e',H`\hat f(x,y)=g(x,y)-\min\!\left(1,\,\frac{\sigma_\eta^2}{\sigma_L^2}\right)\big[g(x,y)-m_L\big]`,'m_L 与 σ²_L 为当前窗口样本均值与方差；取 min(1, ·) 防止抽样波动使 σ²_L < σ²_η 时产生反向过冲。')}
+<p data-block-id="b-adaptive-three-cases">把三种典型局部情形代入上式，公式的设计巧思便跃然纸上：</p>
+<ul data-block-id="b-adaptive-three-cases-list">
+<li><strong>① 全图根本无噪声（$\sigma_\eta^2=0$）</strong>：括号修正系数为 $0$，公式直接原样返回观测值 $g(x,y)$；</li>
+<li><strong>② 窗口正好跨在明暗反差剧烈的真实边缘或纹理上（$\sigma_L^2 \gg \sigma_\eta^2$）</strong>：局部方差远大于噪声方差，比值趋近于 $0$，同样近似原样保留 $g(x,y)$，<strong>绝不模糊真实边缘</strong>；</li>
+<li><strong>③ 窗口处在原本平滑的背景区（$\sigma_L^2 \approx \sigma_\eta^2$）</strong>：像素波动全由噪声引起，比值约等于 $1$，$g(x,y)$ 被减掉后恰好输出<strong>局部算术均值 $m_L$</strong>，全力抹平背景噪声！</li>
+</ul>
+${lab('adaptive-local-lab','自适应局部降噪滤波器：平坦区平滑与边缘保护的自动切换','调节估计噪声方差 σ²_η 与窗口大小，同屏对比含噪输入、固定算术均值与自适应局部降噪结果；点击平坦背景或五官高反差边缘，核对底栏局部方差 σ²_L 与权重 min(1, σ²_η / σ²_L) 的实时切换。')}
+<p data-block-id="b-616ebba17d8f434f"><strong>（2）自适应中值滤波器（Adaptive Median Filter）</strong>：普通 $3\times 3$ 中值滤波在椒盐噪声密度超过 $20\%\sim 30\%$ 时就会力不从心——因为 $9$ 个格子里可能塞进了 $5$ 颗以上噪点，连排在正中间的中位数 $z_{\mathrm{med}}$ 自己也变成了 $0$ 或 $255$！自适应中值通过<strong>阶段 A（验中位数真身）</strong>和<strong>阶段 B（验中心点清白）</strong>两步走完美化解了这个难题：</p>
+<ul>
+<li data-block-id="b-am-stage-a"><strong>阶段 A</strong>：检查当前窗口的中位数是否严格夹在极小与极大值之间（$z_{\min} < z_{\mathrm{med}} < z_{\max}$）。如果<strong>不满足</strong>，说明中位数自己也落在了黑白脉冲极值上，当前窗口太小不可信——立刻<strong>把窗口从 $3\times 3$ 扩大到 $5\times 5$、$7\times 7$……</strong>重新找中位数（若扩到预设上限 $S_{\max}$ 仍全为极值则直接输出 $z_{\mathrm{med}}$）；一旦满足，说明找到了干净可靠的中位数，转入阶段 B！</li>
+<li data-block-id="b-am-stage-b"><strong>阶段 B</strong>：回头检查当前中心像素自己 $z_{xy}$ 是不是夹在 $(z_{\min}, z_{\max})$ 之间？<strong>如果是，说明中心像素本身根本不是脉冲噪点，原封不动保留 $z_{xy}$</strong>（连细线和真实细节都毫发无损！）；只有当中心像素自己确实是极端脉冲时，才拿刚才算准的干净中位数 $z_{\mathrm{med}}$ 替换它。</li>
+</ul>
+${lab('adaptive-median-lab','自适应中值滤波的两阶段决策追踪与高密度椒盐去噪','先在上方 9×9 网格中点击“下一步”观察窗口如何从 3×3 自动扩大避开极值中位数；再在下方整图对比中把椒盐密度拉到 0.45~0.60，对比固定 3×3 中值崩溃成麻点而自适应中值依然干净保住细线的效果！')}
+${table('b-f77e91015fa343d0',['主要噪声类型','推荐优先选用的空间滤波器','核心原因总结'],[['高斯白噪声 / 均匀随机噪声','算术均值、高斯滤波、几何均值或自适应局部降噪','正负零均值随机起伏通过多样本平均相互抵消，自适应滤波还能兼顾保边'],['单极亮盐噪声（纯白脉冲）','负阶数反谐波均值（Q < 0，含谐波均值）或最小值滤波','赋予高灰度极小权重（或直接取窗口最小值）抑制白点'],['单极暗胡椒噪声（纯黑脉冲）','正阶数反谐波均值（Q > 0）或最大值滤波','赋予零/低灰度极小权重（或直接取窗口最大值）抑制黑点'],['中低密度双极椒盐噪声','标准中值滤波（3×3）','黑白极值排在队列首尾两端，不影响居中排位的中位数'],['高密度椒盐噪声（如 > 30%）','自适应中值滤波','按需动态扩大窗口确保中位数干净，且对非脉冲中心像素零误伤'],['高斯 + 椒盐混合噪声','修正阿尔法均值滤波（Alpha-Trimmed Mean）','先排序剪除两端极端椒盐脉冲，再对中间样本求平均抑制高斯波动']])}
 `));
 
 cp('5','3','periodic-noise','周期噪声与陷波滤波','周期条纹与摩尔纹 · 频谱对称尖峰 · 共轭对称陷波阻带与带通滤波',reading(H`
@@ -128,12 +201,16 @@ ${formula('b-89c07b7114b94653',H`H_{\mathrm{NR}}(u,v)=\prod_{k=1}^{Q}\left[1-e^{
 <p data-block-id="rev-20261108-notch-task">在下面的交互实验室里，我们不仅提供了<strong>成对高斯凹口</strong>的精细频率调参，还支持直接切换为<strong>“画笔抹除频率”模式</strong>——直接拿鼠标在原图频谱上把那几颗刺眼的对称亮星涂黑（程序会自动帮你同步涂黑中心对称的共轭伙伴！），看看月面、人像和建筑上的条纹是如何应声消失的：</p>
 `)+lab('notch-lab','频域对称陷波与频谱画笔去条纹实验','既可在“成对高斯凹口”模式下微调频率坐标与宽度，也可切换为“画笔抹除频率”模式直接在下方左图频谱上涂抹干扰亮星（支持切换月面、人像、建筑三种测试样例，注意不要误涂正中心的直流亮点！）。')+reading(H`
 <p data-block-id="b-5cd413601b744480">操作画笔时可以顺手做两个有趣的小测试：① 如果把建筑图频谱横纵十字亮带上的正常边缘频率也误涂掉，建筑窗框就会跟着变模糊——提醒我们频谱上的亮纹未必全是噪声（规则纹理如百叶窗同样会产生亮峰），下笔前要结合条纹方向对照判断；② 顺便想一想，如果反过来令 $H_{\mathrm{NP}}(u,v) = 1 - H_{\mathrm{NR}}(u,v)$（只留下那几个小孔里的频率，叫做<strong>陷波带通滤波器</strong>），逆变换回空间域会看到什么？正是被我们单独剥离出来的那张纯净周期干扰条纹图！</p>
-${keyCode('b-batch-notch-code','MATLAB 构造一对对称高斯陷波滤波器',H`[u, v] = meshgrid((-floor(N/2):ceil(N/2)-1)/N, ...
+${codeExample('b-batch-notch-code', {
+  title: 'MATLAB 构造一对对称高斯陷波滤波器',
+  matlab: {
+    filename: 'batch_notch_code_demo.m',
+    key: H`[u, v] = meshgrid((-floor(N/2):ceil(N/2)-1)/N, ...
                   (-floor(M/2):ceil(M/2)-1)/M);
 H = (1 - exp(-((u-u0).^2 + (v-v0).^2)/(2*sigma^2))) .* ...
     (1 - exp(-((u+u0).^2 + (v+v0).^2)/(2*sigma^2)));
-J = real(ifft2(ifftshift(fftshift(fft2(I)) .* H)));`)}
-${fullCode('b-batch-notch-full','展开完整 MATLAB 代码：频谱观察与对称高斯陷波去噪',H`clear; close all;
+J = real(ifft2(ifftshift(fftshift(fft2(I)) .* H)));`,
+    full: H`clear; close all;
 file = 'input.png';
 I = im2double(imread(file));
 if size(I,3) == 3, I = rgb2gray(I); end
@@ -150,18 +227,104 @@ J = real(ifft2(ifftshift(F .* H)));
 
 subplot(1,3,1); imshow(I); title('含周期干扰原图');
 subplot(1,3,2); imagesc(log(1 + abs(F .* H))); axis image; title('陷波后的对数频谱');
-subplot(1,3,3); imshow(J); title('陷波复原图像');`)}
+subplot(1,3,3); imshow(J); title('陷波复原图像');`
+  }
+})}
 `));
 
 cp('5','4','restoration','逆滤波、维纳滤波与模型误差','直接逆滤波病态性 · 维纳最小均方误差复原 · 约束最小二乘与湍流对比',reading(H`
 <p data-block-id="b-batch-restore-intro">现在迎来本章最具挑战、也最精彩的重头戏：当图像既被退化核 $h$ 拖糊了，又不可避免地混入了随机噪声 $\eta$，即 $G(u,v) = H(u,v)F(u,v) + N(u,v)$ 时，我们怎样在已知（或估计出）退化函数 $H(u,v)$ 的前提下把清晰原图 $F(u,v)$ 救回来？</p>
 
-<h2 data-block-id="b-inverse-fail-heading">1. 最直觉的“直接逆滤波”为什么一遇噪声就彻底崩溃？</h2>
+<h2 data-block-id="b-inverse-fail-heading">1. 最直觉的“直接逆滤波”为什么连浮点舍入误差都扛不住？</h2>
 <p data-block-id="b-3628aae65dbc4427">初看频域方程 $G = H F + N$，如果噪声微弱得肉眼几乎看不见，最自然的想法就是直接拿观测频谱 $G(u,v)$ 除以退化函数 $H(u,v)$，这叫做<strong>直接逆滤波（Inverse Filtering）</strong>。可一旦把真实的 $G = HF + N$ 代进去，灾难立刻浮出水面：</p>
 ${formula('b-2aab45045d764cb9',H`\hat F(u,v)=\frac{G(u,v)}{H(u,v)}=F(u,v)+\frac{N(u,v)}{H(u,v)}`)}
-<p data-block-id="b-batch-frequency-number">拿一个具体数字算一下你就知道有多可怕：任何模糊核本质上都是低通滤波器，在高频区 $|H(u,v)|$ 会迅速衰减到极小值甚至穿过零点。假设某个高频点上真实图像系数是 $F=100$，退化衰减因子 $H=0.001$；完全无噪声时 $G=0.1$，除以 $0.001$ 确实完美恢复出 $100$。但只要传感器混进了一丁点微不足道的随机噪声 $N=0.2$，逆滤波算出来的就变成了 $0.1/0.001 + 0.2/0.001 = 100 + \mathbf{200} = 300$——<strong>微弱的噪声被极小的分母 $H$ 狂暴放大了上千倍，逆变换回空间域瞬间变成满屏刺眼雪花，把真实景物彻底淹没！</strong>（一种权宜之计是用低通滤波器强行砍掉外圈 $|H|$ 太小的高频，称为受限逆滤波，但细节与振铃很难兼顾。）</p>
-<p data-block-id="rev-20261108-inverse-small-example">在下方实验中先体验这个惊心动魄的反差：默认噪声为 $0$ 时，逆滤波恢复得完美无瑕；试着把“噪声标准差”仅仅往右拨动一两格（如 $0.002$），再切换成“维纳滤波”看看天壤之别：</p>
-${lab('known-restoration-lab','从完美反演到噪声雪崩：直接逆滤波 vs. 维纳滤波','第一步：在噪声 = 0 下确认逆滤波完美复原；第二步：把噪声滑块轻轻拉到 0.003，观察逆滤波瞬间崩溃成麻点；第三步：切换为“维纳滤波”并调节 log₁₀ K，看画面如何重归清晰！')}
+<p data-block-id="b-batch-frequency-number">以一幅 $512\times 512$ 的图像经历大气湍流退化 $H(u,v)=e^{-k(u^2+v^2)^{5/6}}$（取 $k=0.0025$，中心化频率坐标 $u,v\in[-256,255]$）为例：如果在频率域算出 $F(u,v)H(u,v)$ 后不回空间域、当场除以 $H(u,v)$，代数上自然能原样抵消还原；可真实场景中我们拿到的是空间域模糊图像 $g(x,y)$——<strong>哪怕全程保留 64 位双精度浮点数、不额外添加一丁点随机噪声，仅仅经历“逆变换回空间域得到 $g$，再正变换回频率域除以 $H$”这一轮往返，复原画面也会瞬间崩解成满屏刺眼的黑白棋盘格！</strong>原因就在四角的高频分母上：在 $(\pm 256,\pm 256)$ 处，$u^2+v^2=131\,072$，退化函数衰减到了惊人的 $H(\pm 256,\pm 256)=e^{-0.0025\times 131072^{5/6}}\approx 1.08\times 10^{-20}$，比 64 位双精度浮点数的机器相对精度（$\varepsilon\approx 2.22\times 10^{-16}$）还要小四个数量级！一次 <code>IFFT → FFT</code> 往返不可避免留下的 $\sim 10^{-11}$ 级浮点舍入残差被 $10^{-20}$ 一除，四角频谱幅值瞬间暴涨到 $\sim 6\times 10^9$，把真实图像频谱彻底淹没（若图像存成 <code>uint8</code> 整数或混入传感器实测噪声，更低退化强度下就会全线崩溃）。一种工程权宜之计是在 <code>G ./ H</code> 外再乘一个高阶巴特沃斯低通滤波器（如 $n=10$ 阶、截止半径 $D_0$），强行截断外圈 $|H|\to 0$ 的危险高频，称为<strong>受限（带截止）逆滤波</strong>：</p>
+${codeExample('b-ch5-inverse-code', {
+  title: '频域直接逆滤波与巴特沃斯带截止逆滤波核心代码',
+  matlab: {
+    filename: 'inverse_filtering_demo.m',
+    env: '基础 MATLAB 即可运行（将 input.png 替换为本地 512×512 图像路径）。',
+    key: H`G = fftshift(fft2(g));                          % 退化观测图 g 的中心化频谱
+F_inv = G ./ H;                                 % 1. 全频带直接逆滤波（外围极小 H 会狂暴放大舍入/噪声）
+H_blpf = 1 ./ (1 + (D ./ D0).^(2 * 10));        % 构造 10 阶巴特沃斯低通截断函数
+F_cut = (G ./ H) .* H_blpf;                     % 2. 带截止逆滤波：切除高频病态区
+J_cut = real(ifft2(ifftshift(F_cut)));`,
+    full: H`clear; clc; close all;
+I = double(imresize(imread('cameraman.tif'), [512, 512]));
+[M, N] = size(I);
+
+% 1. 构造中心化大气湍流传递函数 H(u,v) = exp(-k * (u^2 + v^2)^(5/6))
+[U, V] = meshgrid(-floor(N/2):ceil(N/2)-1, -floor(M/2):ceil(M/2)-1);
+D = hypot(U, V);
+k = 0.0025;
+H = exp(-k * (D.^2).^(5/6));                    % 四角最小处 H ≈ 1.08e-20 < eps
+
+% 2. 生成空间域模糊图（先不加任何外部噪声，仅保留 double 浮点）
+g_clean = real(ifft2(ifftshift(fftshift(fft2(I)) .* H)));
+J_round_fail = real(ifft2(ifftshift(fftshift(fft2(g_clean)) ./ H)));
+
+% 3. 叠加高斯噪声后对比全频带逆滤波与 10 阶巴特沃斯带截止逆滤波
+rng(0);
+g_noisy = g_clean + 2.0 * randn(M, N);
+G = fftshift(fft2(g_noisy));
+D0 = 35; n_ord = 10;
+H_blpf = 1 ./ (1 + (D ./ D0).^(2 * n_ord));
+J_cut = real(ifft2(ifftshift((G ./ H) .* H_blpf)));
+
+figure('Name', '直接逆滤波的病态性与带截止逆滤波');
+subplot(2,2,1); imshow(uint8(I));            title('512×512 原图');
+subplot(2,2,2); imshow(uint8(g_noisy));      title('湍流模糊 + 微弱噪声 (σ=2)');
+subplot(2,2,3); imshow(uint8(J_round_fail)); title('无外加噪声直接逆滤波（浮点舍入已崩溃）');
+subplot(2,2,4); imshow(uint8(J_cut));        title(sprintf('含噪图带截止逆滤波 (D_0=%d)', D0));`,
+    note: '提示：将 k 调小至 0.0010 时无噪双精度直接逆滤波可还原，但只要给 g_clean 加上 uint8 取整或 σ=0.5 的微弱噪声仍会立刻崩溃。'
+  },
+  python: {
+    filename: 'inverse_filtering_demo.py',
+    env: '依赖 numpy, pillow, matplotlib：pip install numpy pillow matplotlib',
+    key: H`G = np.fft.fftshift(np.fft.fft2(g))             # 退化观测图 g 的中心化频谱
+F_inv = G / H                                   # 1. 全频带直接逆滤波（四角 H≈1e-20 放大误差至 1e9）
+H_blpf = 1.0 / (1.0 + (D / D0) ** (2 * 10))     # 10 阶巴特沃斯低通截断函数
+F_cut = (G / H) * H_blpf                        # 2. 带截止逆滤波：压制外围病态高频
+J_cut = np.real(np.fft.ifft2(np.fft.ifftshift(F_cut)))`,
+    full: H`import numpy as np
+from PIL import Image
+import matplotlib.pyplot as plt
+
+plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
+plt.rcParams['axes.unicode_minus'] = False
+
+I = np.array(Image.open('input.png').convert('L').resize((512, 512)), dtype=np.float64)
+M, N = I.shape
+u = np.arange(-N // 2, N // 2, dtype=np.float64)
+v = np.arange(-M // 2, M // 2, dtype=np.float64)
+U, V = np.meshgrid(u, v)
+D = np.hypot(U, V)
+
+k = 0.0025
+H = np.exp(-k * ((D ** 2) ** (5.0 / 6.0)))      # 四角 H_min ≈ 1.08e-20
+
+# 无外加噪声，仅经历一次 IFFT -> FFT 双精度往返
+g_clean = np.real(np.fft.ifft2(np.fft.ifftshift(np.fft.fftshift(np.fft.fft2(I)) * H)))
+J_round_fail = np.real(np.fft.ifft2(np.fft.ifftshift(np.fft.fftshift(np.fft.fft2(g_clean)) / H)))
+
+# 叠加微弱噪声并用 10 阶巴特沃斯低通截断复原
+rng = np.random.default_rng(0)
+g_noisy = g_clean + 2.0 * rng.standard_normal((M, N))
+G = np.fft.fftshift(np.fft.fft2(g_noisy))
+D0 = 35.0
+H_blpf = 1.0 / (1.0 + (D / D0) ** 20)
+J_cut = np.real(np.fft.ifft2(np.fft.ifftshift((G / H) * H_blpf)))
+
+fig, axes = plt.subplots(2, 2, figsize=(9, 8))
+for ax, im, ttl in zip(axes.ravel(), [I, g_noisy, J_round_fail, J_cut],
+                       ['512×512 原图', '湍流模糊 + 噪声 (σ=2)', '无外加噪声直接逆滤波（舍入误差崩溃）', f'带截止逆滤波 (D0={int(D0)})']):
+    ax.imshow(np.clip(im, 0, 255), cmap='gray', vmin=0, vmax=255)
+    ax.set_title(ttl); ax.axis('off')
+plt.tight_layout(); plt.show()`
+  }
+})}
+<p data-block-id="rev-20261108-inverse-small-example">在下方 $512\times 512$ 双精度浮点交互实验中亲自验证这两个层次的崩解现象：默认 $k=0.0025$、外加噪声 $\sigma=0$ 时，全频带直接逆滤波仅因 <code>IFFT → FFT</code> 浮点舍入误差就已经彻底毁成棋盘格；再把 $k$ 调小到 $0.0010$（此时 $\sigma=0$ 可正常还原），然后把噪声标准差 $\sigma$ 轻轻拨到 $0.5$，对比中间的全频带逆滤波与右侧巴特沃斯带截止逆滤波：</p>
+${lab('known-restoration-lab','直接逆滤波的舍入/噪声雪崩与巴特沃斯截止抑制','第一步：默认 k = 0.0025、噪声 σ = 0 下，核对底栏 H_min ≈ 1.08×10⁻²⁰ 如何将双精度浮点舍入误差放大到 10⁹ 量级；第二步：将 k 调至 0.0010 后把噪声 σ 从 0 拉到 0.5~2，观察加性噪声引发的崩溃；第三步：拖动截止半径 D₀（如 20 ~ 60），观察右侧受限逆滤波如何在压制雪花与保留细节间权衡。')}
 
 <h2 data-block-id="b-b00a34b27ec145cf">2. 维纳滤波（Wiener Filtering）：给极小分母装上智能“安全垫”</h2>
 <p data-block-id="b-b2e0e4634f20491d">怎样既在 $|H|$ 较大的可靠频带做除法还原清晰边缘，又在 $|H|\to 0$ 的危险频带及时踩刹车压住噪声？控制论先驱诺伯特·维纳于 1942 年从<strong>最小化原图与复原图之间的统计均方误差 $e^2 = E\{(f-\hat{f})^2\}$</strong> 出发，推导出了里程碑式的<strong>维纳滤波器（又称最小均方误差滤波器）</strong>：</p>
@@ -169,19 +332,17 @@ ${formula('b-046f0c975c8a4787',H`\hat F(u,v)=\left[\frac{1}{H(u,v)}\,\frac{|H(u,
 <p data-block-id="b-d55bcf47af7b48d5">式中的 $S_\eta(u,v)=|N(u,v)|^2$ 与 $S_f(u,v)=|F(u,v)|^2$ 分别是噪声功率谱与未退化原图功率谱，它们的比值正是<strong>噪信功率比</strong>（实际应用中常简化为一个可调正常数 $K$）。考察括号内修正因子在两种极限情形下的表现，就能看清它的精妙之处：</p>
 <ul>
 <li data-block-id="b-wiener-case1"><strong>在信号很强、噪声极微弱的频点（$S_\eta \ll S_f$，即 $K\to 0$）</strong>：分母约等于 $|H|^2$，整个式子自动退化为 $H^*/|H|^2 = 1/H$——<strong>大胆执行逆滤波，全力消除模糊</strong>；</li>
-<li data-block-id="b-wiener-case2"><strong>在退化函数趋于零（$|H|\to 0$）或噪声远强于信号的频点</strong>：分母由正数 $K$ 稳稳托底不再归零，而分子 $H^*\to 0$，整个增益平滑衰减趋近于 $0$——<strong>果断压制该频点，绝不让除零噪声爆炸</strong>！参数 $K$ 选得太小会残留噪点与振铃，选得太大则退化为过度平滑，实验中调到一个适中的数量级就能兼得清晰与干净。</li>
+<li data-block-id="b-wiener-case2"><strong>在退化函数趋于零（$|H|\to 0$）或噪声远强于信号的频点</strong>：分母由正数 $K$ 稳稳托底不再归零，而分子 $H^*\to 0$，整个增益平滑衰减趋近于 $0$——<strong>果断压制该频点，绝不让除零噪声爆炸</strong>！参数 $K$ 选得太小会残留噪点与振铃，选得过大则会过度压低频谱增益，实验中调到一个适中的数量级就能兼得清晰与干净。</li>
 </ul>
-
-<h2 data-block-id="b-kitty-case-heading">3. 实战破案：给真实手抖拍糊的小猫照片去模糊</h2>
-<p data-block-id="b-kitty-case-text">在实验室模拟题里 $H(u,v)$ 是我们自己造的；可回到本章开头那张真实拍糊的猫咪照片，当时快门究竟沿哪个角度 $\theta$ 滑了多少个像素 $L$，谁也不知道！一种实用的工程解决思路是：假定快门期间近似匀速直线运动，在合理的运动长度 $L$ 与方向角 $\theta$ 网格上搜索试探，代入维纳滤波观察复原图像——<strong>当假定的 $(L,\theta)$ 与真实手抖轨迹不匹配时，猫耳与胡须边缘会出现明显的错位双影和波纹；而一旦拨到吻合的长度与角度附近，双影收拢，五官轮廓瞬间清晰浮现！</strong>在下方实验中亲手做一次这位“图像侦探”：</p>`)+lab('restoration-lab','真实运动模糊小猫的参数寻优维纳复原','在 Wiener 滤波模式下，试着调节“假定运动长度 L”（如 6~12 附近）、“运动方向 θ”（如 30°~40° 附近）与 log₁₀ K，对比参数吻合时五官变清晰与角度选反时出现严重重影的现象。')+reading(H`
-<h2 data-block-id="b-61566da6f4f24cdd">4. 约束最小二乘方滤波（CLSF）与遥感湍流四方法同台对比</h2>
-<p data-block-id="b-a7c85a24695b433d">维纳滤波用常数 $K$ 近似全谱信噪比已经很好用，此外还有一种不依赖原图未知功率谱的经典方法——<strong>约束最小二乘方滤波（Constrained Least Squares Filtering）</strong>。回忆第三章学过的拉普拉斯算子 $\nabla^2 f$：平坦柔和处它接近 $0$，而满屏雪花噪点处它的平方和极大！于是我们可以直接要求复原图像 $\hat{f}$ 在满足观测方程 $\|g - h*\hat{f}\|^2 = \|\eta\|^2$ 的前提下，<strong>使全图拉普拉斯二阶导数的总能量 $\sum_{x,y}(\nabla^2 \hat{f})^2$ 最小（最平滑自然）</strong>，在频域上导出：</p>
-${formula('b-9f28fc4a96ba498c',H`\hat F(u,v)=\frac{H^*(u,v)}{|H(u,v)|^2+\gamma\,|P(u,v)|^2}\,G(u,v)`,'P(u,v) 为空间拉普拉斯核 [0,−1,0; −1,4,−1; 0,−1,0] 的傅里叶变换，γ ≥ 0 为控制平滑约束力度的正则化参数。')}
-<p data-block-id="b-f9111eac0d8e4976">对比维纳公式与上式，两者结构如出一辙，唯一的进化是分母里的固定常数 $K$ 换成了随频率升高的 $\gamma |P(u,v)|^2$：在中心低频处 $|P(u,v)|\approx 0$，几乎不做额外惩罚；越往外围高频走 $|P(u,v)|^2$ 越大，自动加大对高频噪点的压制力度。</p>
-${keyCode('b-batch-inverse-code','MATLAB 频域维纳复原核心代码（psf2otf 自动对齐核中心）',H`H = psf2otf(h, size(I));                     % 将空间 PSF 转为同尺寸光学传递函数 H
+${codeExample('b-batch-inverse-code', {
+  title: 'MATLAB 频域维纳复原核心代码（psf2otf 自动对齐核中心）',
+  matlab: {
+    filename: 'wiener_restoration_demo.m',
+    env: '需要 MATLAB Image Processing Toolbox（提供 fspecial 与 psf2otf）。',
+    key: H`H = psf2otf(h, size(I));                     % 将空间 PSF 转为同尺寸光学传递函数 H
 G = fft2(g); K = 0.001;
-J = real(ifft2(conj(H) ./ (abs(H).^2 + K) .* G));`)}
-${fullCode('b-batch-inverse-full','展开完整 MATLAB 代码：对比直接逆滤波与维纳滤波',H`clear; close all;
+J = real(ifft2(conj(H) ./ (abs(H).^2 + K) .* G));`,
+    full: H`clear; close all;
 file = 'input.png';
 I = im2double(imread(file));
 if size(I,3) == 3, I = rgb2gray(I); end
@@ -203,10 +364,138 @@ J_wiener = real(ifft2(conj(H) ./ (abs(H).^2 + K) .* G));
 
 subplot(1,3,1); imshow(g, [0 1]);        title('含噪运动模糊观测 g');
 subplot(1,3,2); imshow(J_inv, [0 1]);    title('直接逆滤波（噪声放大）');
-subplot(1,3,3); imshow(J_wiener, [0 1]); title('维纳滤波复原');`)}
+subplot(1,3,3); imshow(J_wiener, [0 1]); title('维纳滤波复原');`
+  },
+  python: {
+    filename: 'wiener_restoration_demo.py',
+    env: '依赖 numpy, pillow, matplotlib：pip install numpy pillow matplotlib',
+    key: H`H = psf2otf(h, g.shape)                      # 将空间核中心对齐到 (0,0) 后做二维 FFT
+G = np.fft.fft2(g); K = 0.001
+J = np.real(np.fft.ifft2(np.conj(H) / (np.abs(H)**2 + K) * G))`,
+    full: H`import numpy as np
+from PIL import Image
+import matplotlib.pyplot as plt
+
+plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
+plt.rcParams['axes.unicode_minus'] = False
+
+def psf2otf(psf, shape):
+    pad = np.zeros(shape, dtype=np.float64)
+    kh, kw = psf.shape
+    pad[:kh, :kw] = psf
+    pad = np.roll(pad, -(kh // 2), axis=0)
+    pad = np.roll(pad, -(kw // 2), axis=1)
+    return np.fft.fft2(pad)
+
+I = np.array(Image.open('input.png').convert('L'), dtype=np.float64) / 255.0
+h = np.eye(9, dtype=np.float64) / 9.0        # 9 像素对角线运动模糊核示例
+H = psf2otf(h, I.shape)
+
+rng = np.random.default_rng(17)
+g = np.real(np.fft.ifft2(np.fft.fft2(I) * H)) + 0.005 * rng.standard_normal(I.shape)
+G = np.fft.fft2(g)
+
+J_inv = np.real(np.fft.ifft2(np.where(np.abs(H) > 1e-8, G / np.where(np.abs(H) > 1e-8, H, 1.0), 0.0)))
+K = 0.001
+J_wiener = np.real(np.fft.ifft2(np.conj(H) / (np.abs(H)**2 + K) * G))
+
+fig, axes = plt.subplots(1, 3, figsize=(11, 3.8))
+for ax, im, ttl in zip(axes, [g, J_inv, J_wiener], ['含噪运动模糊观测 g', '直接逆滤波（噪声放大）', '维纳滤波复原']):
+    ax.imshow(np.clip(im, 0, 1), cmap='gray', vmin=0, vmax=1)
+    ax.set_title(ttl); ax.axis('off')
+plt.tight_layout(); plt.show()`
+  }
+})}
+${quiz('wiener-large-k',H`在维纳滤波公式 $\hat{F}(u,v)=\dfrac{H^*(u,v)}{|H(u,v)|^2+K}\,G(u,v)$（设归一化退化函数满足 $H(0,0)=1$，复原结果按原灰度范围 <code>0–255</code> 直接显示）中，假如参数 $K$ 取一个<strong>很大</strong>的值（如 $K \gg 1$），图像会出现什么显著变化？`,['变亮','变暗','被锐化','被模糊'],1,H`常数 $K$ 同时加在<strong>包括零频直流原点 $(0,0)$ 在内的所有频率点</strong>分母上。由于归一化退化函数满足 $H(0,0)=1$，维纳滤波在零频直流处的增益为 $\dfrac{1}{1+K}$：当 $K$ 取很大的值时，决定全图平均亮度的直流分量连同其余频率一起被大幅衰减趋近于 $0$，因此在未重新做亮度拉伸时，图像会<strong>整体明显变暗</strong>（可在上方实验中将 $\log_{10} K$ 拖到最右端验证）。`)}
+
+<h2 data-block-id="b-kitty-case-heading">3. 实战破案：给真实手抖拍糊的小猫照片去模糊</h2>
+<p data-block-id="b-kitty-case-text">在实验室模拟题里 $H(u,v)$ 是我们自己造的；可回到本章开头那张真实拍糊的猫咪照片，当时快门究竟沿哪个角度 $\theta$ 滑了多少个像素 $L$，谁也不知道！一种实用的工程解决思路是：假定快门期间近似匀速直线运动，在合理的运动长度 $L$ 与方向角 $\theta$ 网格上搜索试探，代入维纳滤波观察复原图像——<strong>当假定的 $(L,\theta)$ 与真实手抖轨迹不匹配时，猫耳与胡须边缘会出现明显的错位双影和波纹；而一旦拨到吻合的长度与角度附近，双影收拢，五官轮廓瞬间清晰浮现！</strong>在下方实验中亲手做一次这位“图像侦探”：</p>`)+lab('restoration-lab','真实运动模糊小猫的参数寻优维纳复原','在 Wiener 滤波模式下，试着调节“假定运动长度 L”（如 6~12 附近）、“运动方向 θ”（如 30°~40° 附近）与 log₁₀ K，对比参数吻合时五官变清晰与角度选反时出现严重重影的现象。')+reading(H`
+<h2 data-block-id="b-61566da6f4f24cdd">4. 约束最小二乘方滤波（CLSF）：用拉普拉斯平滑度压制高频噪声</h2>
+<p data-block-id="b-a7c85a24695b433d">维纳滤波用常数 $K$ 近似全谱信噪比已经很好用，此外还有一种不依赖原图未知功率谱的经典方法——<strong>约束最小二乘方滤波（Constrained Least Squares Filtering）</strong>。回忆第三章学过的拉普拉斯算子 $\nabla^2 f$：平坦柔和处它接近 $0$，而满屏雪花噪点处它的平方和极大！于是我们可以直接要求复原图像 $\hat{f}$ 在满足观测方程 $\|g - h*\hat{f}\|^2 = \|\eta\|^2$ 的前提下，<strong>使全图拉普拉斯二阶导数的总能量 $\sum_{x,y}(\nabla^2 \hat{f})^2$ 最小（最平滑自然）</strong>，在频域上导出：</p>
+${formula('b-9f28fc4a96ba498c',H`\hat F(u,v)=\frac{H^*(u,v)}{|H(u,v)|^2+\gamma\,|P(u,v)|^2}\,G(u,v)`,'P(u,v) 为空间拉普拉斯核 [0,−1,0; −1,4,−1; 0,−1,0] 的傅里叶变换，γ ≥ 0 为控制平滑约束力度的正则化参数。')}
+<p data-block-id="b-f9111eac0d8e4976">对比维纳公式与上式，两者结构如出一辙，唯一的进化是分母里的固定常数 $K$ 换成了随频率升高的 $\gamma |P(u,v)|^2$：在中心低频处 $|P(u,v)|\approx 0$，几乎不做额外惩罚；越往外围高频走 $|P(u,v)|^2$ 越大，自动加大对高频噪点的压制力度。</p>
+${codeExample('b-ch5-clsf-code', {
+  title: '频域约束最小二乘方（CLSF）复原核心代码',
+  matlab: {
+    filename: 'clsf_restoration_demo.m',
+    env: '需要 MATLAB Image Processing Toolbox（提供 fspecial 与 psf2otf）。',
+    key: H`p = [0 -1 0; -1 4 -1; 0 -1 0];               % 空间拉普拉斯平滑约束算子
+H = psf2otf(h, size(g));
+P = psf2otf(p, size(g));                     % 转为同尺寸频域响应 P(u,v)
+G = fft2(g); gamma = 0.002;
+J = real(ifft2(conj(H) ./ (abs(H).^2 + gamma * abs(P).^2) .* G));`,
+    full: H`clear; clc; close all;
+file = 'input.png';
+I = im2double(imread(file));
+if size(I,3) == 3, I = rgb2gray(I); end
+
+% 模拟运动模糊 + 加性高斯噪声
+h = fspecial('motion', 9, 30);
+H = psf2otf(h, size(I));
+rng(17);
+g = real(ifft2(fft2(I) .* H)) + 0.005 * randn(size(I));
+G = fft2(g);
+
+% 构造拉普拉斯算子的光学传递函数 P(u,v) 并执行 CLSF 复原
+p = [0 -1 0; -1 4 -1; 0 -1 0];
+P = psf2otf(p, size(g));
+gamma = 0.002;
+J_clsf = real(ifft2(conj(H) ./ (abs(H).^2 + gamma * abs(P).^2) .* G));
+
+subplot(1,3,1); imshow(I, [0 1]);      title('清晰原图 f');
+subplot(1,3,2); imshow(g, [0 1]);      title('含噪运动模糊观测 g');
+subplot(1,3,3); imshow(J_clsf, [0 1]); title(sprintf('CLSF 复原 (\\gamma = %g)', gamma));`,
+    note: '留意 P(0,0) = sum(p(:)) = 0，因此零频直流增益恒为 1，增大 γ 只会平滑高频而不会压暗全图平均亮度。'
+  },
+  python: {
+    filename: 'clsf_restoration_demo.py',
+    env: '依赖 numpy, pillow, matplotlib：pip install numpy pillow matplotlib',
+    key: H`p = np.array([[0, -1, 0], [-1, 4, -1], [0, -1, 0]], dtype=float)
+H = psf2otf(h, g.shape)
+P = psf2otf(p, g.shape)                     # 拉普拉斯核对应的频域响应 P(u,v)
+G = np.fft.fft2(g); gamma = 0.002
+J = np.real(np.fft.ifft2(np.conj(H) / (np.abs(H)**2 + gamma * np.abs(P)**2) * G))`,
+    full: H`import numpy as np
+from PIL import Image
+import matplotlib.pyplot as plt
+
+plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
+plt.rcParams['axes.unicode_minus'] = False
+
+def psf2otf(psf, shape):
+    pad = np.zeros(shape, dtype=np.float64)
+    kh, kw = psf.shape
+    pad[:kh, :kw] = psf
+    pad = np.roll(pad, -(kh // 2), axis=0)
+    pad = np.roll(pad, -(kw // 2), axis=1)
+    return np.fft.fft2(pad)
+
+I = np.array(Image.open('input.png').convert('L'), dtype=np.float64) / 255.0
+h = np.eye(9, dtype=np.float64) / 9.0
+p = np.array([[0, -1, 0], [-1, 4, -1], [0, -1, 0]], dtype=np.float64)
+
+H = psf2otf(h, I.shape)
+P = psf2otf(p, I.shape)
+
+rng = np.random.default_rng(17)
+g = np.real(np.fft.ifft2(np.fft.fft2(I) * H)) + 0.005 * rng.standard_normal(I.shape)
+G = np.fft.fft2(g)
+
+gamma = 0.002
+J_clsf = np.real(np.fft.ifft2(np.conj(H) / (np.abs(H)**2 + gamma * np.abs(P)**2) * G))
+
+fig, axes = plt.subplots(1, 3, figsize=(11, 3.8))
+for ax, im, ttl in zip(axes, [I, g, J_clsf], ['清晰原图 f', '含噪运动模糊观测 g', f'CLSF 复原 (γ={gamma})']):
+    ax.imshow(np.clip(im, 0, 1), cmap='gray', vmin=0, vmax=1)
+    ax.set_title(ttl); ax.axis('off')
+plt.tight_layout(); plt.show()`
+  }
+})}
 <h2 data-block-id="rev-20261119-turbulence">5. 综合实战：遥感航拍图像的大气湍流退化与四种复原对比</h2>
 <p data-block-id="rev-20261119-turbulence-text">最后，我们将本节所学的<strong>直接逆滤波、巴特沃斯截止逆滤波、维纳滤波与约束最小二乘滤波</strong>放在同一幅航拍遥感地面建筑原图上同场竞技。试着调节大气湍流强度 $k$、噪声水平以及各方法的控制参数，直观感受四种经典复原方法在细节恢复、振铃抑制与抗噪稳定性上的高下：</p>
-`)+lab('turbulence-lab','航拍遥感图像湍流退化的四种复原方法同台对比','调节湍流强度 k 与噪声标准差，对比同一张含噪模糊观测图在直接逆滤波、带截止半径 D₀ 的逆滤波、维纳滤波（调 K）和约束最小二乘（调 γ）下的画面清晰度与均方误差 MSE。'));
+`)+lab('turbulence-lab','航拍遥感图像湍流退化的四种复原方法同台对比','调节湍流强度 k 与噪声标准差，对比同一张含噪模糊观测图在直接逆滤波、带截止半径 D₀ 的逆滤波、维纳滤波（调 K）和约束最小二乘（调 γ）下的画面清晰度与均方误差 MSE。')+reading(H`
+${quiz('clsf-large-gamma',H`在约束最小二乘方滤波公式 $\hat{F}(u,v)=\dfrac{H^*(u,v)}{|H(u,v)|^2+\gamma\,|P(u,v)|^2}\,G(u,v)$（其中 $P(u,v)$ 为拉普拉斯核 $[0,-1,0;\,-1,4,-1;\,0,-1,0]$ 的傅里叶变换，且 $H(0,0)=1$）中，假如把正则化参数 $\gamma$ 取一个<strong>很大</strong>的值，复原图像会如何变化？`,['变亮','变暗','被锐化','被模糊'],3,H`与前一道题的维纳常数 $K$ 形成鲜明对照：空间拉普拉斯核系数之和为 $0$，其零频直流响应恒为 $P(0,0)=0$！因此不论 $\gamma$ 取多大，直流原点处的分母始终是 $|H(0,0)|^2+\gamma\cdot 0 = 1$，直流增益保持为 $1$，<strong>平均亮度不会像维纳滤波那样变暗</strong>；而在非零频率（尤其是高频区）$|P(u,v)|^2 > 0$，很大的 $\gamma$ 会强力压制中高频细节起伏，使图像<strong>被平滑模糊</strong>（可在上方湍流实验中分别将 $\log_{10} K$ 与 $\log_{10}\gamma$ 拉到最右端直观对比）。`)}
+`));
 
 cp('5','5','restoration-evaluation','复原评价与学习方法','均方误差（MSE）与峰值信噪比（PSNR） · 数据驱动与深度学习复原',reading(H`
 <p data-block-id="b-batch-evaluate-intro">在上一节的航拍模拟实验里，除了用眼睛看建筑轮廓清不清楚，底部状态栏还实时报出了一个客观误差数字 <code>MSE</code>。当我们在实验室里用已知清晰原图 $f(x,y)$ 人工合成退化图像来测试新算法时，就可以逐像素比对复原结果 $\hat{f}(x,y)$ 与真实原图 $f(x,y)$ 差了多少，从而对不同复原算法和参数做出定量评判。</p>
@@ -217,21 +506,36 @@ ${formula('b-2fb3564826f64614',H`\operatorname{MSE}=\frac{1}{MN}\sum_{x=0}^{N-1}
 <p data-block-id="b-1321757d1f814f4a">拿四个像素小算例秒懂它们的脾气：设真实原值为 $[10, 20, 30, 40]$，复原估计为 $[12, 18, 30, 44]$，逐点误差为 $[2, -2, 0, 4]$；平方后变成 $[4, 4, 0, 16]$（正负误差不再互相抵消，且误差最大的第 4 个点独自贡献了总平方误差的三分之二！），取平均得 $\operatorname{MSE}=(4+4+0+16)/4=6$。若在 <code>0–255</code> 尺度下全图 $\operatorname{MSE}=100$，代入右式即得 $\operatorname{PSNR}=10\log_{10}(255^2/100)\approx 28.13\text{ dB}$。显然，<strong>复原越接近原图，MSE 越小，PSNR 越高</strong>。</p>
 <p data-block-id="b-cdd24e13476d4186">当然，在实际生活中给一张已经拍糊的老照片或手机抓拍照做复原时（比如上一节的模糊小猫），我们手里并没有配对的清晰原图 $f$，自然无法计算 PSNR，此时就需要结合边缘重影是否消除、平坦区是否引入振铃噪点等视觉与任务特征来综合判断。先在下方实验中点击像素体会单点平方误差与全图 PSNR 的联动：</p>
 ${lab('restore-metrics-lab','从单像素误差到全图 MSE / PSNR 定量评价','拖动维纳滤波参数 log₁₀ K 寻找使 PSNR 达到最高（MSE 最小）的平衡点，点击图像不同位置查看平坦区与强边缘像素对误差平方的贡献。')}
-${keyCode('b-batch-mse-code','MATLAB 计算归一化图像的 MSE 与 PSNR',H`err  = J - I;                       % I, J 均为 [0, 1] 范围的 double 图像
+${codeExample('b-batch-mse-code', {
+  title: 'MATLAB 计算归一化图像的 MSE 与 PSNR',
+  matlab: {
+    filename: 'batch_mse_code_demo.m',
+    key: H`err  = J - I;                       % I, J 均为 [0, 1] 范围的 double 图像
 MSE  = mean(err(:).^2);
-PSNR = 10 * log10(1 / MSE);         % 峰值信号强度 L_max = 1`)}
+PSNR = 10 * log10(1 / MSE);         % 峰值信号强度 L_max = 1`
+  }
+})}
 
 <h2 data-block-id="b-batch-learning-heading">2. 从物理建模走向数据驱动：基于学习的图像复原</h2>
 <p data-block-id="b-f76cddac92b143af">回顾本章前面的维纳滤波与约束最小二乘滤波，它们走的都是<strong>“模型驱动（Model-Based）”</strong>路线：先写出简洁的线性位置不变方程 $g = h * f + \eta$，再手工推导解析解。然而真实世界里的图像退化往往要复杂得多——比如夜景照片里既有随深度变化的非均匀运动模糊、镜头边缘像差，又有传感器非线性暗光噪声与 JPEG 压缩块效应，很难用一个精确的数学公式 $H(u,v)$ 全盘概括。</p>
 <p data-block-id="b-batch-learning-example">这自然引出了现代计算机视觉的另一主流范式——<strong>数据驱动与深度学习复原（Learning-Based Restoration）</strong>。它的基本逻辑可以用大家最熟悉的一元线性回归 $y = wx + b$ 来打比方：收集一大批成对的“退化输入图像 $g_i$”与“清晰真值图像 $f_i$”组成训练集，构建一个包含成百上千万可调权重参数 $\theta$ 的深度神经网络 $\Phi_\theta(\cdot)$，在训练阶段通过<strong>梯度下降法</strong>不断调整参数 $\theta$，最小化网络输出与清晰真值之间的误差损失：</p>
 ${formula('b-07131c1359fb4f23',H`\theta^*=\arg\min_\theta\sum_{i}\mathcal{L}\big(\Phi_\theta(g_i),\,f_i\big)`)}
 <p data-block-id="b-20a57875ec5346b9">训练完成后固定权重 $\theta^*$，在<strong>推理（Inference）阶段</strong>只需把一张新的模糊或含噪照片 $g_{\mathrm{new}}$ 送进网络前向计算一次，就能直接输出复原图像 $\hat{f} = \Phi_{\theta^*}(g_{\mathrm{new}})$（如今广泛应用的 <code>DnCNN</code>、<code>SwinIR</code>、<code>Restormer</code>、<code>NAFNet</code> 等开源复原模型均遵循这一框架）。不过数据驱动方法同样有其软肋：模型学到的规律高度依赖训练数据的退化分布——如果拿只在轻微高斯白噪声上训练出来的网络去处理真实的手机摩尔纹或剧烈运动模糊，效果往往会大打折扣；而且生成式复原模型在极度模糊区域“脑补”出的漂亮纹理（例如把远处模糊路牌上的文字猜错成别的笔画），在医学诊断与司法取证等严肃场景下更需要格外审慎对待。</p>
-${fullCode('b-batch-fit-full','展开 MATLAB 最小二乘参数拟合小示例（线性回归解析解）',H`% 给定三组配对的退化观测灰度 g 与清晰参考灰度 f，最小二乘拟合 f ≈ a*g + b
+${codeExample('b-batch-fit-full', {
+  title: '最小二乘线性参数拟合示例（A \\ f 解析解）',
+  matlab: {
+    filename: 'batch_fit_demo.m',
+    key: H`A = [g, ones(size(g))];             % 构造增广设计矩阵 [g, 1]
+theta = A \ f;                      % 最小二乘求解斜率 a 与截距 b
+pred  = A * theta;                  % 计算线性拟合预测值`,
+    full: H`% 给定三组配对的退化观测灰度 g 与清晰参考灰度 f，最小二乘拟合 f ≈ a*g + b
 g = [20; 40; 60];
 f = [30; 50; 70];
 A = [g, ones(size(g))];
 theta = A \ f;                      % 最小二乘求解 [a; b]
 pred  = A * theta;
 disp(table(g, f, pred));
-fprintf('拟合参数：斜率 a = %g，截距 b = %g\n', theta(1), theta(2));`)}
+fprintf('拟合参数：斜率 a = %g，截距 b = %g\n', theta(1), theta(2));`
+  }
+})}
 `));
