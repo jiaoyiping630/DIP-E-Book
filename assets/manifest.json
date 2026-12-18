@@ -360,14 +360,6 @@
     "bytes": 79467
   },
   {
-    "id": "C2-075-00",
-    "file": "C2-075-00.jpg",
-    "mime": "image/jpeg",
-    "label": "数字图像基础",
-    "sha256": "8c3202162b955125c6010e295d4fb67a32e7f33f91a691dc645f5a8caf4489b9",
-    "bytes": 32734
-  },
-  {
     "id": "C4-2-025-01",
     "file": "C4-2-025-01.png",
     "mime": "image/png",
@@ -1152,5 +1144,79 @@
     "mime": "image/png",
     "sha256": "d0afc5ca81bdef71005efd7cf74b898e5e8aa144408086e97c8e26afc25cef9c",
     "label": "真实建筑边缘处的拉普拉斯响应三维“谷—峰”地形图与零交叉剖面对照"
+  },
+  {
+    "id": "ch2-image-acquisition",
+    "file": "ch2-image-acquisition.png",
+    "mime": "image/png",
+    "sha256": "63e159b47484b155e7ce055a44418c4ce759b50b1d3cd2a7ef336cdeba2c42aa",
+    "label": "光学成像与数字化获取过程示意图（照明光源、光学成像系统、内部像平面与数字化采样阵列）"
+  },
+  {
+    "id": "ch2-ccd-chip",
+    "file": "ch2-ccd-chip.jpg",
+    "mime": "image/jpeg",
+    "label": "CCD 图像传感器芯片实物：陶瓷双列直插封装，中央深色窗口为二维感光像素阵列",
+    "sha256": "4f40cbc7890d8e9993095ea972cbc4a89afdc2713219ddb9cc63c14f8dd4d0c9",
+    "bytes": 55302,
+    "source_url": "https://commons.wikimedia.org/wiki/File:CCD_Image_sensor.jpg",
+    "source_name": "Wikimedia Commons (CC BY-SA 3.0)"
+  },
+  {
+    "id": "ch2-cmos-chip",
+    "file": "ch2-cmos-chip.jpg",
+    "mime": "image/jpeg",
+    "label": "CMOS 图像传感器芯片级封装（CSP）显微图：右侧为二维感光阵列，左侧同一硅片上直接集成片上读出与控制电路",
+    "sha256": "056385b433f6612cf8cd972c41e4a6217f6be0f0f59d0837f83c3f8a05b4fc69",
+    "bytes": 113217,
+    "source_url": "https://commons.wikimedia.org/wiki/File:CMOS_image_sensor_chip-scale_package_top.jpg",
+    "source_name": "Wikimedia Commons (CC BY-SA 4.0)"
+  },
+  {
+    "id": "ch2-quant-levels",
+    "file": "ch2-quant-levels.png",
+    "mime": "image/png",
+    "sha256": "1c2cf4e91dd2964a5746876cba6079ad3ec693264f71fe5ae9fa01b6c3a1185e",
+    "label": "不同量化比特位数（3/4/6/8 bit）对应的灰度级数（L = 8、16、64、256）与明暗阶梯过渡对照"
+  },
+  {
+    "id": "ch2-image-types",
+    "file": "ch2-image-types.png",
+    "mime": "image/png",
+    "label": "同一画面的四种常见数字图像表示：真彩色图（RGB）、带透明通道的 RGBA 图、8 位灰度图与二值图对比",
+    "sha256": "b1736071bd477dc4597f2eea12209b59b49a686253d4320c2659f67316d94b48",
+    "bytes": 843525
+  },
+  {
+    "id": "ch3-bird-three-ops",
+    "file": "ch3-bird-three-ops.png",
+    "mime": "image/png",
+    "label": "曝光不足的小鸟原图及三种简单变换算式（s = 255 − r、s = 2r、s = r / 2）的效果对比",
+    "sha256": "469f3417b87b17bd1643cd9af84b44bed12637b11e6b55b9d87cac9be27805c3",
+    "bytes": 531393
+  },
+  {
+    "id": "monet-sunrise",
+    "file": "monet-sunrise.jpg",
+    "mime": "image/jpeg",
+    "label": "莫奈《日出·印象》低对比度灰度测试图像",
+    "sha256": "ffdc469a9df0dc30abfd6ffc61b9cdca0db87217c68ad221c45a78ee4b557919",
+    "bytes": 32734
+  },
+  {
+    "id": "ch3-hist-four-types",
+    "file": "ch3-hist-four-types.png",
+    "mime": "image/png",
+    "label": "同一幅图像在偏暗、偏亮、低对比度与高对比度四种状态下的画面及对应灰度直方图对比",
+    "sha256": "4eaa877d29f23e3ff38a0f53ca7562614463282dad78a0d72bff93bd19c9c091",
+    "bytes": 423886
+  },
+  {
+    "id": "ch3-monet-stretch",
+    "file": "ch3-monet-stretch.png",
+    "mime": "image/png",
+    "label": "莫奈《日出·印象》以 128 为中心将灰度距离向外拉伸 2 倍前后的图像及灰度直方图对比",
+    "sha256": "47a3bb58a1e3a117c98b793064352011a9d23368d1c4f86635a18ef51a376544",
+    "bytes": 377374
   }
 ]

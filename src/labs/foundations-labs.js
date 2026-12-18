@@ -52,6 +52,106 @@ window.registerFoundationsLabs = function (A) {
     draw();
   };
 
+  // 2.2 坐标与局部灰度矩阵对应（四角特征鲜明的 64×64 测试图案）
+  initializers['coord-matrix-lab'] = section => {
+    const N = 64;
+    const r = mount(section, `<div class="controls"><div class="control" style="flex:1 1 auto"><label>快速跳至四角与中心核对坐标方位</label><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" id="cm-tl">左上 · 亮圆环</button><button type="button" id="cm-tr">右上 · 斜条纹</button><button type="button" id="cm-bl">左下 · 亮三角</button><button type="button" id="cm-br">右下 · 棋盘格</button><button type="button" id="cm-cc">中央 · 十字</button></div></div></div><div class="image-pair"><figure class="figure-stage"><span class="figure-label">64 × 64 四角方位特征图（点击任意像素）</span><canvas id="cm-img" width="256" height="256" style="width:100%;max-width:300px;margin:0 auto;aspect-ratio:1;image-rendering:pixelated;border:1px solid #cbd6ce;border-radius:4px" class="clickable" aria-label="四角方位特征灰度图"></canvas><figcaption>左上：同心亮圆环｜右上：45° 斜条纹｜左下：亮直角三角｜右下：黑白棋盘格</figcaption></figure><div class="figure-stage"><span class="figure-label" id="cm-mat-title">选中点周围 5 × 5 局部灰度矩阵</span><div id="cm-table-wrap" style="overflow-x:auto;margin-top:6px"></div><p class="note" style="margin-top:8px">矩阵行号从上到下递增、列号从左到右递增，与左图红框内像素的上下左右排布严格一致。</p></div></div><div id="cm-info" class="result-strip" aria-live="polite"></div>`);
+
+    // Construct crisp 64x64 grayscale pattern with unmistakable unique landmarks in all 4 corners + center
+    const gray = new Uint8Array(N * N);
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        let v = 42;
+        if (x < 32 && y < 32) {
+          // Top-Left: dark slate background (24) with bright white ring + bullseye center
+          const d = Math.hypot(x - 14, y - 14);
+          v = d < 3.4 ? 250 : (d >= 7.2 && d <= 10.6 ? 225 : 24);
+        } else if (x >= 32 && y < 32) {
+          // Top-Right: diagonal bright stripes
+          v = ((x + y) % 8) < 4 ? 235 : 55;
+        } else if (x < 32 && y >= 32) {
+          // Bottom-Left: bright solid right triangle in lower-left corner
+          const lx = x - 5, ly = y - 37;
+          v = (lx >= 0 && ly >= 0 && lx <= ly && ly <= 21) ? 240 : 68;
+        } else {
+          // Bottom-Right: crisp 4x4 checkerboard
+          v = (((Math.floor((x - 32) / 4) + Math.floor((y - 32) / 4)) % 2) === 0) ? 245 : 30;
+        }
+        // Subtle quadrant separator lines
+        if (x === 31 || x === 32 || y === 31 || y === 32) v = 135;
+        // Center diamond/cross landmark
+        if (Math.abs(x - 32) <= 6 && Math.abs(y - 32) <= 6) {
+          v = (Math.abs(x - 32) <= 1 || Math.abs(y - 32) <= 1) ? 255 : 95;
+        }
+        gray[y * N + x] = v;
+      }
+    }
+
+    let sel = {row: 14, col: 14};
+
+    function render() {
+      const cv = g(r, 'cm-img'), ctx = cv.getContext('2d'), S = 256, scale = S / N;
+      const off = document.createElement('canvas');
+      off.width = off.height = N;
+      const octx = off.getContext('2d'), imd = octx.createImageData(N, N);
+      for (let i = 0; i < N * N; i++) {
+        imd.data[i * 4] = imd.data[i * 4 + 1] = imd.data[i * 4 + 2] = gray[i];
+        imd.data[i * 4 + 3] = 255;
+      }
+      octx.putImageData(imd, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, S, S);
+      ctx.drawImage(off, 0, 0, S, S);
+
+      // Draw 5x5 orange highlight frame & center pixel crosshair
+      const r0 = Math.max(0, Math.min(N - 5, sel.row - 2));
+      const c0 = Math.max(0, Math.min(N - 5, sel.col - 2));
+      ctx.strokeStyle = '#ef6c2f';
+      ctx.lineWidth = 2.2;
+      ctx.strokeRect(c0 * scale + 0.5, r0 * scale + 0.5, 5 * scale - 1, 5 * scale - 1);
+      ctx.strokeStyle = '#18d4c4';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(sel.col * scale + 0.5, sel.row * scale + 0.5, scale - 1, scale - 1);
+
+      // Build 5x5 local numeric table
+      let html = '<table class="data-table" style="min-width:0;text-align:center;font-variant-numeric:tabular-nums"><thead><tr><th>行 \\ 列</th>';
+      for (let dc = 0; dc < 5; dc++) html += `<th style="text-align:center">${c0 + dc}</th>`;
+      html += '</tr></thead><tbody>';
+      for (let dr = 0; dr < 5; dr++) {
+        const rr = r0 + dr;
+        html += `<tr><th style="text-align:center">${rr}</th>`;
+        for (let dc = 0; dc < 5; dc++) {
+          const cc = c0 + dc, val = gray[rr * N + cc], isCenter = (rr === sel.row && cc === sel.col);
+          const bg = isCenter ? '#d95f30' : `rgb(${val},${val},${val})`;
+          const fg = isCenter ? '#ffffff' : (val < 128 ? '#f4f7f5' : '#1b2c2a');
+          html += `<td style="background:${bg};color:${fg};font-weight:${isCenter ? '700' : '500'};padding:7px 6px;border:1px solid #d4ded8">${val}</td>`;
+        }
+        html += '</tr>';
+      }
+      html += '</tbody></table>';
+      g(r, 'cm-table-wrap').innerHTML = html;
+
+      const val = gray[sel.row * N + sel.col];
+      const quad = (sel.row < 32 ? '上' : '下') + (sel.col < 32 ? '左' : '右') + '区域';
+      g(r, 'cm-mat-title').textContent = `局部 5 × 5 灰度矩阵（行 ${r0}~${r0 + 4}，列 ${c0}~${c0 + 4}）`;
+      g(r, 'cm-info').textContent =
+        `当前位于【${quad}】｜0 起算（Python/NumPy）：I[${sel.row}, ${sel.col}] = ${val} ｜ ` +
+        `1 起算（MATLAB）：I(${sel.row + 1}, ${sel.col + 1}) = ${val}。留意：右上角行号小、列号大；左下角行号大、列号小，与矩阵排布方位一一对应。`;
+      done(r, [sel.row, sel.col, val]);
+    }
+
+    g(r, 'cm-img').onclick = e => {
+      const box = e.currentTarget.getBoundingClientRect();
+      const col = C.clamp(Math.floor((e.clientX - box.left) * N / box.width), 0, N - 1);
+      const row = C.clamp(Math.floor((e.clientY - box.top) * N / box.height), 0, N - 1);
+      sel = {row, col};
+      render();
+    };
+    const presets = [['cm-tl', 14, 14], ['cm-tr', 12, 50], ['cm-bl', 51, 13], ['cm-br', 48, 48], ['cm-cc', 32, 32]];
+    for (const [id, row, col] of presets) g(r, id).onclick = () => { sel = {row, col}; render(); };
+    render();
+  };
+
   // Standard 256-entry colormaps matching MATLAB jet(256), hot(256), parula-like
   function buildColormap(kind) {
     const lut = new Uint8Array(256 * 3);

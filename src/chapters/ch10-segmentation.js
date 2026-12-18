@@ -245,7 +245,7 @@ ${cf('b-ch10-lap-terrain','laplacian-valley-peak','真实建筑屋檐边缘处�
 ${lab('log-dog-lab','Marr-Hildreth 零交叉实验：平滑尺度 σ 与跨零门限','仅保留高斯平滑尺度 σ 与跨零幅值门限比例两个核心控件，在真实建筑图像上实时观察拉普拉斯谷—峰响应与零交叉边缘变化。')}
 
 <h2 data-block-id="b-ch10-log-heading">2. 卷积结合律与高斯拉普拉斯（LoG）：墨西哥草帽算子</h2>
-<p data-block-id="b-ch10-log-assoc">回顾上面 Marr-Hildreth 的前两步：先把图像 $f$ 与高斯核 $G_\sigma$ 卷积，再把结果与拉普拉斯核 $L$ 卷积，写成 $(f * G_\sigma) * L$。借助第 3.6 节的<strong>卷积结合律</strong>，可以把“高斯平滑”与“拉普拉斯求导”预先合并成一步——先求高斯核的拉普拉斯导数，再只与原图做一次卷积，这就是<strong>高斯拉普拉斯（Laplacian of Gaussian, LoG）</strong>算子：</p>
+<p data-block-id="b-ch10-log-assoc">回顾上面 Marr-Hildreth 的前两步：先把图像 $f$ 与高斯核 $G_\sigma$ 卷积，再把结果与拉普拉斯核 $L$ 卷积，写成 $(f * G_\sigma) * L$。借助第 3-2.1 节的<strong>卷积结合律</strong>，可以把“高斯平滑”与“拉普拉斯求导”预先合并成一步——先求高斯核的拉普拉斯导数，再只与原图做一次卷积，这就是<strong>高斯拉普拉斯（Laplacian of Gaussian, LoG）</strong>算子：</p>
 ${formula('b-d5fedd56945b448a',H`(f * G_\sigma) * L = f * (G_\sigma * L) \;\Longleftrightarrow\; \nabla^2(G_\sigma * f) = (\nabla^2 G_\sigma) * f`)}
 <p data-block-id="b-ch10-log-deriv-lead">对二维高斯函数 $G_\sigma(x,y) = \exp\!\bigl(-\frac{x^2+y^2}{2\sigma^2}\bigr)$（或带归一化系数 $\frac{1}{2\pi\sigma^2}$）分别求关于 $x$ 与 $y$ 的二阶偏导并相加，即可得到 LoG 核的解析公式：</p>
 ${formula('b-ch10-log-formula',H`\nabla^2 G_\sigma(x,y) = \frac{\partial^2 G_\sigma}{\partial x^2} + \frac{\partial^2 G_\sigma}{\partial y^2} = \left(\frac{x^2 + y^2 - 2\sigma^2}{\sigma^4}\right) e^{-\frac{x^2 + y^2}{2\sigma^2}}`,'当 r² = x² + y² = 2σ² 时恰好为零，故中心主瓣的过零圆直径严格等于 2√2 σ；核内所有系数积分总和严格为 0。')}

@@ -1,9 +1,8 @@
-/* 第 4 章：频率域滤波 */
+/* 第 4-2 章：图像的频率域滤波 */
 'use strict';
 
-cp('4','0','ch4-intro','频率域滤波导读','空间—频率变换闭环 · 正交分解、频谱判读与补零滤波',reading(H`
-<p data-block-id="b-ch4-intro-lead">第 3 章的所有运算都直接在像素网格 $(x,y)$ 上调灰度或滑窗口，直观好懂；初学第 4 章时，许多同学心里都会冒出一个疑问：<strong>“既然空间域滑窗卷积就能做平滑和锐化，为什么还要费力气把图像变到看不见摸不着的频率域去处理？”</strong></p>
-<p data-block-id="b-ch4-intro-why">不妨想两个空间域很难下手的真实场景：第一，如果整张照片被周期性的扫描横纹或摩尔纹污染，条纹铺满每一个角落，空间域的小窗口走到哪儿都分不清条纹和景物；可一旦换到频率域，整片规则条纹会自动浓缩成频谱上孤立的几颗亮星，抹掉亮星再变回来，条纹便应声消失（第 5.3 节）。第二，空间域用大尺寸核（如 $43\times 43$）做卷积要逐像素做上千次乘加，而在频率域里，<strong>繁琐的二维卷积直接变成了同位置逐元素相乘</strong>！这种“先借傅里叶变换绕道频率域按快慢筛分量，再逆变换回空间域”的思路，就是<strong>频率域滤波</strong>的核心逻辑：</p>
+cp('4-2','0','ch4-2-intro','图像的频率域滤波导读','二维频谱判读 · 卷积定理与补零规范 · 六步低通与高通滤波',reading(H`
+<p data-block-id="b-ch4-intro-why">有了第 4-1 章的一维傅里叶基础，现在我们正式把镜头转向二维数字图像，回答初学者最常问的问题：<strong>“既然第 3-2 章空间域滑窗卷积就能做平滑和锐化，为什么还要费力气把图像变到频率域去处理？”</strong>想两个典型场景就明白：第一，面对铺满全图的周期扫描条纹或摩尔纹，空间小窗口束手无策，而在二维频谱上整片条纹会浓缩成孤立的几颗亮星，精准挖除即可复原（第 5.3 节）；第二，空间域用大核（如 $43\times 43$）卷积计算量惊人，而在频率域里<strong>繁琐的二维卷积直接化作同位置逐元素相乘</strong>！这种“借二维 FFT 绕道频率域按快慢筛分量，再逆变换回空间域”的闭环，正是本章的核心主线：</p>
 
 <figure data-block-id="b-ch4-intro-svg" data-block-kind="object" class="reading-figure">
 <svg viewBox="0 0 740 166" style="width:100%;max-width:730px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="空间域卷积与频率域逐点相乘的绕道等价闭环框图">
@@ -27,7 +26,7 @@ cp('4','0','ch4-intro','频率域滤波导读','空间—频率变换闭环 · �
 
     <!-- Bottom direct convolution arrow -->
     <line x1="162" y1="122" x2="572" y2="122" stroke="#8b9a92" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ch4-arr-muted)"/>
-    <text x="370" y="142" font-size="11" fill="#6b7c74">第 3 章空间域直接滑动窗口卷积：(f * h)(x, y)</text>
+    <text x="370" y="142" font-size="11" fill="#6b7c74">第 3-2 章空间域直接滑动窗口卷积：(f * h)(x, y)</text>
 
     <!-- Top Frequency Detour -->
     <path d="M91,96 L91,42 L196,42" fill="none" stroke="#176d67" stroke-width="2" marker-end="url(#ch4-arr)"/>
@@ -50,201 +49,29 @@ cp('4','0','ch4-intro','频率域滤波导读','空间—频率变换闭环 · �
 <figcaption>本章核心闭环：借助二维卷积定理，将空间域复杂的滑动乘加转化为频率域直观的逐元素相乘</figcaption>
 </figure>
 
-<h2 data-block-id="b-ch4-intro-roadmap">从一维正弦波到二维图像滤波的五步阶梯</h2>
-<p data-block-id="b-ch4-intro-p1">为了让没有信号处理背景的同学也能顺畅走通上面的闭环，本章没有一上来就抛二维大公式，而是拆成五级平缓的台阶：</p>
-<p data-block-id="b-ch4-intro-p2"><strong>第一级：建立“正交投影”直觉与采样频谱观（<a href="#fourier-series">4.1</a>–<a href="#dft">4.2 节</a>）</strong>。4.1 节从用正弦波叠加合成方波出发，用“三维几何向量点乘求坐标”类比傅里叶系数求解，并解释空间采样为何会令频谱周期重复、采样过稀为何会引发无法事后消除的<strong>混叠（Aliasing）</strong>；4.2 节落到计算机真正执行的有限长<strong>离散傅里叶变换（DFT）</strong>与快速算法 <strong>FFT</strong>，通过四点序列手算把复数实虚部、振幅与初相位彻底算透。</p>
-<p data-block-id="b-ch4-intro-p3"><strong>第二级：学会“看谱识图”（<a href="#spectrum">4.3 节</a>）</strong>。跨入二维图像后，频谱上的每一个坐标 $(u,v)$ 都对应一幅特定疏密和朝向的<strong>二维平面条纹波</strong>。理解为什么直接画 $|F|$ 只见一颗白点而必须做 $\log(1+|F|)$ 对数拉伸，为什么要用 <code>fftshift</code> 把分散在四角的低频搬到画面正中央，以及为什么<strong>幅度谱只管每种条纹有多强、相位谱才决定物体的轮廓边缘出现在哪里</strong>。</p>
-<p data-block-id="b-ch4-intro-p4"><strong>第三级：打通补零规范与频域高低通滤波器（<a href="#frequency-padding">4.4</a>–<a href="#frequency-filters">4.5 节</a>）</strong>。4.4 节揭示初学者最常踩的坑——DFT 默认图像周期循环平铺，不补零直接相乘会让左右上下边缘互相“串色”，因此必须先补零隔开相邻周期；4.5 节在此基础上总结出标准的<strong>六步频域滤波流程</strong>，系统对比理想、巴特沃斯与高斯低通/高通滤波器，并反推回空间域看清“一刀切”的理想滤波器为何会激发出明暗交替的<strong>振铃波纹（Ringing）</strong>。</p>
+<h2 data-block-id="b-ch4-2-intro-roadmap">全章三节如何打通二维频域滤波闭环？</h2>
+<p data-block-id="b-ch4-intro-p3"><strong>第一步：学会“看谱识图”（<a href="#spectrum">4-2.1 节</a>）</strong>。二维频谱上的每一个坐标 $(u,v)$ 都对应一幅特定疏密和朝向的<strong>二维平面条纹波</strong>。理解为什么直接画 $|F|$ 只见一颗白点而必须做 $\log(1+|F|)$ 对数拉伸，为什么要用 <code>fftshift</code> 或空域乘 $(-1)^{x+y}$ 把分散在四角的低频搬到画面正中央，以及为什么<strong>幅度谱只管每种条纹有多强、相位谱才决定物体的轮廓边缘出现在哪里</strong>。</p>
+<p data-block-id="b-ch4-intro-p4"><strong>第二步：掌握卷积定理与补零规范（<a href="#frequency-padding">4-2.2 节</a>）</strong>。揭示初学者最常踩的坑——DFT 默认图像周期循环平铺，不补零直接频域相乘会让左右上下边缘互相“串色”（循环卷积交叠误差），因此滤波前必须先补零隔开相邻周期。</p>
+<p data-block-id="b-ch4-2-intro-p3"><strong>第三步：走通六步频域滤波与高低通滤波器设计（<a href="#frequency-filters">4-2.3 节</a>）</strong>。总结标准的<strong>六步频域滤波骨架</strong>，系统对比理想、巴特沃斯与高斯低通/高通滤波器，并反推回空间域看清“一刀切”的理想滤波器为何会激发出明暗交替的<strong>振铃波纹（Ringing）</strong>。</p>
 
-<h2 data-block-id="b-ch4-intro-goals">本章核心掌握目标</h2>
+<h2 data-block-id="b-ch4-2-intro-goals">本章核心掌握目标</h2>
 <ul>
-  <li data-block-id="b-ch4-goal-1">能用正交基内积投影解释 DFT 系数的物理意义，独立完成 4 点序列 DFT 手算以及直流分量、最高频分量的快速判读。</li>
   <li data-block-id="b-ch4-goal-2">掌握二维频谱中心化（空域乘 $(-1)^{x+y}$ 与频域 <code>fftshift</code> 二选一）、对数显示、旋转同步性以及相位谱的主导作用。</li>
   <li data-block-id="b-ch4-goal-3">理解循环卷积交叠误差的成因，能写出最小补零尺寸条件 $P \ge A+C-1,\; Q \ge B+D-1$ 及频域滤波的完整六步流程。</li>
   <li data-block-id="b-ch4-goal-4">掌握理想、巴特沃斯与高斯低通/高通传递函数的特性差异，能从空间域 $\operatorname{sinc}$ 旁瓣角度解释理想滤波器的振铃效应。</li>
 </ul>
 
-<h2 data-block-id="b-ch4-qp-heading">要点速览</h2>
-<ul class="quick-points" data-block-id="b-ch4-qp-list">
-  <li><strong>四类傅里叶变换与采样混叠</strong>：傅里叶级数对应连续周期信号；令周期趋于无穷过渡为连续傅里叶变换；离散等间隔采样（DTFT）使原频谱以采样率 $f_s=1/\Delta T$ 周期性无穷复制，满足 $f_s \ge 2f_{\max}$ 时副本分离不混叠；DFT 则是复数域到复数域的可逆离散线性变换。<a class="qp-ref" href="#fourier-series">4.1 节</a><a class="qp-ref" href="#dft">4.2 节</a></li>
-  <li><strong>一维 DFT 手算速记</strong>：$X[k]=\sum_{n=0}^{N-1} x[n]e^{-j2\pi kn/N}$，牢记欧拉公式 $e^{j\pi}=-1$ 及两个高频特例——直流分量 $X[0]=\sum x[n]$，奈奎斯特高频 $X[N/2]=\sum (-1)^n x[n]$；对 $N=4$ 序列，$k=1$ 权重依次为 $[1,-j,-1,j]$；<strong>实部（cos）与虚部（sin）共同决定幅值与相位</strong>，绝非各自单独决定。<a class="qp-ref" href="#dft">4.2 节</a></li>
-  <li><strong>二维频谱核心性质</strong>：直流项 $F(0,0)=\sum\sum f(x,y)=MN\bar{f}$（非负图像通常在直流处幅值最大，而非在 $(N/2,N/2)$ 最高频处最大）；实值图像频谱具有<strong>共轭中心对称性</strong> $F(-u,-v)=F^*(u,v)$；空间旋转 $\theta_0$ 使频谱同向旋转 $\theta_0$；<strong>相位谱外观虽不直观，却承载物体位置与轮廓结构，至关重要</strong>。<a class="qp-ref" href="#spectrum">4.3 节</a></li>
-  <li><strong>中心化、对数显示与功率谱防坑</strong>：偶数尺寸图像空间乘 $(-1)^{x+y}=e^{j\pi(x+y)}$ 等价于频谱沿两维各移半周期（与 <code>fftshift</code> 互换四象限同效）；可视化幅度谱须用 $\log(1+|F|)$ 压缩动态范围；功率谱定义为 $|F|^2 = \mathrm{abs}(F)^2 = \Re(F)^2+\Im(F)^2 = F\cdot F^*$，<strong>切勿错写成复数平方 <code>F.^2</code></strong>。<a class="qp-ref" href="#spectrum">4.3 节</a></li>
-  <li><strong>卷积定理与补零（Zero-padding）的根本目的</strong>：空域卷积 $\leftrightarrow$ 频域相乘、空域相乘 $\leftrightarrow$ 频域卷积；频域滤波前把 $M\times N$ 图像补零扩至 $2M\times 2N$，核心目的是<strong>消除 DFT 循环卷积引起的交叠误差（Wraparound Error）</strong>，而非凑 2 的幂次；若由小空间核构造频域传递函数，须将其补零至与图像同尺寸再做 FFT。<a class="qp-ref" href="#frequency-padding">4.4 节</a></li>
-  <li><strong>六步频域滤波、高低通互补与振铃效应</strong>：补零 $\to$ 中心化 FFT $\to$ 构造实值中心对称传递函数 $H(u,v)$ $\to$ 逐点相乘 $G=H\cdot F$ $\to$ 去中心化 <code>ifftshift</code> 后 <code>real(ifft2)</code> $\to$ 裁剪回 $M\times N$；高通与低通互补 $H_{\mathrm{HP}}=1-H_{\mathrm{LP}}$；<strong>理想低通（ILPF）因频域断崖截断对应空域振荡 $\operatorname{sinc}$ 旁瓣，最易产生振铃效应</strong>，高斯低通（GLPF）无振铃，巴特沃斯（BLPF）阶数越高振铃越明显。<a class="qp-ref" href="#frequency-filters">4.5 节</a></li>
+<h2 data-block-id="b-ch4-2-qp-heading">要点速览</h2>
+<ul class="quick-points" data-block-id="b-ch4-2-qp-list">
+  <li><strong>二维频谱核心性质</strong>：直流项 $F(0,0)=\sum\sum f(x,y)=MN\bar{f}$（常规非负图像在直流处幅值最大，而非在 $(N/2,N/2)$ 最高频处最大）；实值图像频谱具有<strong>共轭中心对称性</strong> $F(-u,-v)=F^*(u,v)$；空间旋转 $\theta_0$ 使频谱同向旋转 $\theta_0$；<strong>相位谱外观虽不直观，却承载物体位置与轮廓结构，至关重要</strong>。<a class="qp-ref" href="#spectrum">4-2.1 节</a></li>
+  <li><strong>中心化、对数显示与功率谱防坑</strong>：偶数尺寸图像空间乘 $(-1)^{x+y}=e^{j\pi(x+y)}$ 等价于频谱沿两维各移半周期（与 <code>fftshift</code> 互换四象限同效）；可视化幅度谱须用 $\log(1+|F|)$ 压缩动态范围；功率谱定义为 $|F|^2 = \mathrm{abs}(F)^2 = \Re(F)^2+\Im(F)^2 = F\cdot F^*$，<strong>切勿错写成复数平方 <code>F.^2</code></strong>。<a class="qp-ref" href="#spectrum">4-2.1 节</a></li>
+  <li><strong>卷积定理与补零（Zero-padding）的根本目的</strong>：空域卷积 $\leftrightarrow$ 频域相乘、空域相乘 $\leftrightarrow$ 频域卷积；频域滤波前把 $M\times N$ 图像补零扩至 $2M\times 2N$，核心目的是<strong>消除 DFT 循环卷积引起的交叠误差（Wraparound Error）</strong>，而非凑 2 的幂次；若由小空间核构造频域传递函数，须将其补零至与图像同尺寸再做 FFT。<a class="qp-ref" href="#frequency-padding">4-2.2 节</a></li>
+  <li><strong>六步频域滤波、高低通互补与振铃效应</strong>：补零 $\to$ 中心化 FFT $\to$ 构造实值中心对称传递函数 $H(u,v)$ $\to$ 逐点相乘 $G=H\cdot F$ $\to$ 去中心化 <code>ifftshift</code> 后 <code>real(ifft2)</code> $\to$ 裁剪回 $M\times N$；高通与低通互补 $H_{\mathrm{HP}}=1-H_{\mathrm{LP}}$；<strong>理想低通（ILPF）因频域断崖截断对应空域振荡 $\operatorname{sinc}$ 旁瓣，最易产生振铃效应</strong>，高斯低通（GLPF）无振铃，巴特沃斯（BLPF）阶数越高振铃越明显。<a class="qp-ref" href="#frequency-filters">4-2.3 节</a></li>
 </ul>
 ${callout('b-ch4-intro-note','编程与符号约定','本章讨论的频率域滤波器 H(u,v) 均为非负实值中心对称矩阵（只按比例缩放各频点模长，不改变相位）。编写 MATLAB / Python 代码时务必保持移位配对：正变换后用 fftshift 将零频移至中心与 H 相乘，逆变换 ifft2 前必须先调用 ifftshift 还原至四角，最后取 real 消除浮点舍入虚部并裁剪左上角 M×N 原图区域。')}
 `));
 
-cp('4','1','fourier-series','离散傅里叶变换的理论基础','傅里叶级数展开 · 连续与离散时间变换 · 采样混叠与 DFT',reading(H`
-<p data-block-id="b-5594bbcb201c4425">频率域图像处理从一个奇妙又朴素的想法出发：<strong>无论一个信号看起来多么复杂曲折，能不能把它拆解成若干个简单正弦波、余弦波的叠加？</strong>如果能拆开，原本在像素网格上纠缠不清的周期条纹、柔和背景与锐利边缘，就会按“变化快慢（频率）”各就各位。本节从<strong>连续周期信号的傅里叶级数分解</strong>出发，依次过渡到连续傅里叶变换（FT）、离散时间傅里叶变换（DTFT），直至本章将广泛用于数字图像的<strong>离散傅里叶变换（DFT）</strong>。</p>
-${callout('b-ch4-reading-guide','阅读路标：如何轻松跨过数学门槛？','初次接触傅里叶体系的同学不必在连续积分细节上纠结。第一遍阅读只需抓牢三个核心直觉：① 求频率系数本质上就是像三维向量求坐标一样做“正交基内积投影”；② 对连续图像做空间采样，会导致频谱周期性重复（采样太稀就会混叠）；③ 有限像素阵列最终使用的是求和形式的 DFT。')}
-<h2 data-block-id="b-fourier-series-heading">1. 傅里叶级数：用平滑正弦波拼出锐利方波</h2>
-<p data-block-id="b-fourier-series-intro">法国数学家傅里叶指出，任何满足基本可积条件的周期为 $T$ 的信号 $f(t)$，都可以表示为不同频率的正弦波与余弦波之和。哪怕是棱角分明、瞬间跳变的理想方波，只要把基波与更高倍频的奇次谐波一项项叠加上去，也能越来越逼近它的形状。在下方实验中拖动滑块增加谐波项数：左侧绿色曲线是累加合成波形，右侧频率域窗口中的每一根竖线代表一个参与叠加的频率分量，谱线的高度就可以直接理解为对应正弦波的幅值。</p>
-${lab('fourier-series-lab','用正弦奇次谐波逐步合成方波','从 1 项谐波逐步拖到 15 项，观察左侧平台段如何逐渐变平、跳变边缘如何变陡（留意跳变角点附近始终残留约 9% 的吉布斯过冲），以及右侧频谱线的衰减规律。')}
-<p data-block-id="b-fourier-series-formula-intro">数学上，周期为 $T$（基波角频率 $\omega_0 = 2\pi/T$）的信号 $f(t)$，其傅里叶级数展开形式写作：</p>
-${formula('b-fourier-series-formula',H`f(t)=a_0+\sum_{k=1}^{\infty}\left[a_k\cos(k\omega_0t)+b_k\sin(k\omega_0t)\right],\qquad \omega_0=\frac{2\pi}{T}`)}
-<p data-block-id="b-fourier-series-coefficients-intro">上式将 $f(t)$ 拆成了直流均值 $a_0$、各阶余弦分量（权重为 $a_k$）与各阶正弦分量（权重为 $b_k$）的总和。<strong>那么面对一条混在一起的信号曲线 $f(t)$，怎么把每个频率各自的系数 $a_k, b_k$ 单独算出来？</strong></p>
-<p data-block-id="rev-20261108-projection-primer">不妨用大家最熟悉的<strong>三维几何向量</strong>打一个通透的比方：空间向量 $\mathbf{n}=(3,4,5)=3\mathbf{i}+4\mathbf{j}+5\mathbf{k}$，为什么它在 $\mathbf{i}=(1,0,0)$ 轴上的坐标恰好是 $3$？因为三个坐标轴两两垂直正交（$\mathbf{i}\cdot\mathbf{j}=\mathbf{i}\cdot\mathbf{k}=0$，且 $\mathbf{i}\cdot\mathbf{i}=1$），只要拿 $\mathbf{n}$ 和基向量 $\mathbf{i}$ 做一次<strong>点乘（对应分量相乘再相加）</strong>，$\mathbf{j}$ 和 $\mathbf{k}$ 方向自动抵消为 $0$，立刻筛出坐标 $\mathbf{n}\cdot\mathbf{i}=3$！再看离散四点小向量：令 $u=[1,1,1,1]$、$v=[1,-1,1,-1]$，逐项相乘之和为 $1-1+1-1=0$（正交），各自平方和（模长平方）均为 $4$；要分解信号 $x=[1,2,4,4]$，只需拿 $x$ 分别和 $u, v$ 逐项相乘求和再除以 $4$，便算出它在两个基上的展开系数 $(1+2+4+4)/4 = 11/4$ 与 $(1-2+4-4)/4 = -1/4$。</p>
-<p data-block-id="b-fourier-series-projection">把“有限维向量的逐项相乘求和”推广到“连续函数在一个周期 $T$ 内的乘积积分”，三角恒等式保证了基函数族 $\{1, \cos(k\omega_0 t), \sin(k\omega_0 t)\}$ 在一个完整周期上同样<strong>两两正交</strong>（不同频率或正余弦相乘在一个周期内正负面积恰好完全抵消为 $0$；常数基 $1$ 的平方积分为 $T$，$\cos$ 与 $\sin$ 的平方积分为 $T/2$）。于是求傅里叶系数本质上就是<strong>把信号 $f(t)$ 向各个正余弦基信号做正交投影</strong>：</p>
-${formula('b-fourier-series-coefficients',H`a_0=\frac1T\int_0^T f(t)\,dt,\qquad a_k=\frac2T\int_0^T f(t)\cos(k\omega_0t)\,dt,\qquad b_k=\frac2T\int_0^T f(t)\sin(k\omega_0t)\,dt\quad(k\ge1)`)}
-${disclosure('复数与欧拉公式：把正弦和余弦合二为一',H`<p data-block-id="rev-20261108-complex-primer">每次都分开写 $\cos$ 和 $\sin$ 两串公式显得有些繁琐。借助欧拉公式 $e^{j\theta}=\cos\theta+j\sin\theta$（其中虚数单位满足 $j^2=-1$），一个复数 $R+jI$ 可以同时装下余弦与正弦两路正交分量：其模长 $\sqrt{R^2+I^2}$ 给出合成振幅，辐角 $\operatorname{atan2}(I,R)$ 给出初相位。将 $\cos\theta=(e^{j\theta}+e^{-j\theta})/2$ 与 $\sin\theta=(e^{j\theta}-e^{-j\theta})/(2j)$ 代入傅里叶级数，就能合并成极其简洁的复指数形式：$f(t)=\sum_{n=-\infty}^{\infty}c_n e^{j n\omega_0 t}$，其中复系数 $c_n=\frac{1}{T}\int_{-T/2}^{T/2}f(t)e^{-j n\omega_0 t}\,dt$（正负下标 $c_n$ 与 $c_{-n}$ 互为共轭，成对合起来正好还原一个实正弦波）。</p>`)}
-<h2 data-block-id="b-fourier-transform-heading">2. 从傅里叶级数到连续傅里叶变换（FT）</h2>
-<p data-block-id="b-fourier-transform-intro">现实中的一张照片并不是无限循环的周期信号，怎么把傅里叶级数推广到非周期信号？思路很巧妙：在脉冲两侧不断补零，把重复周期 $T$ 越拉越长，直至 $T\to\infty$。随着 $T$ 增大，相邻谐波的频率间隔 $\Delta\omega = 2\pi/T$ 越来越密；虽然单个级数系数 $c_k$ 因除以了 $T$ 而按比例变小，但乘上周期后的量 $T\cdot c_k$ 却始终稳稳落在同一条固定的包络曲线上——当 $T\to\infty$ 时，离散谱线最终连成一片连续的频率函数，这就是<strong>连续傅里叶变换（FT）</strong>：</p>
-${formula('b-fourier-transform-formula',H`F(\omega)=\int_{-\infty}^{\infty}f(t)e^{-j\omega t}\,dt,\qquad f(t)=\frac{1}{2\pi}\int_{-\infty}^{\infty}F(\omega)e^{j\omega t}\,d\omega`)}
-${lab('fourier-transform-lab','周期拉长时离散谱线如何过渡为连续傅里叶变换','拖动滑块增大两个矩形脉冲之间的补零间隔（即增大周期 T）：上图展示级数系数 cₖ，下图展示乘以 T 后的采样点 T·cₖ 如何越来越密集地铺满连续变换曲线 F(ω)。')}
-<h2 data-block-id="b-dtft-heading">3. 采样对频谱做了什么？——冲激串、DTFT 与混叠</h2>
-<p data-block-id="b-sampling-motivation">第二章我们知道，数字图像是对连续光场信号做<strong>空间采样</strong>获取的。为了研究数字图像的频率特性，一个绕不开的核心问题是：<strong>“每隔固定间隔采一个点”这个动作，究竟会对原信号的频谱带来什么变化？</strong>下面分四步清晰地揭开谜底：</p>
-<p data-block-id="b-impulse-sampling-text"><strong>第一步（用冲激串描述采样）</strong>：单位冲激函数 $\delta(t)$ 只在 $t=0$ 处无穷窄地跃起且积分面积为 $1$，与任意信号相乘积分能精准“筛”出该时刻的函数值。用时间间隔为 $T_s$ 的无穷冲激串 $p(t)=\sum_{n=-\infty}^{\infty}\delta(t-nT_s)$ 乘以连续信号 $f(t)$，就得到了采样信号：</p>
-${formula('b-sampled-signal-formula',H`f_s(t)=f(t)p(t)=\sum_{n=-\infty}^{\infty}f(nT_s)\,\delta(t-nT_s),\qquad x[n]=f(nT_s)`)}
-<p data-block-id="b-impulse-transform-text"><strong>第二步（冲激串自身的傅里叶变换）</strong>：数学上可以证明，时间间隔为 $T_s$ 的周期冲激串，其傅里叶变换在频率域<strong>依然是一串等间隔的冲激串</strong>，且频率间隔恰好是采样率 $f_s = 1/T_s$（若用角频率表示则为 $\Omega_s = 2\pi/T_s$）：</p>
-${formula('b-impulse-transform-formula',H`\mathcal F\{\delta(t)\}=1,\qquad P(\Omega)=\mathcal F\{p(t)\}=\frac{2\pi}{T_s}\sum_{m=-\infty}^{\infty}\delta(\Omega-m\Omega_s)`)}
-<p data-block-id="b-sampling-convolution-text"><strong>第三步（借助卷积定理架桥）</strong>：傅里叶分析中有一条极其重要的<strong>卷积定理</strong>（4.4 节将在二维图像上专门运用它）：空间/时间域的卷积对应频率域的逐点相乘；对称地，<strong>时间域的逐点相乘对应频率域的卷积</strong>：</p>
-${formula('b-sampling-convolution-formula',H`\mathcal F\{f*h\}=F(\Omega)H(\Omega),\qquad \mathcal F\{f\cdot p\}=\frac{1}{2\pi}\big(F*P\big)(\Omega)`)}
-<p data-block-id="b-spectrum-copies-text"><strong>第四步（得出核心结论：频谱的无穷周期复制！）</strong>：因为采样 $f_s = f\cdot p$ 是时域相乘，它的频谱 $F_s(\Omega)$ 就是原信号频谱 $F(\Omega)$ 与频域冲激串 $P(\Omega)$ 做卷积。而任何函数与一个平移冲激 $\delta(\Omega - m\Omega_s)$ 做卷积，效果就是把该函数原封不动地搬移到 $m\Omega_s$ 处！于是，<strong>离散采样后的频谱，变成了原连续频谱每隔采样率 $f_s$（或角频率 $\Omega_s$）无限重复排列的周期拷贝</strong>：</p>
-${formula('b-spectrum-copies-formula',H`F_s(\Omega)=\frac{1}{T_s}\sum_{m=-\infty}^{\infty}F(\Omega-m\Omega_s),\qquad X(e^{j\omega})=\sum_{n=-\infty}^{\infty}x[n]e^{-j\omega n}`)}
-<p data-block-id="b-dtft-sampling-intro">上式右端直接写成离散样本 $x[n]$ 的求和，就是<strong>离散时间傅里叶变换（DTFT）</strong>，它的频率变量连续但频谱以 $2\pi$（对应物理频率 $f_s$）为周期无限循环。这幅“周期拷贝图景”瞬间解释了第二章采样不足造成的锯齿与摩尔纹：设原信号包含的最高频率为 $\mu_{\max}$，如果采样率足够高（$f_s > 2\mu_{\max}$，即著名的<strong>奈奎斯特采样定理</strong>），各个三角形频谱副本之间井水不犯河水，总能用低通滤波器完美还原原信号；一旦采样太稀疏导致 $f_s < 2\mu_{\max}$，相邻频谱副本的尾巴就会互相交叠相加——高频细节伪装成虚假的低频波纹混了进来，这就是无法事后挽回的<strong>混叠（Aliasing）</strong>！在下方实验中拖动采样率滑块即可亲眼看到副本分离与重叠交错的过程：</p>
-${lab('dtft-sampling-lab','采样率、周期频谱副本与混叠（奈奎斯特准则）','将采样率 fₛ 从 8 慢慢调小到 4（小于三角频谱半宽 3 的两倍 6），观察右图相邻周期副本是如何撞在一起发生重叠变形（粉红色高亮区即混叠区）的。')}
-<h2 data-block-id="b-dft-meaning-heading">4. 终点站：适合计算机数组计算的离散傅里叶变换（DFT）</h2>
-<p data-block-id="b-dft-meaning-intro">DTFT 虽然处理了离散样本，但它的频率变量 $\omega$ 依然是连续实数，而且求和上下限是无穷大。实际处理一幅有限尺寸的数字图像时，我们手头只有有限个样本 $x[0], x[1], \ldots, x[N-1]$。在它的一个 $2\pi$ 频谱周期内均匀地采出 $N$ 个离散频率点 $\omega_k = 2\pi k/N$（$k=0, 1, \ldots, N-1$），就得到了输入是 $N$ 个数、输出也是 $N$ 个复数的<strong>离散傅里叶变换（DFT）</strong>：</p>
-${formula('b-dft-sampling-formula',H`X[k]=\sum_{n=0}^{N-1}x[n]e^{-j2\pi kn/N},\qquad k=0,1,\ldots,N-1`)}
-${table('rev-20261108-transform-map',['傅里叶家族成员','时域 / 空域信号特征','频域频谱特征（对称规律：周期 ↔ 离散）'],[['傅里叶级数（FS）','连续、以 T 为周期重复','离散谱线（非周期）'],['连续傅里叶变换（FT）','连续、非周期','连续频率函数（非周期）'],['离散时间傅里叶变换（DTFT）','离散序列、非周期','连续频率函数、以采样率（2π）为周期重复'],['离散傅里叶变换（DFT）','有限 N 点离散序列（隐含周期 N）','有限 N 点离散频谱（隐含周期 N，可直接编程计算）']])}
-<p data-block-id="b-dft-meaning-conclusion">留意上表中那条美妙的对偶律：“<strong>一域周期，则另一域离散；一域离散，则另一域周期</strong>”。既然 DFT 在时域和频域都是离散的，它其实在数学上默认把有限的 $N$ 点序列（或 $M\times N$ 图像）看成首尾相接无限循环的一个周期——记住这个小小的伏笔，4.4 节图像频域滤波为什么要“补零”就全靠它来解释！</p>
-`));
-
-cp('4','2','dft','离散傅里叶变换的意义','正交内积投影 · 复数实虚部与相位 · 四点手算与快速算法 FFT',reading(H`
-<p data-block-id="b-968dd109fe144d31">上一节从连续信号一路推到了 DFT 求和公式，但很多同学第一次盯着 $X[k]=\sum_{n=0}^{N-1}x[n]e^{-j2\pi kn/N}$ 看时，心里还是难免犯嘀咕：这串复指数乘来加去，到底是怎样像变魔术一样把混在一起的波形拆分开的？不妨换上“纯离散正交投影”的视角，用一组看得见摸得着的 100 点波形把它的底牌彻底掀开。</p>
-<h2 data-block-id="b-7c03481e85b44d2e">1. 把混在一起的三条波形重新“筛”出来</h2>
-<p data-block-id="b-4923a5d9d1cf4c9f">把三个频率、振幅和初相各不相同的正余弦波加在一起，生成一条长度为 $N=100$ 的离散信号序列 $x[n]$：</p>
-${formula('b-8501580005b340e3',H`x[n]=\underbrace{\cos\!\left(\frac{2\pi\cdot 2n}{100}+\frac{\pi}{3}\right)}_{\text{每 100 点震荡 2 周}}+\underbrace{2\sin\!\left(\frac{2\pi\cdot 4n}{100}\right)}_{\text{每 100 点震荡 4 周}}+\underbrace{0.5\cos\!\left(\frac{2\pi\cdot 5n}{100}\right)}_{\text{每 100 点震荡 5 周}},\quad n=0,1,\ldots,99`)}
-<p data-block-id="b-a7fca874401f4fd1">单看合成后的波形曲线 $x[n]$，肉眼已经很难认出里面藏着哪几个频率。现在我们派出两支“探测波”去扫描第 $k$ 号频率（即在 100 个采样点内恰好完整震荡 $k$ 个周期的波）：一支是余弦基 $\cos(2\pi kn/100)$，另一支是负正弦基 $-\sin(2\pi kn/100)$。把 $x[n]$ 与这两支探测波逐点相乘，再把 100 个乘积全部加起来，就分别得到了 $X[k]$ 的实部和虚部：</p>
-${formula('b-ac7510a3c95f44ab',H`\operatorname{Re}X[k]=\sum_{n=0}^{99}x[n]\cos\!\left(\frac{2\pi kn}{100}\right),\qquad\operatorname{Im}X[k]=\sum_{n=0}^{99}x[n]\left[-\sin\!\left(\frac{2\pi kn}{100}\right)\right]`)}
-<p data-block-id="rev-20261108-dft-observe">在下面的交互实验室里，先选信号中真实存在的频率 $k=2$、$k=4$、$k=5$，再故意选一个信号里根本没有的频率 $k=3$，对比乘积曲线的正负面积抵消情况与最终累加和：</p>`)+lab('projection-lab','100 点三分量信号的逐频率投影探测','切换频率下标 k = 2、3、4、5（或拖动步进观察逐项累加），对比存在该频率时乘积偏向正/负一侧累积出大数值，而 k = 3 不匹配时正负波瓣精准抵消为 0 的现象。')+reading(H`
-<h2 data-block-id="b-dft-projection-heading">2. 正式读懂 DFT 与 IDFT 公式</h2>
-<p data-block-id="b-dft-formula-intro">用欧拉公式 $\cos\theta - j\sin\theta = e^{-j\theta}$ 把刚才的余弦求和（实部）与负正弦求和（虚部）拼成一个复数，离散傅里叶正变换（DFT）与逆变换（IDFT）的公式便水到渠成：</p>
-${formula('b-d38ce5766ff3493e',H`X[k]=\sum_{n=0}^{N-1}x[n]e^{-j2\pi kn/N},\qquad x[n]=\frac1N\sum_{k=0}^{N-1}X[k]e^{j2\pi kn/N}`)}
-<p data-block-id="b-a16f6286a2fd42dc">在正变换中，$n$ 是输入样本的位置下标，$k$ 是正在探测的<strong>频率</strong>下标（表示在全长 $N$ 个点内震荡 $k$ 周）。尽管这个公式乍看符号繁多，但仔细观察就会发现：一旦序列长度 $N$ 和当前要计算的频率点 $k$ 固定下来，随着 $n=0,1,\ldots,N-1$ 变化算出的那一串复指数 $e^{-j2\pi kn/N}$，不过是一组均匀分布在<strong>复平面单位圆</strong>上的固定权重系数，拿它们和输入序列 $x[n]$ 做一次内积点乘，就得到了 $X[k]$。写成 MATLAB 代码其实只有短短三四行：</p>
-${codeExample('b-code-dft-core', {
-  title: '按定义直接计算单个频率点 X[k] 与内置 FFT 对照',
-  matlab: {
-    filename: 'dft_definition_vs_fft.m',
-    key: H`N = numel(x);
-n = 0:N-1;
-k = 2;                         % 指定要探测的频率下标 k
-basis = exp(-1j*2*pi*k*n/N);   % 单位圆上的复指数基向量
-Xk = sum(x .* basis);          % 逐项相乘再求和（内积投影）`,
-    full: H`% ===== 输入 4 点测试序列 =====
-x = [1, 2, 4, 4];
-N = numel(x);
-n = 0:N-1;
-
-% ===== 1. 按求和定义逐项计算 DFT =====
-X_by_definition = zeros(1, N);
-for k = 0:N-1
-    basis = exp(-1j*2*pi*k*n/N);
-    X_by_definition(k+1) = sum(x .* basis);
-end
-
-% ===== 2. 调用快速傅里叶变换 FFT =====
-X = fft(x);
-
-% ===== 3. 按求和定义逐项计算 IDFT =====
-x_by_definition = zeros(1, N);
-for n0 = 0:N-1
-    basis = exp(1j*2*pi*(0:N-1)*n0/N);
-    x_by_definition(n0+1) = sum(X .* basis) / N;
-end
-
-% ===== 4. 调用 IFFT 恢复原序列并核对数值误差 =====
-x_recovered = ifft(X);
-fprintf('DFT 定义与 fft 的最大差异：%.3g\n', max(abs(X_by_definition - X)));
-fprintf('IDFT 定义与 ifft 的最大差异：%.3g\n', max(abs(x_by_definition - x_recovered)));`,
-    env: '基础 MATLAB 即可运行：可见定义求和与内置 fft 的差异在 10⁻¹⁵ 机器精度量级。',
-    note: '把 k 从 0 循环到 N−1，就算出了全部 N 个 DFT 系数，结果与内置 fft(x) 完全一致。'
-  },
-  python: {
-    filename: 'dft_definition_vs_fft.py',
-    env: '仅依赖 numpy：pip install numpy',
-    key: H`N = len(x)
-n = np.arange(N)
-k = 2                                   # 指定要探测的频率下标 k
-basis = np.exp(-1j * 2 * np.pi * k * n / N)
-Xk = np.sum(x * basis)                  # 复指数基向量内积投影`,
-    full: H`import numpy as np
-
-x = np.array([1, 2, 4, 4], dtype=float)
-N = len(x)
-n = np.arange(N)
-
-# 1. 按求和定义逐项计算 DFT
-X_by_def = np.array([np.sum(x * np.exp(-1j * 2 * np.pi * k * n / N)) for k in range(N)])
-
-# 2. 调用 NumPy 快速傅里叶变换
-X_fft = np.fft.fft(x)
-
-# 3. 按求和定义逐项计算 IDFT 并与 np.fft.ifft 核对
-k_idx = np.arange(N)
-x_by_def = np.array([np.sum(X_fft * np.exp(1j * 2 * np.pi * k_idx * n0 / N)) / N for n0 in range(N)])
-x_ifft = np.fft.ifft(X_fft)
-
-for k in range(N):
-    print(f'k={k}: X[k] = {X_by_def[k]:.4f}, |X[k]| = {np.abs(X_by_def[k]):.4f}')
-print('DFT 定义与 np.fft.fft 最大差异:', np.max(np.abs(X_by_def - X_fft)))
-print('IDFT 定义与 np.fft.ifft 最大差异:', np.max(np.abs(x_by_def - x_ifft)))`,
-    note: 'NumPy 的 np.fft.fft / ifft 与教材及 MATLAB 采用完全一致的正逆变换归一化约定（1/N 放在逆变换前）。'
-  }
-})}
-
-<h2 data-block-id="b-23e5c12c924c47d2">3. 为什么必须同时保留正弦虚部？（相位与共轭对称）</h2>
-<p data-block-id="b-b7749d80daf34954">这里顺便回答一个关键疑问：如果只拿余弦波 $\cos(2\pi kn/N)$ 去投影，遇到像分量 2 那样纯正弦的 $2\sin(2\pi\cdot 4n/100)$，一乘一加居然等于 $0$，整条波就漏检了！哪怕是对带初相 $\pi/3$ 的分量 1，只看余弦投影也无从得知波形左右平移了多少角度。唯有让余弦（实部）和负正弦（虚部）配成复数协同工作，才能完整锁定该频率分量的<strong>振幅 $A_k$</strong> 与<strong>初相位 $\phi_k$</strong>。</p>
-<p data-block-id="b-70e8d926077d48d0">同时，对于任何实数值序列 $x[n]$，根据 $\cos(-x)=\cos x$、$\sin(-x)=-\sin x$，第 $k$ 号频点与第 $N-k$ 号频点必然满足<strong>共轭对称性</strong> $X[N-k] = X^*[k]$（模长相等、虚部反号）。它们在逆变换中一正一负成对叠加，虚部正好互相抵消，合力拼回原来的那一个实正弦波。因此在除直流 $k=0$（以及偶数长度中点 $k=N/2$）外的一般整数频率处，单边复系数模长 $|X[k]|$ 与原实余弦振幅 $A_k$ 的换算关系为：</p>
-${formula('b-d48f3ae2f56440a9',H`A_k=\frac{2}{N}|X[k]|,\qquad \phi_k=\operatorname{atan2}\big(\operatorname{Im}X[k],\operatorname{Re}X[k]\big)\qquad(1\le k < N/2)`)}
-<p data-block-id="b-f79834df6b444fe0">拿上面 100 点实验算出的数值一核对立刻严丝合缝：$X[2]=25+j25\sqrt{3}$（与共轭伙伴 $X[98]=25-j25\sqrt{3}$ 配对），模长 $|X[2]|=50$，代入 $2\times 50/100 = 1$，相位 $\operatorname{atan2}(25\sqrt{3}, 25)=\pi/3$；$X[4]=-j100$，振幅 $2\times 100/100=2$，相位 $-\pi/2$（即 $\cos(\theta-\pi/2)=\sin\theta$）；$X[5]=25$，振幅 $2\times 25/100=0.5$，相位 $0$——三个隐藏分量的振幅和初相分毫不差地全部还原！</p>
-
-<h2 data-block-id="b-one-dft-heading">4. 动手算一道题：四点序列的 DFT</h2>
-<p data-block-id="rev-20261108-dft-fourpoint">检验自己是否真懂了 DFT 公式，最好的办法就是亲手算一次四点序列 $x=[1, 2, 4, 4]$（$N=4$）。由于 $N=4$ 时单位圆四等分点恰好是最好算的 $1, -j, -1, j$（分别对应角度 $0, -\pi/2, -\pi, -3\pi/2$）：</p>
-<ul>
-<li data-block-id="b-4pt-k0">当 $k=0$（直流分量）时，四个权重全是 $e^0 = 1$，直接把样本加起来：$X[0] = 1 + 2 + 4 + 4 = 11$；</li>
-<li data-block-id="b-4pt-k1">当 $k=1$ 时，权重依次转 $90^\circ$ 取 $1, -j, -1, j$，逐项相乘相加：$X[1] = 1(1) + 2(-j) + 4(-1) + 4(j) = -3 + 2j$。</li>
-</ul>
-<p data-block-id="b-one-dft-intro">剩下的 $X[2]$ 和 $X[3]$ 是多少（别忘了还可以直接用共轭对称性秒出 $X[3]=X^*[1]$！）？先独立动笔写出完整结果，再点击下方按钮展开核对：</p>
-${exercise('dft-4pt', {
-  badge: '手算推演题',
-  title: '四点离散序列 x = [1, 2, 4, 4] 的 DFT 完整手算与逆变换核对',
-  prompt: H`
-    <p>对长度 $N = 4$ 的实序列 $x = [1, 2, 4, 4]$，按一维 DFT 正变换公式：</p>
-    ${formula('b-ex-dft4-eq', H`X[k] = \sum_{n=0}^{3} x[n]\,e^{-j2\pi kn/4},\qquad k = 0, 1, 2, 3`)}
-    <p>试分别写出 $X[0],\, X[1],\, X[2],\, X[3]$ 的复数值及对应的幅值 $|X[k]|$，并检验 $\frac{1}{4}\sum_{k=0}^{3} X[k]$ 是否还原首项 $x[0]=1$。</p>
-  `,
-  hint: '当 k = 2 时，旋转因子 e^{−jπn} = (−1)ⁿ 依次为 [1, −1, 1, −1]；当 k = 3 时，既可代入 [1, j, −1, −j]，也可直接用实序列共轭对称 X[4−1] = X*[1]。',
-  answer: H`
-    <p><strong>解：</strong>将 $N=4$ 时各频点在单位圆上的旋转因子逐项代入求和：</p>
-    <ul>
-      <li>$k=0$（权重 $[1, 1, 1, 1]$）：$X[0] = 1 + 2 + 4 + 4 = 11$；</li>
-      <li>$k=1$（权重 $[1, -j, -1, j]$）：$X[1] = 1 - 2j - 4 + 4j = -3 + 2j$，幅值 $|X[1]| = \sqrt{(-3)^2 + 2^2} = \sqrt{13} \approx 3.606$；</li>
-      <li>$k=2$（奈奎斯特交替权重 $[1, -1, 1, -1]$）：$X[2] = 1 - 2 + 4 - 4 = -1$，幅值 $|X[2]| = 1$；</li>
-      <li>$k=3$（权重 $[1, j, -1, -j]$，或由共轭对称 $X[3] = X^*[1]$）：$X[3] = 1 + 2j - 4 - 4j = -3 - 2j$，幅值 $|X[3]| = \sqrt{13} \approx 3.606$。</li>
-    </ul>
-    ${table('b-ex-dft4-table', ['频率下标 k', '旋转因子序列 e^{−jπkn/2}', '复系数 X[k]', '幅值 |X[k]|'], [
-      ['0（直流）', '[1, 1, 1, 1]', '11', '11'],
-      ['1（基频）', '[1, −j, −1, j]', '−3 + 2j', '√13 ≈ 3.606'],
-      ['2（最高频）', '[1, −1, 1, −1]', '−1', '1'],
-      ['3（共轭负基频）', '[1, j, −1, −j]', '−3 − 2j', '√13 ≈ 3.606']
-    ])}
-    <p><strong>IDFT 首项核验：</strong>当 $n=0$ 时逆变换所有旋转因子均为 $1$，故 $x[0] = \frac{1}{4}(X[0]+X[1]+X[2]+X[3]) = \frac{1}{4}(11 - 3 + 2j - 1 - 3 - 2j) = \frac{4}{4} = 1$，虚部精准抵消，与原序列首项严丝合缝。</p>
-  `
-})}
-<p data-block-id="b-ch4-mental-dft-lead">你可能不相信，一些特殊情况下的 DFT 可以直接口算——哪怕序列长度扩展到 8 点甚至更长，只要抓住直流项（$k=0$）与最高频奈奎斯特项（$k=N/2$）在单位圆上的特殊旋转因子，完全不用列任何三角函数就能一秒心算出来。试试下面这道题：</p>
-${quiz('dft-8pt-mental','给定长度为 N = 8 的整数序列 x = [3, 1, 4, 2, 5, 1, 2, 2]，试直接口算它的直流分量 X[0] 与最高频分量 X[4] 分别是多少？',['X[0] = 20，X[4] = 8','X[0] = 20，X[4] = -8','X[0] = 10，X[4] = 8 - 2j','X[0] = 20，X[4] = 4'],0,'口算规律：① 当 k = 0 时，旋转因子恒为 e⁰ = 1，故 X[0] 就是全部 8 项直接求和：3+1+4+2+5+1+2+2 = 20；② 当 k = N/2 = 4 时，旋转因子为 e^{−j2π·4n/8} = e^{−jπn} = (−1)ⁿ，即交替正负的 [1, −1, 1, −1, 1, −1, 1, −1]，完全没有虚部！只需把相邻两项两两相减再相加：(3−1)+(4−2)+(5−1)+(2−2) = 2+2+4+0 = 8。')}
-
-<h2 data-block-id="b-f6a03fe851fd48f3">5. 快速傅里叶变换（FFT）：化 $O(N^2)$ 为 $O(N\log_2 N)$ 的分治巧思</h2>
-<p data-block-id="b-fda6dd4969f64595">按定义直接算 $N$ 点 DFT 相当于用一个 $N\times N$ 的复数矩阵乘列向量，需要做 $N^2$ 次复数乘法。对于一幅 $1024\times 1024$（一百万像素）的图像，直接二维按定义算需要上万亿次运算！1965 年库利与图基（Cooley–Tukey）普及的<strong>快速傅里叶变换（FFT）</strong>利用复指数旋转因子 $W_N = e^{-j2\pi/N}$ 的周期对称性（如 $W_N^{k+N/2} = -W_N^k$ 且 $W_N^2 = W_{N/2}$），把长度为 $N$ 的序列拆成<strong>偶数下标子序列 $E[k]$</strong> 和<strong>奇数下标子序列 $O[k]$</strong> 两半，算出两个 $N/2$ 点变换后只需一加一减（蝶形运算）就能拼出全部 $N$ 个结果：</p>
-${formula('b-75196c2178cc47e1',H`X[k]=E[k]+W_N^k\,O[k],\qquad X[k+N/2]=E[k]-W_N^k\,O[k],\qquad W_N=e^{-j2\pi/N}`)}
-<p data-block-id="b-0a9a5f552ecc406b">当 $N=2^p$ 时层层递归对半拆分，总运算量骤降为 $O(N\log_2 N)$。记住一句话就够了：<strong>FFT 并不是一种新的变换，它只是把同一个 DFT 算得快了成千上万倍的聪明算法</strong>，正是它让频率域图像处理真正走进了实用工程。</p>
-${quiz('dft-dc','对于四点实序列 x = [1, 2, 4, 4]，在本教材正变换公式下，直流项 X[0] 与序列算术均值分别是多少？',['11 与 11','11 与 2.75','2.75 与 11'],1,'k = 0 时所有复指数基均为 1，故 X[0] 等于全部样本之和 1+2+4+4 = 11；除以序列长度 N = 4 即得平均灰度 2.75（这正是逆变换公式前面有系数 1/N 的原因）。')}
-`));
-
-cp('4',"3","spectrum","二维 DFT 与频谱解释","二维平面波基函数 · 对数谱与中心化 · 相位主导性与频域水印",H`<div class="spectrum-reading">
+cp('4-2',"1","spectrum","二维 DFT 与频谱解释","二维平面波基函数 · 对数谱与中心化 · 相位主导性与频域水印",H`<div class="spectrum-reading">
 <p data-block-id="b-efca548e8cb244d6">掌握了一维序列向正弦波的投影，跨入二维图像可谓顺理成章：设图像高 $M$ 行、宽 $N$ 列（列坐标 $x=0,\ldots,N-1$，行坐标 $y=0,\ldots,M-1$），<strong>二维离散傅里叶变换（2D DFT）及其逆变换（2D IDFT）</strong>只需把指数里的相位扩展为横向与纵向之和：</p>
 <div data-block-kind="formula" class="formula" data-block-id="b-d7da7e1c29a54c7f">\[F[u,v]=\sum_{x=0}^{N-1}\sum_{y=0}^{M-1}f[x,y]\,e^{-j2\pi(ux/N+vy/M)}\]</div>
 <div data-block-kind="formula" class="formula" data-block-id="b-6779420f8c1c413b">\[f[x,y]=\frac1{MN}\sum_{u=0}^{N-1}\sum_{v=0}^{M-1}F[u,v]\,e^{j2\pi(ux/N+vy/M)}\]<div class="equation-note">u = 0, …, N−1 为横向频率下标，v = 0, …, M−1 为纵向频率下标。因为 e^{−j2π(ux/N+vy/M)} = e^{−j2πux/N}·e^{−j2πvy/M} 可分离，二维 FFT 只需先对每一行做一维 FFT，再对所得结果的每一列做一维 FFT 即可完成。</div></div>
@@ -379,12 +206,12 @@ plt.show()`
     <p><strong>修正方法</strong>：两种中心化手段<strong>二选一即可，切勿混用</strong>。实际编程推荐删去空域乘法，直接写 <code>F_vis = fftshift(fft2(f))</code>；若保留空域乘 <code>(-1).^(X + Y)</code>，则频域直接取 <code>fft2(f_mod)</code> 而不再调用 <code>fftshift</code>（可点击上方代码卡的“完整脚本 ↗”运行三图对照验证）。</p>`
 })}</div>`);
 
-cp('4','4','frequency-padding','卷积定理与补零','二维卷积定理 · 循环交叠伪影 · 最小补零尺寸与核中心对齐',reading(H`
+cp('4-2','2','frequency-padding','卷积定理与补零','二维卷积定理 · 循环交叠伪影 · 最小补零尺寸与核中心对齐',reading(H`
 <p data-block-id="b-44ec4d38a38e4b2e">费力气把图像变换到频率域，真正的重头戏现在开场——<strong>二维卷积定理（2D Convolution Theorem）</strong>告诉我们：空间域里繁琐的二维滑动窗口卷积 $f * h$，变换到频率域后居然变成了极其简单的<strong>同位置逐元素相乘 $F \cdot H$</strong>！</p>
 ${formula('b-2deb076bd99c48d4',H`(f*h)[x,y]\quad\Longleftrightarrow\quad F[u,v]\cdot H[u,v]`)}
 <h2 data-block-id="b-circular-convolution-heading">1. 为什么直接 <code>ifft2(fft2(f) .* fft2(h))</code> 会在图像边缘“串色”？</h2>
 <p data-block-id="b-c9cae826a4f74737">初学频域滤波时几乎人人都会踩一个坑：既然卷积等于频域相乘，那把 $M\times N$ 的图像和填充到 $M\times N$ 的高斯核直接做 <code>fft2</code>、相乘、再 <code>ifft2</code> 不就大功告成了吗？</p>
-<p data-block-id="b-circular-convolution-intro">回忆 4.1 节末尾埋下的伏笔——<strong>DFT 在数学上默认输入信号是按周期无限循环平铺的！</strong>因此在有限网格上直接把 $F[u,v]$ 和 $H[u,v]$ 相乘再逆变换，算出来的并不是普通线性卷积，而是<strong>循环卷积（Circular Convolution）</strong>。对照下面的一维卷积动图一眼就能看明白：当周期只有 $T=400$ 时，紧挨在旁边的“隔壁周期副本”靠得太近，卷积滑窗在边界处把隔壁周期的尾巴也卷了进来，造成<strong>交叠错误（Wraparound Error）</strong>；而在原信号后面<strong>补上一截零（Zero Padding）</strong>把周期撑大到 $800$，就把隔壁周期远远推开了，有效区间内算出的结果便与纯净的线性卷积完全一致！</p>
+<p data-block-id="b-circular-convolution-intro">回忆 4-1.1 节末尾埋下的伏笔——<strong>DFT 在数学上默认输入信号是按周期无限循环平铺的！</strong>因此在有限网格上直接把 $F[u,v]$ 和 $H[u,v]$ 相乘再逆变换，算出来的并不是普通线性卷积，而是<strong>循环卷积（Circular Convolution）</strong>。对照下面的一维卷积动图一眼就能看明白：当周期只有 $T=400$ 时，紧挨在旁边的“隔壁周期副本”靠得太近，卷积滑窗在边界处把隔壁周期的尾巴也卷了进来，造成<strong>交叠错误（Wraparound Error）</strong>；而在原信号后面<strong>补上一截零（Zero Padding）</strong>把周期撑大到 $800$，就把隔壁周期远远推开了，有效区间内算出的结果便与纯净的线性卷积完全一致！</p>
 <div class="image-pair"><figure class="reading-figure" data-block-id="b-circular-convolution-gif"><img data-asset="conv-overlap" alt="一维卷积循环重叠动图"><figcaption>未补零（周期 400）：相邻周期靠得太近，卷积尾巴互相侵入产生交叠错误</figcaption></figure><figure class="reading-figure" data-block-id="b-zero-padding-convolution-gif"><img data-asset="conv-padding" alt="一维卷积补零动图"><figcaption>补零撑大周期（800）：相邻周期被隔开，观测区间内完全消除串扰</figcaption></figure></div>
 <p data-block-id="rev-20261108-padding-observe">把同样的现象放到二维彩色图像上更是一目了然：在下方实验画布上，左边放一个红方块、右边放一个绿方块，当它们靠近左右边缘时，如果不补零直接做频域高斯平滑，左边的红光会顺着周期边界“瞬移”渗到最右边的绿块旁，右边的绿光也会渗到最左边！点击“显示补零结果”对比看看：</p>
 ${lab('padding-overlap-lab','二维频域滤波的循环串色与补零消除实验','在位置 0%（红绿块紧贴左右边界）状态下观察右图左右两侧边缘渗入的异色光晕；点击“显示补零结果”切换为 256×256 补零滤波，再拖动滑块将方块移向中央对比。')}
@@ -444,7 +271,7 @@ end`,
 })}
 `));
 
-cp('4','5','frequency-filters','图像的频率域滤波','六步频域滤波流程 · 理想/巴特沃斯/高斯低通与高通 · 振铃效应溯源',reading(H`
+cp('4-2','3','frequency-filters','图像的频率域滤波','六步频域滤波流程 · 理想/巴特沃斯/高斯低通与高通 · 振铃效应溯源',reading(H`
 <h2 data-block-id="b-frequency-intro-heading">1. 频域滤波直觉：留住想要的频率，抹掉不想要的频率</h2>
 <p data-block-id="b-frequency-intro">先做一个直观的热身测试：对于下面的舞蹈图像，如果我们只保留全图幅值最大的前 10% 频点（几乎全聚在中心低频区）、把其余 90% 较弱的高频统统置零，反变换回来的图像依然完整保留了人物姿态与柔和光影，只是衣褶和发丝边缘稍微变柔了一点：</p>
 <div class="image-triple" data-block-id="b-frequency-intro-ppt"><figure class="reading-figure"><img data-asset="sp-dance" alt="舞蹈原图"><figcaption>舞蹈原图</figcaption></figure><figure class="reading-figure"><img data-asset="sp-dance-top10-spectrum" alt="保留幅度最大的10%频率系数后的频谱"><figcaption>仅保留前 10% 大幅值频点的频谱</figcaption></figure><figure class="reading-figure"><img data-asset="sp-dance-top10" alt="舞蹈图保留幅度最大的10%频率系数后的结果"><figcaption>逆变换还原图像（主体清晰，边缘略柔）</figcaption></figure></div>
@@ -557,7 +384,7 @@ ${lab('ringing-kernel-lab','从空间域等效卷积核看懂“振铃效应”�
 <p data-block-id="b-high-pass-complement">理解了低通平滑，<strong>高通滤波器（Highpass Filter）</strong>不费吹灰之力就能写出——对应于前文介绍的三种低通滤波器，只需<strong>反转需要抑制和保留的频率部分</strong>（把中心的 $1$ 变成 $0$ 抹掉平缓背景和直流均值，把外围的 $0$ 变成 $1$ 保留急剧跳变的边缘和细节），即得理想（IHPF）、巴特沃斯（BHPF）与高斯高通滤波器（GHPF）：</p>
 ${formula('b-high-pass-complement-formula',H`H_{\mathrm{HP}}(u,v)=1-H_{\mathrm{LP}}(u,v)`)}
 ${lab('frequency-highpass-lab','频域高通滤波与边缘提取实验','切换三种高通滤波器并调节截止频率 D₀，观察中心直流被挖空后的滤波频谱，以及反变换图像中凸显出的边缘轮廓（留意理想高通同样伴随边缘振铃）。')}
-<p data-block-id="b-f5eb70c7b39f43bf">注意，由于高通滤波器在原点处 $H_{\mathrm{HP}}(0,0)=0$，整幅图像的平均亮度被清零，反变换结果既有正值也有负值。为了便于可视化，高通滤波实验部分我们采用零中心显示，即数值 $0$ 可视化为 $128$ 级别的灰（正值偏亮、负值偏暗）；这与 3.10 节显示拉普拉斯响应的做法完全一致（实际上，拉普拉斯算子搬到频域正是简洁的抛物面高通 $H(u,v)=-4\pi^2 D^2(u,v)$！）。</p>
+<p data-block-id="b-f5eb70c7b39f43bf">注意，由于高通滤波器在原点处 $H_{\mathrm{HP}}(0,0)=0$，整幅图像的平均亮度被清零，反变换结果既有正值也有负值。为了便于可视化，高通滤波实验部分我们采用零中心显示，即数值 $0$ 可视化为 $128$ 级别的灰（正值偏亮、负值偏暗）；这与 3-2.5 节显示拉普拉斯响应的做法完全一致（实际上，拉普拉斯算子搬到频域正是简洁的抛物面高通 $H(u,v)=-4\pi^2 D^2(u,v)$！）。</p>
 ${quiz('frequency-constant','一幅所有像素值全相等的非零常量灰度图，在理想周期边界下通过 H(0,0) = 0 的纯高通滤波器，输出图像是什么？',['仍然是原来的常量灰度图','全零图像（所有像素值均为 0）','亮度翻倍的常量图'],1,'常量图像没有任何空间起伏，它的全部能量 100% 集中在零频直流项 F(0,0) 上，其余频率全为 0；高通滤波器令 H(0,0) = 0 把唯一的直流项也抹掉了，因此逆变换结果恒为 0。')}
 ${exercise('ch4-ilpf-workflow', {
   badge: '综合简答与编程题',

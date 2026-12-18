@@ -78,7 +78,7 @@ ${formula('ch8-1-cr-eq',H`C = \frac{b}{b'},\qquad R = 1 - \frac{1}{C} = \frac{b 
 <h2 data-block-id="ch8-1-entropy">3. 香农一阶信息熵 $\tilde{H}$：单像素无损编码的理论极限</h2>
 <p data-block-id="ch8-1-entropy-text">如果只单独统计每个像素灰度的出现概率 $p(r_k)$ 来设计变长码，平均码长 $L_{\mathrm{avg}}$ 到底最低能压到多少比特？信息论创始人克劳德·香农（Claude Shannon）给出了著名的<strong>一阶信息熵（First-Order Entropy）</strong>公式：</p>
 ${formula('ch8-1-entropy-eq',H`\tilde{H} = -\sum_{k=0}^{L-1} p(r_k)\log_2 p(r_k)\qquad\text{（单位：bit / 像素，约定 }0\log_2 0 = 0\text{）}`,'当所有 L 个灰度等概率出现（p_k = 1/L）时熵达到最大 log₂ L；当全图只有唯一一种纯色（p₀ = 1）时，毫无悬念，熵为 0 bit！')}
-<p data-block-id="ch8-1-shannon-note"><strong>香农无噪编码定理（第一定理）</strong>指出：对于独立同分布的无记忆信源，任何无损编码的平均每符号比特数都满足 $L_{\mathrm{avg}} \ge \tilde{H}$。不过阅读图像熵时千万要留个心眼：$\tilde{H}$ 只看了直方图频数，完全没看像素之间的空间位置关系（回忆第 3.2 节像素随机洗牌实验：把舞者照片洗成满屏雪花后直方图不变，$\tilde{H}$ 分毫不差；但原照片相邻像素大片雷同，先做第 8.3 节的空间去相关后再编码，实际无损码率完全可以远低于原图直方图算出的 $\tilde{H}$！）。</p>
+<p data-block-id="ch8-1-shannon-note"><strong>香农无噪编码定理（第一定理）</strong>指出：对于独立同分布的无记忆信源，任何无损编码的平均每符号比特数都满足 $L_{\mathrm{avg}} \ge \tilde{H}$。不过阅读图像熵时千万要留个心眼：$\tilde{H}$ 只看了直方图频数，完全没看像素之间的空间位置关系（回忆第 3-1.2 节像素随机洗牌实验：把舞者照片洗成满屏雪花后直方图不变，$\tilde{H}$ 分毫不差；但原照片相邻像素大片雷同，先做第 8.3 节的空间去相关后再编码，实际无损码率完全可以远低于原图直方图算出的 $\tilde{H}$！）。</p>
 
 <h2 data-block-id="ch8-1-model">4. 通用图像编解码三段式框图（为什么解码器里没有“反量化器”？）</h2>
 <p data-block-id="ch8-1-model-text">几乎所有现代图像压缩标准（从 PNG 到 JPEG、JPEG 2000），都可以装进下面这座简洁的<strong>三段式信源编解码架构</strong>中，三个模块恰好各司其职对付一类冗余：</p>
@@ -369,10 +369,10 @@ ${quiz('ch8-5-quiz','在高达 40:1 以上的极低码率有损压缩场景下�
 `));
 
 cp('8','6','watermarking','数字图像水印：空间域与变换域攻防','可见半透明水印 · LSB 最低有效位脆弱水印 · DCT 视觉骨干系数鲁棒水印与攻击测试',reading(H`
-<p data-block-id="ch8-6-hook">在本章前五节里，我们想尽办法把人眼不敏感的冗余数据从图像中“挤出去”；最后一节我们把问题翻转过来——<strong>怎样在一幅数字图像里悄悄嵌进一枚代表版权归属或防伪校验的标志（数字图像水印 Digital Image Watermarking），并且清楚掌控它在经历修图、加噪或 JPEG 有损压缩后的生死命运？</strong>这一主题也将第 3.5 节的线性遮罩混合、第 4.3 节的频域画笔初探与本章的心理视觉冗余完美串联成环。</p>
+<p data-block-id="ch8-6-hook">在本章前五节里，我们想尽办法把人眼不敏感的冗余数据从图像中“挤出去”；最后一节我们把问题翻转过来——<strong>怎样在一幅数字图像里悄悄嵌进一枚代表版权归属或防伪校验的标志（数字图像水印 Digital Image Watermarking），并且清楚掌控它在经历修图、加噪或 JPEG 有损压缩后的生死命运？</strong>这一主题也将第 3-1.5 节的线性遮罩混合、第 4-2.1 节的频域画笔初探与本章的心理视觉冗余完美串联成环。</p>
 
 <h2 data-block-id="ch8-6-visible-lsb">1. 可见水印与空间域 LSB 不可见“脆弱水印”</h2>
-<p data-block-id="ch8-6-visible-text">最直观的一类版权声明是电视台角标或图库样张上的<strong>可见水印（Visible Watermark）</strong>：直接套用第 3.5 节的空间线性混合公式，把水印图案 $w(x,y)$ 按不透明度 $\alpha \in (0, 1]$ 叠加在原图 $f(x,y)$ 指定区域上：</p>
+<p data-block-id="ch8-6-visible-text">最直观的一类版权声明是电视台角标或图库样张上的<strong>可见水印（Visible Watermark）</strong>：直接套用第 3-1.5 节的空间线性混合公式，把水印图案 $w(x,y)$ 按不透明度 $\alpha \in (0, 1]$ 叠加在原图 $f(x,y)$ 指定区域上：</p>
 ${formula('ch8-6-visible-eq',H`f_w(x,y) = (1 - \alpha)\,f(x,y) + \alpha\,w(x,y)`,'通常取 α ≈ 0.15 ~ 0.35，既能让观察者一眼识别版权标识，又不彻底遮死底图内容。')}
 <p data-block-id="ch8-6-lsb-text">而在更多严肃场景下，我们不希望水印破坏摄影作品或医学影像的原始观感，这就要求设计肉眼完全无法察觉的<strong>不可见水印（Invisible Watermark）</strong>。空间域里最著名的入门做法是<strong>最低有效位替换（Least Significant Bit, LSB）</strong>：回顾第 8.3 节的 8 个位平面，第 0 位（LSB）的灰度权重只有 $1$！哪怕把整幅图像像素原来的最低比特清空，强行塞入我们的二值防伪徽标比特 $b \in \{0, 1\}$，每个像素的灰度至多只变动 $\pm 1$（峰值信噪比高达 $\operatorname{PSNR} \ge 48.1\text{ dB}$），肉眼凑得再近也看不出丝毫破绽。</p>
 <p data-block-id="ch8-6-lsb-fragile">然而用本章压缩的眼光一审视，LSB 水印的致命软肋立刻暴露无遗：<strong>最低有效位恰恰处在心理视觉冗余的最底层，正是所有有损压缩器和噪声第一个动手清理或淹没的地方！</strong>只要别人把这张带 LSB 水印的照片顺手另存为一张高质量 JPEG，哪怕图像看起来依然高清亮丽，重算回来的整数像素最低位早已天翻地覆，提取出的水印瞬间碎成一团乱麻。这种“一碰即碎”的脾气称为<strong>脆弱水印（Fragile Watermarking）</strong>——它虽然扛不住盗版压缩，却是司法取证与票据防篡改鉴定的绝佳封条（画面哪一块被涂改过，哪一块的水印就局部碎裂报警！）。</p>

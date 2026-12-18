@@ -232,9 +232,269 @@ root.registerSpatialLabs = function ({
     update();
   };
 
-  // 3.03 实验课 L=8（720×900 = 648,000 像素，灰度级 0~7）真实图像的分步均衡化推演
+  // 3-1.2 新增：上传任意本地图片，实时灰度化并绘制灰度直方图
+  initializers['hist-upload-lab'] = async section => {
+    const presetOptions = [
+      ['building', '内置示例：建筑立面'],
+      ['monet-sunrise', '内置示例：《日出·印象》（低对比度）'],
+      ['bird', '内置示例：小鸟（偏暗）'],
+      ['landscape', '内置示例：薄雾山景'],
+      ['dance', '内置示例：低对比度舞者'],
+    ];
+    const root = mount(section, `<div class="controls">${select('hu-preset','内置示例图像',presetOptions,'building')}${select('hu-mode','纵轴显示',[['counts','频数 h(rₖ)'],['prob','归一化概率 p(rₖ)']],'counts')}<div class="control" style="flex:0 0 auto;justify-content:flex-end"><label for="hu-file">使用自己的图片（仅本地浏览处理）</label><label style="display:inline-flex;align-items:center;justify-content:center;padding:7px 14px;border:1.5px solid #176d67;border-radius:6px;background:#edf6f3;color:#176d67;font-weight:600;font-size:13px;cursor:pointer;white-space:nowrap">上传本地图片…<input id="hu-file" type="file" accept="image/*" style="display:none"></label></div></div><div class="image-pair">${figure('hu-orig','输入原图','支持任意彩色或灰度照片，不上传至任何服务器。')}${figure('hu-gray','灰度化结果','按 0.299R + 0.587G + 0.114B 转为 8 位灰度图。')}</div><div style="margin-top:10px">${plot('hu-hist','实时灰度直方图（横轴灰度级 0 ~ 255）')}</div><div class="result-strip" id="hu-info" aria-live="polite"></div>`);
+
+    let customImg = null;
+    let serial = 0;
+
+    function renderImage(im, nameLabel) {
+      const counts = C.histogram(im.gray);
+      const N = im.gray.length;
+      const mode = value(root, 'hu-mode');
+      const vals = mode === 'prob' ? counts.map(c => c / N) : counts;
+      const peak = Math.max(mode === 'prob' ? 0.005 : 1, ...vals);
+
+      paint(g(root, 'hu-orig'), im.rgb, im.w, im.h, null, true);
+      paint(g(root, 'hu-gray'), im.gray, im.w, im.h, null, false);
+      chart(
+        g(root, 'hu-hist'),
+        [{values: vals, label: mode === 'prob' ? '归一化概率 p(rₖ)' : '像素频数 h(rₖ)', color: '#176d67'}],
+        {bars: true, max: peak, xEnd: 255}
+      );
+
+      let minV = 255, maxV = 0, sum = 0;
+      for (let i = 0; i < N; i++) {
+        const v = im.gray[i];
+        if (v < minV) minV = v;
+        if (v > maxV) maxV = v;
+        sum += v;
+      }
+      const mean = sum / N;
+      let varSum = 0;
+      for (let i = 0; i < N; i++) {
+        const d = im.gray[i] - mean;
+        varSum += d * d;
+      }
+      const std = Math.sqrt(varSum / N);
+      const diag = std < 28
+        ? '动态范围较窄（偏低对比度）'
+        : mean < 85
+          ? '整体偏暗（柱子集中偏左）'
+          : mean > 175
+            ? '整体偏亮（柱子集中偏右）'
+            : '明暗分布较宽广（对比度良好）';
+
+      g(root, 'hu-info').textContent =
+        `当前图像：${nameLabel}（处理尺寸 ${im.w}×${im.h} = ${N} 像素）｜灰度范围 [${Math.round(minV)}, ${Math.round(maxV)}]，均值 μ = ${fmt(mean, 1)}，标准差 σ = ${fmt(std, 1)}｜直方图特征：${diag}。`;
+      root.dataset.ready = 'true';
+    }
+
+    async function update() {
+      const id = ++serial;
+      if (customImg) {
+        renderImage(customImg, customImg.label);
+        return;
+      }
+      const key = value(root, 'hu-preset');
+      const im = await imageData(key, 440);
+      if (id !== serial) return;
+      renderImage(im, g(root, 'hu-preset').selectedOptions[0].textContent);
+    }
+
+    g(root, 'hu-preset').addEventListener('change', () => {
+      customImg = null;
+      g(root, 'hu-file').value = '';
+      update();
+    });
+    g(root, 'hu-mode').addEventListener('change', update);
+    g(root, 'hu-file').addEventListener('change', e => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxSide = 480;
+          const factor = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+          const w = Math.max(1, Math.round(img.naturalWidth * factor));
+          const h = Math.max(1, Math.round(img.naturalHeight * factor));
+          const cv = document.createElement('canvas');
+          cv.width = w; cv.height = h;
+          const ctx = cv.getContext('2d', {willReadFrequently: true});
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          const rgb = ctx.getImageData(0, 0, w, h).data;
+          const gray = new Float64Array(w * h);
+          for (let i = 0; i < gray.length; i++) {
+            gray[i] = C.byte(0.299 * rgb[i * 4] + 0.587 * rgb[i * 4 + 1] + 0.114 * rgb[i * 4 + 2]);
+          }
+          customImg = {w, h, rgb, gray, label: `本地文件 ${file.name}`};
+          update();
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    await update();
+  };
+
+  // 3-1.3 新增：直方图均衡化的思想原理——按暗到亮保序依次切出每份 1/256 像素并赋值 0..255
+  initializers['eq-rank-lab'] = async section => {
+    const rankImages = [
+      ['monet-sunrise', '《日出·印象》（低对比度）'],
+      ['dance', '低对比度舞者'],
+      ['bird', '曝光不足小鸟'],
+      ['landscape', '薄雾山景'],
+    ];
+    const root = mount(section, `<div class="controls">${select('eqr-source','测试图像',rankImages,'monet-sunrise')}<div class="control" style="flex:0 0 auto;display:flex;flex-direction:row;align-items:flex-end;gap:6px;flex-wrap:wrap"><button id="eqr-step1" class="primary">+1 步（下一份 1/256）</button><button id="eqr-step8">+8 步</button><button id="eqr-play">自动演示</button><button id="eqr-reset">清空重置</button></div></div><div class="controls">${range('eqr-k','已依次分配的灰度级数 k（共 256 份，每份占全图 1/256）',0,256,1,32)}</div><div class="image-pair">${figure('eqr-src','原图：橙红 = 本步选中的 1/256，淡青 = 已分配')}${figure('eqr-dst','目标结果图像：按顺序填入灰度 0 → 255')}</div><div class="plots">${plot('eqr-h-in','原图灰度直方图（橙色标出当前正在切分的原灰度）')}${plot('eqr-h-out','结果直方图（每级恰好 1/256 像素，逐级铺成均匀分布）')}</div><div class="result-strip" id="eqr-info" aria-live="polite"></div>`);
+
+    let im = null;
+    let order = null;
+    let origHist = null;
+    let timer = null;
+    let serial = 0;
+
+    function stopPlay() {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+      g(root, 'eqr-play').textContent = '自动演示';
+    }
+
+    // O(N) counting sort by gray value ascending; ties broken strictly left-to-right (x outer, y inner)
+    function buildOrder(image) {
+      const w = image.w, h = image.h, N = w * h;
+      const counts = new Uint32Array(256);
+      for (let i = 0; i < N; i++) counts[C.byte(image.gray[i])]++;
+      const offsets = new Uint32Array(256);
+      let acc = 0;
+      for (let v = 0; v < 256; v++) { offsets[v] = acc; acc += counts[v]; }
+      const ord = new Uint32Array(N);
+      for (let x = 0; x < w; x++) {
+        for (let y = 0; y < h; y++) {
+          const idx = y * w + x;
+          const v = C.byte(image.gray[idx]);
+          ord[offsets[v]++] = idx;
+        }
+      }
+      return {ord, hist: Array.from(counts)};
+    }
+
+    function renderStep(k) {
+      if (!im || !order) return;
+      k = C.clamp(Math.round(k), 0, 256);
+      g(root, 'eqr-k').value = String(k);
+      ranges(root);
+
+      const w = im.w, h = im.h, N = w * h;
+      const srcRgb = new Uint8ClampedArray(N * 4);
+      const dstRgb = new Uint8ClampedArray(N * 4);
+
+      // Base: left = original grayscale, right = light transparency checkerboard (unfilled)
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const i = y * w + x;
+          const v = C.byte(im.gray[i]);
+          const o = i * 4;
+          srcRgb[o] = srcRgb[o + 1] = srcRgb[o + 2] = v;
+          srcRgb[o + 3] = 255;
+
+          const chk = (((x >> 3) + (y >> 3)) & 1) === 0 ? 240 : 225;
+          dstRgb[o] = chk; dstRgb[o + 1] = chk + 3; dstRgb[o + 2] = chk + 1;
+          dstRgb[o + 3] = 255;
+        }
+      }
+
+      const outHist = new Array(256).fill(0);
+      const prevEnd = k > 0 ? Math.floor((k - 1) * N / 256) : 0;
+      const curEnd = Math.floor(k * N / 256);
+
+      // Paint already-assigned slices 0 .. k-2
+      for (let s = 0; s < k - 1; s++) {
+        const a = Math.floor(s * N / 256), b = Math.floor((s + 1) * N / 256);
+        outHist[s] = b - a;
+        for (let p = a; p < b; p++) {
+          const idx = order[p], o = idx * 4;
+          const v = C.byte(im.gray[idx]);
+          // Soft teal tint on source for already-assigned pixels
+          srcRgb[o]     = Math.round(v * 0.72 + 23 * 0.28);
+          srcRgb[o + 1] = Math.round(v * 0.72 + 109 * 0.28);
+          srcRgb[o + 2] = Math.round(v * 0.72 + 103 * 0.28);
+          // Assigned new gray s on destination
+          dstRgb[o] = dstRgb[o + 1] = dstRgb[o + 2] = s;
+        }
+      }
+
+      // Highlight latest slice k-1
+      let rMin = -1, rMax = -1, batchCount = 0;
+      if (k > 0) {
+        const s = k - 1;
+        outHist[s] = curEnd - prevEnd;
+        batchCount = curEnd - prevEnd;
+        rMin = 255; rMax = 0;
+        for (let p = prevEnd; p < curEnd; p++) {
+          const idx = order[p], o = idx * 4;
+          const origV = C.byte(im.gray[idx]);
+          if (origV < rMin) rMin = origV;
+          if (origV > rMax) rMax = origV;
+          // Vivid vermilion/amber highlight on source for the current 1/256 batch
+          srcRgb[o] = 232; srcRgb[o + 1] = 92; srcRgb[o + 2] = 42;
+          dstRgb[o] = dstRgb[o + 1] = dstRgb[o + 2] = s;
+        }
+      }
+
+      paint(g(root, 'eqr-src'), srcRgb, w, h, null, true);
+      paint(g(root, 'eqr-dst'), dstRgb, w, h, null, true);
+
+      const inPeak = Math.max(1, ...origHist);
+      const outPeak = Math.max(1, Math.ceil((N / 256) * 1.45));
+      chart(g(root, 'eqr-h-in'), [{values: origHist, label: '原图频数', color: '#546861'}], {bars: true, max: inPeak, selected: rMax >= 0 ? rMax : -1, xEnd: 255});
+      chart(g(root, 'eqr-h-out'), [{values: outHist, label: `目标均匀频数（≈ ${Math.round(N / 256)} / 级）`, color: '#176d67'}], {bars: true, max: outPeak, selected: k > 0 ? k - 1 : -1, xEnd: 255});
+
+      const pct = (k / 256 * 100).toFixed(1);
+      g(root, 'eqr-info').textContent = k === 0
+        ? `尚未开始分配（0 / 256）｜全图共 ${N} 像素，按目标均匀分布每份 1/256 约含 ${Math.round(N / 256)} 个像素。点击“+1 步”或拖动滑块开始切分。`
+        : `已完成第 ${k} / 256 份（累计 ${pct}% 像素）｜本步找出原图第 ${k} 暗的 1/256（${batchCount} 个像素，原灰度处于 ${rMin === rMax ? `r = ${rMin}` : `r ∈ [${rMin}, ${rMax}]`}，同灰度按先左后右切分），统一赋予新灰度 s = ${k - 1} 填入右图。`;
+      root.dataset.ready = 'true';
+    }
+
+    async function loadSource() {
+      stopPlay();
+      const id = ++serial;
+      const loaded = await imageData(value(root, 'eqr-source'), 320);
+      if (id !== serial) return;
+      im = loaded;
+      const built = buildOrder(im);
+      order = built.ord;
+      origHist = built.hist;
+      renderStep(num(root, 'eqr-k'));
+    }
+
+    g(root, 'eqr-source').addEventListener('change', loadSource);
+    g(root, 'eqr-k').addEventListener('input', () => { stopPlay(); renderStep(num(root, 'eqr-k')); });
+    g(root, 'eqr-step1').onclick = () => { stopPlay(); renderStep(Math.min(256, num(root, 'eqr-k') + 1)); };
+    g(root, 'eqr-step8').onclick = () => { stopPlay(); renderStep(Math.min(256, num(root, 'eqr-k') + 8)); };
+    g(root, 'eqr-reset').onclick = () => { stopPlay(); renderStep(0); };
+    g(root, 'eqr-play').onclick = () => {
+      if (timer) { stopPlay(); return; }
+      if (num(root, 'eqr-k') >= 256) renderStep(0);
+      g(root, 'eqr-play').textContent = '暂停演示';
+      timer = setInterval(() => {
+        if (!document.body.contains(root)) { stopPlay(); return; }
+        const next = Math.min(256, num(root, 'eqr-k') + 2);
+        renderStep(next);
+        if (next >= 256) stopPlay();
+      }, 45);
+    };
+
+    await loadSource();
+  };
+
+  // 3.03 L=8（720×900 = 648,000 像素，灰度级 0~7）真实图像的四步均衡化推演
   initializers['equalization-table'] = async section => {
-    const root = mount(section, `<div class="image-pair">${figure('eq8-in','实验课 L=8 原图（乘 32 显示，偏暗）')}${figure('eq8-out','L=8 直方图均衡化结果（乘 32 显示）')}</div><div class="progress-steps"><span>01 统计真实频数</span><span>02 求累积分布 CDF</span><span>03 计算 round(7×CDF)</span><span>04 合并频数并映射图像</span></div><div class="step-controls"><button id="eq-prev">上一步</button><span id="eq-step"></span><button id="eq-next" class="primary">下一步</button><button id="eq-all">直接看完整结果</button></div><div class="data-wrap"><table class="data-table" id="eq-table"></table></div><div class="controls">${range('eq-row','点选或拖动查看指定灰度级 rₖ 的代入计算',0,7,1,1)}</div><div class="calc" id="eq-calc" aria-live="polite"></div><div class="plots">${plot('eq-input-h','原图 8 级灰度频数直方图 (0 ~ 7)')}${plot('eq-output-h','均衡化后 8 级灰度频数直方图 (0 ~ 7)')}</div><div class="result-strip" id="eq-summary"></div><p class="print-note">打印说明：表格显示当前步骤；查看完整解答时，请先点击“直接看完整结果”。</p>`);
+    const root = mount(section, `<div class="image-pair">${figure('eq8-in','L=8 原图（乘 32 显示，偏暗）')}${figure('eq8-out','L=8 直方图均衡化结果（完成第 4 步后更新）')}</div><div class="progress-steps"><span>01 统计真实频数</span><span>02 求累积分布 CDF</span><span>03 计算 round(7×CDF)</span><span>04 合并频数并映射图像</span></div><div class="step-controls"><button id="eq-prev">上一步</button><span id="eq-step"></span><button id="eq-next" class="primary">下一步</button><button id="eq-all">直接看完整结果</button></div><div class="data-wrap"><table class="data-table" id="eq-table"></table></div><div class="plots">${plot('eq-input-h','原图 8 级灰度频数直方图 (0 ~ 7)')}${plot('eq-output-h','均衡化后 8 级灰度频数直方图 (0 ~ 7)')}</div><div class="result-strip" id="eq-summary"></div><p class="print-note">打印说明：表格显示当前步骤；查看完整解答时，请先点击“直接看完整结果”。</p>`);
 
     // Load native 720x900 pixels (max=1000 prevents downsampling so counts match MATLAB histcounts 100%)
     const im = await imageData('exp3-l8-portrait', 1000);
@@ -247,50 +507,31 @@ root.registerSpatialLabs = function ({
     const rawDisplay = Float64Array.from(im.gray, v => Math.min(255, v * 32));
     const eqDisplay = Float64Array.from(im.gray, v => Math.min(255, r.mapping[C.clamp(Math.round(v), 0, L - 1)] * 32));
 
-    let step = 3, row = 1;
+    let step = 0;
     function update() {
-      row = C.clamp(row, 0, L - 1);
       paint(g(root, 'eq8-in'), rawDisplay, im.w, im.h);
-      paint(g(root, 'eq8-out'), step >= 2 ? eqDisplay : rawDisplay, im.w, im.h);
+      paint(g(root, 'eq8-out'), step === 3 ? eqDisplay : rawDisplay, im.w, im.h);
 
       const table = g(root, 'eq-table');
       table.innerHTML = '<thead><tr><th>原灰度 rₖ</th><th>像素频数 nₖ</th><th>概率 p(rₖ) = nₖ/MN</th><th>累积分布 Fₖ</th><th>(L−1)Fₖ = 7Fₖ</th><th>新灰度 sₖ = round(7Fₖ)</th></tr></thead><tbody>' +
-        counts.map((n, k) => `<tr class="click-row ${row === k ? 'selected' : ''}" data-row="${k}" tabindex="0" aria-label="选择灰度${k}"><td>${k}</td><td>${n}</td><td>${(n / r.N).toFixed(5)}</td><td>${step >= 1 ? r.cdf[k].toFixed(5) : '—'}</td><td>${step >= 2 ? fmt((L - 1) * r.cdf[k], 4) : '—'}</td><td class="current">${step >= 2 ? r.mapping[k] : '—'}</td></tr>`).join('') +
+        counts.map((n, k) => `<tr><td>${k}</td><td>${n}</td><td>${(n / r.N).toFixed(5)}</td><td>${step >= 1 ? r.cdf[k].toFixed(5) : '—'}</td><td>${step >= 2 ? fmt((L - 1) * r.cdf[k], 4) : '—'}</td><td class="current">${step >= 2 ? r.mapping[k] : '—'}</td></tr>`).join('') +
         '</tbody>';
-      $$('[data-row]', table).forEach(tr => {
-        const pick = () => { row = Number(tr.dataset.row); update(); };
-        tr.onclick = pick;
-        tr.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
-      });
-      g(root, 'eq-row').value = row;
-      ranges(root);
       $$('.progress-steps span', root).forEach((el, i) => el.classList.toggle('on', i <= step));
       g(root, 'eq-step').textContent = ['第 1 步：统计 0~7 级频数', '第 2 步：累加求 CDF', '第 3 步：乘 7 四舍五入建立映射表', '第 4 步：合并同级频数并输出图像'][step];
       g(root, 'eq-prev').disabled = step === 0;
       g(root, 'eq-next').disabled = step === 3;
 
-      const cumCount = counts.slice(0, row + 1).reduce((s, v) => s + v, 0);
-      let line = `输入灰度 r_${row} = ${row}：频数 n_${row} = ${counts[row]}，概率 p = ${counts[row]} / ${r.N} = ${r.prob[row].toFixed(5)}`;
-      if (step >= 1) line += `；累积频数 = ${cumCount}，F_${row} = ${r.cdf[row].toFixed(5)}`;
-      if (step >= 2) line += `；7 × F_${row} = ${fmt(7 * r.cdf[row], 4)} → 四舍五入得新灰度 s_${row} = ${r.mapping[row]}`;
-      if (step >= 3) {
-        const from = counts.map((_, i) => i).filter(i => r.mapping[i] === r.mapping[row]);
-        line += `。原灰度 [${from.join(', ')}] 映射到新灰度 ${r.mapping[row]}，合并后频数 = ${from.map(i => counts[i]).join(' + ')} = ${r.output[r.mapping[row]]}。`;
-      }
-      g(root, 'eq-calc').textContent = line;
-
       const maxBar = Math.max(...counts, ...r.output);
-      chart(g(root, 'eq-input-h'), [{values: counts, label: '原图频数 nₖ'}], {bars: true, selected: row, max: maxBar, xEnd: 7});
-      chart(g(root, 'eq-output-h'), [{values: step === 3 ? r.output : Array(L).fill(0), label: step === 3 ? '均衡化后频数' : '完成第 4 步后显示', color: '#bb653e'}], {bars: true, selected: step === 3 ? r.mapping[row] : -1, max: maxBar, xEnd: 7});
+      chart(g(root, 'eq-input-h'), [{values: counts, label: '原图频数 nₖ'}], {bars: true, max: maxBar, xEnd: 7});
+      chart(g(root, 'eq-output-h'), [{values: step === 3 ? r.output : Array(L).fill(0), label: step === 3 ? '均衡化后频数' : '完成第 4 步后显示', color: '#bb653e'}], {bars: true, max: maxBar, xEnd: 7});
       g(root, 'eq-summary').textContent =
         `图像尺寸 ${im.w} × ${im.h} = ${r.N} 像素，灰度级 L = 8（0 ~ 7）｜` +
-        (step >= 2 ? `灰度映射表：[0..7] → [${r.mapping.join(', ')}]` : '点击“下一步”查看累积概率与灰度映射表') +
+        (step >= 2 ? `灰度映射表：[0..7] → [${r.mapping.join(', ')}]` : '点击“下一步”依次展开累积概率与灰度映射表') +
         (step === 3 ? `；输出各级频数：[${r.output.join(', ')}]（像素总数仍为 ${r.output.reduce((a, b) => a + b, 0)}）。` : '。');
       root.dataset.result = JSON.stringify(r);
       root.dataset.ready = 'true';
     }
 
-    g(root, 'eq-row').oninput = () => { row = num(root, 'eq-row'); update(); };
     g(root, 'eq-prev').onclick = () => { step--; update(); };
     g(root, 'eq-next').onclick = () => { step++; update(); };
     g(root, 'eq-all').onclick = () => { step = 3; update(); };

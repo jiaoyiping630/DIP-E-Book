@@ -155,7 +155,7 @@ cp('7','2','dct-transforms','离散余弦变换与实值正交变换','镜像偶
 
 <h2 data-block-id="ch7-2-even-ext">1. 核心秘密：从“首尾硬撞的周期悬崖”到“严丝合缝的镜像偶延拓”</h2>
 <p data-block-id="ch7-2-even-text">表面上看，DCT 省去了复数虚部，把实数像素直接变成实数系数，节省了一半存储操作；但更深层的决定性优势，藏在<strong>块边界的隐含延拓方式</strong>里！</p>
-<p data-block-id="ch7-2-even-explain">观察下方几何对照图中的一条从左暗到右亮平缓爬升的 $N$ 点图像块剖面。回忆第 4.1 节，<strong>$N$ 点 DFT 在数学上默认把这段序列首尾相接做周期平铺</strong>——于是每一段末尾的最高亮像素右边，突然硬生生接上了下一周期开头的最暗像素！这道原图里根本不存在的<strong>人工周期跳变悬崖</strong>，会激发出成串缓慢衰减的高频正弦分量，导致能量大量泄露到高频区。而 <strong>DCT 在数学上等价于先把 $N$ 点序列向右镜像翻折，拼成长度为 $2N$ 的偶对称序列后再做周期延拓</strong>：暗端接暗端、亮端接亮端，折返处平滑如山峰山谷，彻底消除了人为边界跳变！</p>
+<p data-block-id="ch7-2-even-explain">观察下方几何对照图中的一条从左暗到右亮平缓爬升的 $N$ 点图像块剖面。回忆第 4-1.1 节，<strong>$N$ 点 DFT 在数学上默认把这段序列首尾相接做周期平铺</strong>——于是每一段末尾的最高亮像素右边，突然硬生生接上了下一周期开头的最暗像素！这道原图里根本不存在的<strong>人工周期跳变悬崖</strong>，会激发出成串缓慢衰减的高频正弦分量，导致能量大量泄露到高频区。而 <strong>DCT 在数学上等价于先把 $N$ 点序列向右镜像翻折，拼成长度为 $2N$ 的偶对称序列后再做周期延拓</strong>：暗端接暗端、亮端接亮端，折返处平滑如山峰山谷，彻底消除了人为边界跳变！</p>
 <figure data-block-id="ch7-2-svg-ext" class="reading-figure">
 <svg viewBox="0 0 760 215" role="img" aria-label="DFT 周期延拓边界跳变与 DCT 2N 镜像偶延拓平滑过渡几何对比" style="width:100%;height:auto;background:#fbfcfa;border:1px solid #dce3dd;border-radius:6px">
   <g transform="translate(22,18)">

@@ -2,22 +2,27 @@
 'use strict';
 const H = String.raw;
 const COURSE_CHAPTERS = [
-  ['1','绪论'],['2','数字图像基础'],['3','灰度变换与空间滤波'],['4','频率域滤波'],
-  ['5','图像复原与重建'],['6','彩色图像处理'],['7','小波与其他图像变换'],['8','图像压缩与数字水印'],
-  ['9','形态学运算'],['10','图像分割'],['11','特征提取']
+  ['1','绪论'],
+  ['2','数字图像基础'],
+  ['3-1','灰度变换'],
+  ['3-2','空间滤波'],
+  ['4-1','频率域理论基础'],
+  ['4-2','图像的频率域滤波'],
+  ['5','图像复原与重建'],
+  ['6','彩色图像处理'],
+  ['7','小波与其他图像变换'],
+  ['8','图像压缩与数字水印'],
+  ['9','形态学运算'],
+  ['10','图像分割'],
+  ['11','特征提取']
 ].map(([id, title]) => ({id, title}));
 
 const COURSE_NEW = [];
-const CH3_PAGES = [];
 let COURSE_OVERVIEW_FACTORY = null;
 window.BOOK_CODE_EXAMPLES = window.BOOK_CODE_EXAMPLES || new Map();
 
 function registerOverview(factory) {
   COURSE_OVERVIEW_FACTORY = factory;
-}
-
-function registerChapter3(pages) {
-  CH3_PAGES.push(...pages);
 }
 
 function cp(ch, num, id, title, source, body) {

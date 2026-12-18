@@ -45,11 +45,10 @@ def check_assets():
 def check_chapters_and_labs(known_assets: set):
     chapters_dir = ROOT / 'src' / 'chapters'
     chapter_files = sorted(chapters_dir.glob('ch*.js'))
-    if len(chapter_files) != 12:
-        fail(f'期望 12 个独立章节文件，实际找到 {len(chapter_files)} 个')
+    if len(chapter_files) != 14:
+        fail(f'期望 14 个独立章节文件，实际找到 {len(chapter_files)} 个')
 
     cp_re = re.compile(r"""^\s*cp\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]+)['"]""", re.M)
-    ch3_re = re.compile(r"""^\s*\{id:\s*['"]([^'"]+)['"]\s*,\s*num:\s*['"]([^'"]+)['"]""", re.M)
     lab_call_re = re.compile(r"""\blab\(\s*['"]([a-zA-Z0-9_-]+)['"]""")
     asset_ref_re = re.compile(r"""(?:data-asset=["']|assetFigure\([^,]+,\s*['"]|cf\([^,]+,\s*['"])([a-zA-Z0-9_-]+)['"]""")
 
@@ -63,15 +62,12 @@ def check_chapters_and_labs(known_assets: set):
             page_ids.append('course')
         for _, _, pid in cp_re.findall(text):
             page_ids.append(pid)
-        if cf_path.name == 'ch03-spatial.js':
-            for pid, _ in ch3_re.findall(text):
-                page_ids.append(pid)
         used_labs.update(lab_call_re.findall(text))
         referenced_assets.update(asset_ref_re.findall(text))
 
-    if len(page_ids) != 68:
-        fail(f'期望全书共 68 个页面小节，实际解析到 {len(page_ids)} 个')
-    if len(set(page_ids)) != 68:
+    if len(page_ids) != 70:
+        fail(f'期望全书共 70 个页面小节，实际解析到 {len(page_ids)} 个')
+    if len(set(page_ids)) != 70:
         fail('存在重复的页面 ID')
 
     missing_assets = referenced_assets - known_assets
