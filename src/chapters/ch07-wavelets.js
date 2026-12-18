@@ -50,6 +50,15 @@ cp('7','0','ch7-intro','正交变换与小波导读','更换基图像拼图 · �
   <li data-block-id="b-ch7-goal-3">能手算短序列的多级 Haar 均值与半差分解，理解快速小波变换双通道滤波器组的结构及其 $O(N)$ 时间复杂度来源。</li>
   <li data-block-id="b-ch7-goal-4">能准确判读二维小波变换四个子带（<code>LL, LH, HL, HH</code>）对应的空间边缘方向，并理解软阈值与硬阈值收缩去噪的原理。</li>
 </ul>
+
+<h2 data-block-id="b-ch7-qp-heading">要点速览</h2>
+<ul class="quick-points" data-block-id="b-ch7-qp-list">
+  <li><strong>可分离二维正交变换与能量守恒</strong>：正交矩阵 $\mathbf{A}$ 满足 $\mathbf{A}\mathbf{A}^T=\mathbf{I}$，二维变换写作 $\mathbf{T}=\mathbf{A}\mathbf{F}\mathbf{A}^T$、逆变换 $\mathbf{F}=\mathbf{A}^T\mathbf{T}\mathbf{A}=\sum T(u,v)\mathbf{S}_{u,v}$（基图像外积 $\mathbf{S}_{u,v}=\mathbf{a}_u\mathbf{a}_v^T$）；正交变换只旋转坐标系，<strong>总能量 $\sum F^2 = \sum T^2$ 严格守恒</strong>，所谓“能量集中”是将能量向少数低频系数聚拢。<a class="qp-ref" href="#image-transforms">7.1 节</a></li>
+  <li><strong>DCT 胜过 DFT 与 K-L 变换定位</strong>：DFT 隐含首尾周期平铺易在块边界制造跳变悬崖导致高频能量泄露；<strong>DCT 隐含镜像偶延拓消除了人为边界断崖</strong>，且纯实数运算、能量紧致性极度逼近理论最优（但因依赖输入协方差统计而无通用固定基的）K-L 变换（KLT/PCA）。<a class="qp-ref" href="#image-transforms">7.1 节</a><a class="qp-ref" href="#dct-transforms">7.2 节</a></li>
+  <li><strong>时频局部化与 Haar 多尺度分解</strong>：全局傅里叶基跨满整幅图像，“只知频率、不知位置”；小波采用可变宽度时频窗口（低频宽窗高频率分辨率、高频窄窗高空间定位）；最简 Haar 变换通过相邻像素求均（尺度系数）与求差（小波细节系数）实现逐级多尺度分解。<a class="qp-ref" href="#time-frequency-haar">7.3 节</a></li>
+  <li><strong>Mallat 快速小波变换（FWT）</strong>：双通道低通/高通分解滤波器组配合 2 倍下采样，仅对低频近似通道递归迭代，总计算复杂度为线性的 $O(N)$（优于 FFT 的 $O(N\log N)$）。<a class="qp-ref" href="#fast-wavelet">7.4 节</a></li>
+  <li><strong>二维 DWT 四子带与阈值收缩去噪</strong>：每级分解产生 <code>LL</code>（低频粗略缩略图）、<code>LH</code>（水平边缘细节）、<code>HL</code>（垂直边缘细节）、<code>HH</code>（对角细节）四个子带；小波阈值去噪利用“真实边缘对应少数大幅值系数、白噪声分散在大量小幅值系数”的特性，用硬阈值或连续平滑的软阈值收缩高频子带即可保边抑噪。<a class="qp-ref" href="#wavelet-2d">7.5 节</a></li>
+</ul>
 `));
 
 cp('7','1','image-transforms','线性矩阵变换与二维基图像','通用正交变换矩阵 · 二维可分离变换 T = AFAᵀ · 基图像加权拼图与能量集中',reading(H`

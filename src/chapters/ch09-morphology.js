@@ -59,6 +59,16 @@ cp('9','0','ch9-intro','形态学运算导读','结构元几何探测 · 二值�
   <li data-block-id="b-ch9-goal-3">掌握形态学边界提取公式 $\beta(A)=A-(A\ominus B)$，理解基于条件膨胀的连通分量抽取与孔洞填充迭代过程（及填孔采用 4-连通十字核防斜缝泄漏的原因）。</li>
   <li data-block-id="b-ch9-goal-4">理解平坦结构元下灰度腐蚀/膨胀与开/闭运算的三维地形效应，能根据“暗底亮目标”或“亮底暗目标”正确选用白顶帽或黑底帽变换消除不均匀背景照明。</li>
 </ul>
+
+<h2 data-block-id="b-ch9-qp-heading">要点速览</h2>
+<ul class="quick-points" data-block-id="b-ch9-qp-list">
+  <li><strong>腐蚀、膨胀定义与原点位置陷阱</strong>：腐蚀 $A\ominus B = \{z \mid (B)_z \subseteq A\}$，膨胀 $A\oplus B = \{z \mid (\widehat{B})_z \cap A \ne \varnothing\}$（手绘非对称结构元膨胀时<strong>切勿漏掉反射 $\widehat{B}$</strong>）；<strong>仅当结构元包含原点（$0\in B$）时</strong>，才一定满足 $A\ominus B \subseteq A \subseteq A\oplus B$，原点在 $B$ 之外时该包含关系不成立。<a class="qp-ref" href="#morphology">9.1 节</a></li>
+  <li><strong>开闭运算与幂等性辨析</strong>：开运算 $A\circ B = (A\ominus B)\oplus B$（先腐蚀后膨胀，断细桥、除白噪点、削凸角）；闭运算 $A\bullet B = (A\oplus B)\ominus B$（先膨胀后腐蚀，填暗孔、接窄缝）；<strong>幂等性</strong> $(A\circ B)\circ B = A\circ B$ 表示重复第二次不再变化，<strong>既不意味着 $A\circ B = A$（并非恒等变换），也不意味着开运算是腐蚀的别名</strong>。<a class="qp-ref" href="#opening-hitmiss">9.2 节</a></li>
+  <li><strong>击中—击不中变换（HMT）与三值模板</strong>：$A\circledast(B_1,B_2)=(A\ominus B_1)\cap(A^c\ominus B_2)$，同时要求内部匹配前景 $B_1$、外圈匹配背景 $B_2$ 从而筛除过大目标、精准锁定特定尺寸形状；三值模板中 <code>1</code> 为前景、<code>0</code> 为背景、<strong><code>×</code> 为忽略位置（Don't-care，绝非背景约束！）</strong>。<a class="qp-ref" href="#opening-hitmiss">9.2 节</a></li>
+  <li><strong>对称二值核的卷积等效写法</strong>：对于原点在中心且中心对称的非空二值结构元 <code>SE</code>（图像外补 $0$），二值腐蚀等价于 <code>conv2(double(I), double(SE), 'same') == sum(SE(:))</code>，二值膨胀等价于 <code>conv2(double(I), double(SE), 'same') &gt;= 1</code>。<a class="qp-ref" href="#morphology">9.1 节</a></li>
+  <li><strong>边界抽取、连通域与孔洞填充</strong>：内边界提取公式为 $\beta(A)=A-(A\ominus B)$；连通分量抽取按 $X_k=(X_{k-1}\oplus B)\cap A$ 迭代至收敛；测地孔洞填充以 $A^c$ 为掩膜、仅在边框背景置 $1$ 初始化并迭代 $(X_{k-1}\oplus B)\cap A^c$（<strong>不可未经掩膜限制就把四条边框全部置 1</strong>，否则触边前景也会被当作外部背景误删）。<a class="qp-ref" href="#reconstruction">9.3 节</a></li>
+  <li><strong>灰度形态学与顶帽校正</strong>：<strong>平坦结构元</strong>在支撑域内高度为 $0$（域外不参与极值运算），此时灰度腐蚀等价于<strong>最小值滤波</strong>、灰度膨胀等价于<strong>最大值滤波</strong>；用大于单目标宽度的圆盘做白顶帽 $f-(f\circ B)$ 可铲平暗底不均匀背景光照。<a class="qp-ref" href="#gray-morphology">9.5 节</a></li>
+</ul>
 ${callout('b-ch9-intro-note','二值前景约定与选学提示','全章与 MATLAB 保持一致：二值图像中白色像素（数值 1）代表前景集合 A，黑色像素（数值 0）代表背景补集 Aᶜ。目录中带星号 * 的“9.4 凸包、细化与骨架”属于选学拓展内容，不纳入常规闭卷考试要求。')}
 `));
 

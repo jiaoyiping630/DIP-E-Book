@@ -211,8 +211,8 @@
     "id": "C1-024-00",
     "file": "C1-024-00.png",
     "mime": "image/png",
-    "label": "绪论",
-    "sha256": "8061efdf14cfecbcc2706d2860874a253a58d69c2fc2b66931038136748743e4",
+    "label": "不同成像模态下的医学影像示例（X 射线、CT 与磁共振 MRI）",
+    "sha256": "a2d595db4f61c4386ffb4eb7e779f07868e572830ad71a64107fb2987c00ab90",
     "bytes": 1055139
   },
   {
@@ -1124,5 +1124,33 @@
     "label": "(d) 72 dpi：低采样密度，细刻度与小字彻底淹没在粗大像素方格中",
     "sha256": "2a181f82edd90899cb26531c988e9f6250d87d711f7bd3e2d2aa66cdadca436e",
     "bytes": 105939
+  },
+  {
+    "id": "log-mexican-hat",
+    "file": "log-mexican-hat.png",
+    "mime": "image/png",
+    "sha256": "0e11bd27fc44109546288791412cf27e1f8d70e88308661f036e4871185bfba4",
+    "label": "高斯拉普拉斯（LoG）墨西哥草帽三维曲面、二维灰度图、一维剖面与 5×5 离散核"
+  },
+  {
+    "id": "mh-zero-raw",
+    "file": "mh-zero-raw.png",
+    "mime": "image/png",
+    "sha256": "9e1c31d6c023514f8f7947bb6e127122492b5ce61024874a464c9499b1c001d1",
+    "label": "Marr-Hildreth 零交叉结果（未加幅值门限：噪声引发大量虚假闭环）"
+  },
+  {
+    "id": "mh-zero-thresh",
+    "file": "mh-zero-thresh.png",
+    "mime": "image/png",
+    "sha256": "759da7914440fbc01866e39295e639312e6a6e251feec0a3a54989d436352414",
+    "label": "Marr-Hildreth 零交叉结果（加入 4% 峰值门限后清晰保留建筑主体轮廓）"
+  },
+  {
+    "id": "laplacian-valley-peak",
+    "file": "laplacian-valley-peak.png",
+    "mime": "image/png",
+    "sha256": "d0afc5ca81bdef71005efd7cf74b898e5e8aa144408086e97c8e26afc25cef9c",
+    "label": "真实建筑边缘处的拉普拉斯响应三维“谷—峰”地形图与零交叉剖面对照"
   }
 ]

@@ -52,6 +52,16 @@ cp('10','0','ch10-intro','图像分割导读','从像素阵列到目标区域 ·
   <li data-block-id="b-ch10-goal-3">理解直线的极坐标法线参数化 $\rho = x\cos\theta + y\sin\theta$ 及点—线对偶投票原理，了解 LoG 算子“先平滑抑噪、再借零交叉定位”的思想。</li>
   <li data-block-id="b-ch10-goal-4">掌握全局迭代阈值法与 Otsu 最大类间方差准则 $\sigma_B^2(T) = \omega_0\omega_1(\mu_0-\mu_1)^2$，了解全局阈值失效的典型场景及局部自适应阈值、标记分水岭与区域生长的基本思想。</li>
 </ul>
+
+<h2 data-block-id="b-ch10-qp-heading">要点速览</h2>
+<ul class="quick-points" data-block-id="b-ch10-qp-list">
+  <li><strong>一阶梯度算子与先平滑原则</strong>：Roberts（$2\times 2$ 对角差分）、Prewitt、Sobel（中心行/列加权 $2$ 兼顾切向平滑）通过差分求水平/垂直偏导 $G_x, G_y$ 并合成梯度幅值 $G=\sqrt{G_x^2+G_y^2}$；一阶差分对孤立噪点敏感，工程上常先配合平滑降噪再求梯度。<a class="qp-ref" href="#edge-detectors">10.2 节</a></li>
+  <li><strong>Canny 四步流程与两大核心机制避坑</strong>：① 高斯平滑 $\to$ ② 求梯度幅值与方向 $\to$ ③ <strong>非极大值抑制（NMS）</strong>：把粗边缘削成单像素脊线，必须<strong>仅沿梯度方向与前后两邻点比较</strong>（<strong>不可与整个 $3\times 3$ 邻域最大值比较</strong>，否则会沿边缘切向误断线条！）$\to$ ④ <strong>双阈值滞后连接</strong>：强边缘（$\ge T_H$）无条件保留，弱边缘（$T_L \le M < T_H$）<strong>仅当经 8-连通路径连到强边缘时保留</strong>，孤立弱响应一律舍弃。<a class="qp-ref" href="#edge-detectors">10.2 节</a></li>
+  <li><strong>Marr-Hildreth、LoG 与 DoG 高频辨析</strong>：由卷积结合律得 $\nabla^2(G_\sigma*f)=(\nabla^2 G_\sigma)*f$（墨西哥草帽核）；<strong>LoG 不是单个可分离核</strong>（而是两项可分离核之和 $g''(x)g(y)+g(x)g''(y)$）；<strong>DoG 是 LoG 的良好近似</strong>（绝非盒式核的近似）；过零点检测须检验邻域正负变号并叠加跨零幅值差门限，<strong>绝不能直接用 <code>L == 0</code> 判别边缘</strong>。<a class="qp-ref" href="#log-dog">10.3 节</a></li>
+  <li><strong>Hough 直线投票</strong>：改用有界的极坐标法线式 $\rho=x\cos\theta+y\sin\theta$ 避开竖直线斜率无穷大；图像空间共线点在 $(\theta,\rho)$ 参数空间画出的正弦曲线束汇聚于同一峰值格。<a class="qp-ref" href="#hough">10.4 节</a></li>
+  <li><strong>Otsu 阈值准则与全局失效场景</strong>：Otsu <strong>仅需灰度直方图即可计算</strong>（与像素空间位置无关），准则是<strong>最大化类间方差 $\sigma_B^2(k)$（等价于最小化类内方差）</strong>；当两类像素面积极度悬殊时，Otsu 阈值可能偏离双峰谷底落入大类内部；遇到<strong>局部阴影或非均匀光照文档</strong>导致单一全局阈值失效时，须改用<strong>局部自适应阈值</strong>（或先做顶帽光照校正）。<a class="qp-ref" href="#thresholding">10.5 节</a></li>
+  <li><strong>分水岭筑坝条件</strong>：从局部极小值浸没升水位时，<strong>仅当两个不同的已有集水盆地即将相遇合并时</strong>才构建堤坝；单个盆地扩张或新极小值产生新盆地均不筑坝。<a class="qp-ref" href="#watershed">10.6 节</a></li>
+</ul>
 `));
 
 cp('10','1','point-line','孤立点与线检测','灰度不连续性 · 一二阶导数剖面 · 孤立点检测与四方向线检测核',reading(H`
@@ -219,31 +229,85 @@ plt.show()`
 })}
 `));
 
-cp('10','3','log-dog','二阶边缘检测：LoG 与 DoG','高斯拉普拉斯（LoG）与零交叉 · 墨西哥草帽算子 · 高斯差分（DoG）近似',reading(H`
-<h2 data-block-id="ch10-2-log-dog">二阶路线：高斯拉普拉斯（LoG）、零交叉与 DoG 近似</h2>
-<p data-block-id="b-666231c7520d4b93">除了一阶梯度的极值路线，另一条经典的边缘定位思路是利用二阶导数的<strong>零交叉（Zero-crossing）</strong>。Marr 与 Hildreth 指出：图像中的灰度变化发生在不同的空间尺度上，二阶导数虽然能借零交叉精确定位斜坡中心，但必须先用尺度可调的二维高斯函数 $G_\sigma(x,y) = \exp\bigl(-(x^2+y^2)/(2\sigma^2)\bigr)$ 滤除小于 $\sigma$ 的高频噪声。得益于卷积与线性微分算子的交换律，无需先卷积一次再求导一次，可以直接把拉普拉斯作用在高斯核上，预先算好一个<strong>高斯拉普拉斯（Laplacian of Gaussian, LoG）</strong>滤波核：</p>
-${formula('b-d5fedd56945b448a',H`\nabla^2(G_\sigma * f) = (\nabla^2 G_\sigma) * f,\qquad \nabla^2 G_\sigma(x,y) = \left(\frac{x^2 + y^2 - 2\sigma^2}{\sigma^4}\right) e^{-\frac{x^2 + y^2}{2\sigma^2}}`)}
-<p data-block-id="b-482e36420b6c4922">$\nabla^2 G_\sigma$ 的三维曲面中心呈负尖峰、四周环绕一圈正隆起（或取反号），酷似一顶墨西哥草帽，积分总和严格为 $0$。卷积完成后，我们不在响应极值处找边缘，而是寻找相邻异号像素之间的<strong>零交叉（Zero-crossing）</strong>——例如连续三个采样点的 LoG 响应为 $[3, 1, -2]$，即便没有任何一个像素恰好等于 $0$，$1$ 与 $-2$ 之间的符号翻转也明确指出了边缘中心（按线性插值位于 $1$ 右侧 $1/(1+2) = 1/3$ 像素处）。同时，为了防止平坦区微弱噪声在 $0$ 附近正负抖动产生满屏假闭环（所谓“意大利面效应”），只保留<strong>正负跃变幅值差超过强度门限</strong>的零交叉点。</p>
-<p data-block-id="b-f6863ec2fcb84ddd">在神经科学与多尺度特征提取（如第 11.5 节的 SIFT）中，还常把两个不同尺度的高斯平滑图像直接相减，构造<strong>高斯差分（Difference of Gaussians, DoG）</strong>：$\operatorname{DoG}(x,y) = (G_{k\sigma} - G_\sigma) * f$（哺乳动物视网膜神经节细胞取尺度比约 $1.6:1$ 时能极好地逼近 LoG 的带通形状，计算却只需两次可分离一维高斯滤波与一次减法）。在下方实验中调节 $\sigma$ 与跨零门限，观察平滑尺度如何合并细小结构、强度门限又如何滤除微弱零交叉：</p>
-${lab('log-dog-lab','平滑尺度与零交叉','调节高斯尺度 σ 与跨零强度门限，对比全部零交叉、门限筛选后的零交叉以及 DoG 近似曲线。')}
+cp('10','3','log-dog','二阶边缘检测：LoG 与 DoG','Marr-Hildreth 算法 · 卷积结合律与 LoG 墨西哥草帽 · DoG 逼近验证',reading(H`
+<p data-block-id="b-666231c7520d4b93">上一节的梯度算子与 Canny 算法沿着“一阶导数极值”路线寻找边缘；那么二阶导数（拉普拉斯算子）在真实照片的边缘上究竟会长成什么样子？先看下面这幅真实建筑灰度图的屋檐斜边：对平滑后的局部区域求二维拉普拉斯响应并画成三维地形图，可以一眼看到——<strong>真实明暗交界处并非单一山脊，而是紧贴在一起的一道蓝色深谷（亮侧负响应）与一道红色高岭（暗侧正响应），从谷底爬向峰顶穿过零平面的那条“零交叉（Zero-crossing）”线，恰好严丝合缝地落在真实边缘中心！</strong>本节沿着“真实边缘的二阶检测原理 → 单核化简 → 工程高效逼近”三步，完整梳理经典的 <strong>Marr-Hildreth、LoG 与 DoG</strong> 体系。</p>
+${cf('b-ch10-lap-terrain','laplacian-valley-peak','真实建筑屋檐边缘处的二维拉普拉斯响应三维地形图：亮侧凹成负谷、暗侧隆起正峰，谷—峰之间的零交叉线精准对应真实灰度边缘中心')}
+
+<h2 data-block-id="ch10-2-log-dog">1. Marr-Hildreth 算法：二阶边缘检测原理与零交叉门限</h2>
+<p data-block-id="b-ch10-mh-intro">为什么刚才必须先对建筑图做轻度高斯平滑，而不能直接对原始图像求拉普拉斯 $\nabla^2 f$ 找零交叉？因为二阶微分对孤立噪点极度敏感，微小的随机起伏都会被剧烈放大成虚假的正负跳变。1980 年，David Marr 与 Ellen Hildreth 指出：自然图像中的边缘存在于不同空间尺度上，理想的二阶边缘检测器应当先通过尺度可调的二维高斯低通核 $G_\sigma(x,y)$ 滤除高频噪声、锁定目标尺度，再做拉普拉斯二阶求导并寻找过零点。经典 <strong>Marr-Hildreth 算法</strong>可概括为清晰的三步：</p>
+<ol data-block-id="b-ch10-mh-steps">
+  <li><strong>高斯平滑抑噪</strong>：用标准差为 $\sigma$ 的 $n\times n$ 二维高斯低通核 $G_\sigma$ 卷积输入图像 $f$（核尺寸通常取略大于 $6\sigma$ 的最小奇数），得到平滑结果 $G_\sigma * f$。$\sigma$ 越小保留越细密的纹理边缘，$\sigma$ 越大则只提取粗尺度主体轮廓；</li>
+  <li><strong>计算拉普拉斯二阶响应</strong>：对平滑图像求二维拉普拉斯响应 $L(x,y) = \nabla^2(G_\sigma * f)$；</li>
+  <li><strong>零交叉检测与幅值门限</strong>：检查每个像素 $3\times 3$ 邻域内四组相对方向（左/右、上/下、两条对角线）是否存在符号相反的像素对——例如连续三点响应为 <code>[3, 1, −2]</code>，即便没有任何像素恰好等于 $0$，<code>1</code> 与 <code>−2</code> 之间的变号即标明了边缘中心（绝不能简单用 <code>L == 0</code> 判别，否则既会漏掉格间过零点，又会把平坦区全部误标为边缘！）。此外，由于平坦背景中极微弱的噪声抖动也会在 $0$ 附近反复变号，必须附加<strong>跨零幅值差门限</strong>（如 $|L_+ - L_-| \ge T$，工程上常取峰值的 $4\%\sim 10\%$）过滤微弱伪影。</li>
+</ol>
+<div class="image-pair">${cf('b-ch10-mh-raw','mh-zero-raw','未加跨零门限时的 Marr-Hildreth 零交叉：平坦天空与墙面布满微弱噪声引起的虚假闭环（“意大利面效应”）')}${cf('b-ch10-mh-thresh','mh-zero-thresh','加入 4% 峰值跨零门限后：背景伪闭环被干净剔除，建筑主体轮廓清晰显现')}</div>
+<p data-block-id="b-ch10-mh-lab-lead">在下方精简交互实验中只调两个核心旋钮——试着先把跨零门限拉到 <code>0</code> 亲眼看看天空冒出的虚假闭环，再把门限推回 <code>0.06~0.12</code> 并增大高斯尺度 $\sigma$，直观体会 Marr-Hildreth 的尺度选择与门限去伪机制：</p>
+${lab('log-dog-lab','Marr-Hildreth 零交叉实验：平滑尺度 σ 与跨零门限','仅保留高斯平滑尺度 σ 与跨零幅值门限比例两个核心控件，在真实建筑图像上实时观察拉普拉斯谷—峰响应与零交叉边缘变化。')}
+
+<h2 data-block-id="b-ch10-log-heading">2. 卷积结合律与高斯拉普拉斯（LoG）：墨西哥草帽算子</h2>
+<p data-block-id="b-ch10-log-assoc">回顾上面 Marr-Hildreth 的前两步：先把图像 $f$ 与高斯核 $G_\sigma$ 卷积，再把结果与拉普拉斯核 $L$ 卷积，写成 $(f * G_\sigma) * L$。借助第 3.6 节的<strong>卷积结合律</strong>，可以把“高斯平滑”与“拉普拉斯求导”预先合并成一步——先求高斯核的拉普拉斯导数，再只与原图做一次卷积，这就是<strong>高斯拉普拉斯（Laplacian of Gaussian, LoG）</strong>算子：</p>
+${formula('b-d5fedd56945b448a',H`(f * G_\sigma) * L = f * (G_\sigma * L) \;\Longleftrightarrow\; \nabla^2(G_\sigma * f) = (\nabla^2 G_\sigma) * f`)}
+<p data-block-id="b-ch10-log-deriv-lead">对二维高斯函数 $G_\sigma(x,y) = \exp\!\bigl(-\frac{x^2+y^2}{2\sigma^2}\bigr)$（或带归一化系数 $\frac{1}{2\pi\sigma^2}$）分别求关于 $x$ 与 $y$ 的二阶偏导并相加，即可得到 LoG 核的解析公式：</p>
+${formula('b-ch10-log-formula',H`\nabla^2 G_\sigma(x,y) = \frac{\partial^2 G_\sigma}{\partial x^2} + \frac{\partial^2 G_\sigma}{\partial y^2} = \left(\frac{x^2 + y^2 - 2\sigma^2}{\sigma^4}\right) e^{-\frac{x^2 + y^2}{2\sigma^2}}`,'当 r² = x² + y² = 2σ² 时恰好为零，故中心主瓣的过零圆直径严格等于 2√2 σ；核内所有系数积分总和严格为 0。')}
+<p data-block-id="b-482e36420b6c4922">将 $-\nabla^2 G_\sigma(x,y)$ 绘制成三维曲面，中心高耸成尖顶、外围环绕一圈下凹负槽，形状酷似一顶<strong>墨西哥草帽（Mexican Hat）</strong>，具有完美的各向同性（旋转不变）特征。下图同屏展示了 LoG 的三维草帽曲面、二维灰度核、过零宽度为 $2\sqrt{2}\sigma$ 的一维剖面，以及最经典的 $5\times 5$ 离散近似模板（中心为 <code>16</code>，周围负权重之和为 <code>−16</code>，总和严格为 <code>0</code>）：</p>
+${cf('b-ch10-log-mexican-hat','log-mexican-hat','高斯拉普拉斯（LoG）的经典四视图：三维“墨西哥草帽”曲面、二维灰度核、过零直径 2√2 σ 剖面与 5×5 离散整数近似模板')}
+${callout('b-ch10-log-sep-note','LoG 核能否写成单个可分离外积？','二维高斯核 $G_\sigma(x,y)=g(x)g(y)$ 本身秩为 1、完全可分离；但它的拉普拉斯 $\\nabla^2 G_\sigma(x,y) = g^{\\prime\\prime}(x)g(y) + g(x)g^{\\prime\\prime}(y)$ 是<strong>两项</strong>可分离核之和（矩阵秩为 2），因此<strong>不能</strong>拆成单一的一维列核与行核外积。不过在工程上仍可分别做两次 1D 可分离卷积再相加，相比直接 $n\\times n$ 二维卷积仍能节省约 $n/4$ 倍运算量。')}
+
+<h2 data-block-id="b-ch10-dog-heading">3. 高斯差分（DoG）：用双高斯相减精准逼近 LoG</h2>
+<p data-block-id="b-f6863ec2fcb84ddd">在神经视觉生理学（如哺乳动物视网膜神经节细胞的中心兴奋—周边抑制感受野）以及多尺度特征提取（如第 11.5 节的 SIFT 金字塔）中，连二阶偏导核都可以省去——只需用两个不同标准差 $\sigma_1 < \sigma_2$ 的二维归一化高斯核直接相减，便构成<strong>高斯差分（Difference of Gaussians, DoG）</strong>：</p>
+${formula('b-ch10-dog-formula',H`D_G(x,y) = G_{\sigma_1}(x,y) - G_{\sigma_2}(x,y) = \frac{1}{2\pi\sigma_1^2} e^{-\frac{x^2+y^2}{2\sigma_1^2}} - \frac{1}{2\pi\sigma_2^2} e^{-\frac{x^2+y^2}{2\sigma_2^2}}`)}
+<p data-block-id="b-ch10-dog-match">两个同心高斯钟形相减，中心窄高高斯减去宽矮高斯呈正峰、外围反被宽高斯超出呈负环，天然也是一顶“墨西哥草帽”！令 $D_G(x,y) = 0$ 可解出其过零圆半径满足 $r_0^2 = 2\sigma_{\mathrm{eq}}^2$，从而给出 DoG 与 LoG 过零点精确对齐的等效尺度关系：</p>
+${formula('b-ch10-dog-sigma-eq',H`\sigma_{\mathrm{eq}}^2 = \frac{\sigma_1^2\,\sigma_2^2}{\sigma_2^2 - \sigma_1^2}\ln\!\left(\frac{\sigma_2^2}{\sigma_1^2}\right)`,'当尺度比 k = σ₂ / σ₁ 取经典值 1.6（或趋近于 1）时，归一化后的 DoG 曲线与等效尺度 −∇²G 几乎完全重合。')}
+<p data-block-id="b-ch10-dog-lab-lead">真的这么像吗？在下方核形态对比实验中拖动基准尺度 $\sigma_1$ 与尺度比 $k = \sigma_2 / \sigma_1$（试试点击 <code>k = 1.6</code> 经典视网膜比例与 <code>k = 1.1</code>），直接核对一维墨西哥草帽曲线的重合度、二维核外观以及皮尔逊相关系数 $r$：</p>
+${lab('dog-approx-log-lab','交互验证：高斯差分（DoG）如何精准逼近 LoG 墨西哥草帽','调节基准尺度 σ₁ 与尺度比 k = σ₂ / σ₁，左侧观察两个高斯钟形 G_{σ₁} 与 G_{σ₂} 的形态，右侧同轴叠加归一化 DoG 与等效尺度 LoG 剖面，下方并排对比两者的二维核图与相关系数 r。')}
 ${codeExample('b-second-edges-core', {
   kind: 'library',
-  title: 'MATLAB 中的 LoG 零交叉边缘检测',
+  title: 'LoG 零交叉与 DoG 近似边缘响应',
   matlab: {
     filename: 'edges_demo.m',
-    key: H`LoG = fspecial('log', 9, 1.5);
-R = imfilter(I, LoG, 'symmetric');
-Elog = edge(I, 'log', [], 1.5);`,
+    key: H`LoG  = fspecial('log', 9, 1.5);
+Rlog = imfilter(I, LoG, 'symmetric');
+Elog = edge(I, 'log', [], 1.5);                    % LoG 零交叉边缘检测
+Rdog = imgaussfilt(I, 1.2) - imgaussfilt(I, 1.92); % DoG 近似 (k = 1.6)`,
     full: H`clear; close all;
 file = '输入图片.png'; % 修改为自己的图片路径
 I = im2double(imread(file));
 if size(I, 3) == 3, I = rgb2gray(I); end
-LoG = fspecial('log', 9, 1.5);
-R = imfilter(I, LoG, 'symmetric');
+
+LoG  = fspecial('log', 9, 1.5);
+Rlog = imfilter(I, LoG, 'symmetric');
 Elog = edge(I, 'log', [], 1.5);
-subplot(1, 2, 1); imagesc(R); axis image; colorbar; title('LoG 滤波响应');
-subplot(1, 2, 2); imshow(Elog);                     title('LoG 零交叉边缘');`,
+Rdog = imgaussfilt(I, 1.2) - imgaussfilt(I, 1.92); % σ₂ / σ₁ = 1.6
+
+subplot(1, 3, 1); imagesc(-Rlog); axis image off; title('−LoG 滤波响应');
+subplot(1, 3, 2); imagesc(Rdog);  axis image off; title('DoG 近似响应 (k=1.6)');
+subplot(1, 3, 3); imshow(Elog);                   title('LoG 零交叉边缘');`,
     env: '代码需要 Image Processing Toolbox。'
+  },
+  python: {
+    filename: 'log_dog_demo.py',
+    env: '依赖 numpy, scipy, pillow, matplotlib：pip install numpy scipy pillow matplotlib',
+    key: H`from scipy.ndimage import gaussian_filter, gaussian_laplace
+Rlog = -gaussian_laplace(I, sigma=1.5)
+Rdog = gaussian_filter(I, sigma=1.2) - gaussian_filter(I, sigma=1.92)  # k = 1.6`,
+    full: H`import numpy as np
+from PIL import Image
+from scipy.ndimage import gaussian_filter, gaussian_laplace
+import matplotlib.pyplot as plt
+
+plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
+plt.rcParams['axes.unicode_minus'] = False
+
+I = np.array(Image.open('input.png').convert('L'), dtype=float) / 255.0
+Rlog = -gaussian_laplace(I, sigma=1.5)
+Rdog = gaussian_filter(I, sigma=1.2) - gaussian_filter(I, sigma=1.92)
+
+fig, axes = plt.subplots(1, 3, figsize=(11.5, 3.8))
+axes[0].imshow(I, cmap='gray');    axes[0].set_title('输入灰度原图')
+axes[1].imshow(Rlog, cmap='gray'); axes[1].set_title('−LoG 响应 (σ=1.5)')
+axes[2].imshow(Rdog, cmap='gray'); axes[2].set_title('DoG 近似响应 (1.2 vs 1.92)')
+for ax in axes: ax.axis('off')
+plt.tight_layout(); plt.show()`
   }
 })}
 `));

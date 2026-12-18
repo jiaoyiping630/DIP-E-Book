@@ -51,6 +51,15 @@ cp('6','0','ch6-intro','彩色图像处理导读','三通道视觉机理 · 色�
   <li data-block-id="b-ch6-goal-2">理解从 RGB 立方体到 HSI/HSV 双锥空间的几何对应关系（对角灰轴定明暗、离轴距离定饱和度、绕轴角度定色相），了解低饱和近灰区色相 H 对噪声极度敏感的特性以及 CIELAB 的感知均匀意义。</li>
   <li data-block-id="b-ch6-goal-3">掌握彩色图像增强的通道策略（尤其是仅对 V 或 $L^*$ 通道做直方图均衡化以防止偏色），并能运用色表映射实现单通道图像的伪彩色与热力图叠加。</li>
 </ul>
+
+<h2 data-block-id="b-ch6-qp-heading">要点速览</h2>
+<ul class="quick-points" data-block-id="b-ch6-qp-list">
+  <li><strong>可见光谱与加色/减色设备对应</strong>：自然白光（如太阳光）包含连续宽带波长，<strong>并非仅由红、绿、蓝三条单色谱线混合而成</strong>（RGB 三原色之所以够用源于人眼三类视锥细胞的同色异谱效应）；显示器发光采用 <strong>RGB 加色模型</strong>，彩色打印油墨采用 <strong>CMYK 减色模型</strong>。<a class="qp-ref" href="#color-models">6.1 节</a></li>
+  <li><strong>串联滤光片的减色计算</strong>：理想彩色滤光片吸收补色、只透过自身组成原色光——青色（Cyan）透绿+蓝、品红（Magenta）透红+蓝、黄色（Yellow）透红+绿；多片滤光片串联观察白光时，最终看到的是<strong>各自透过波段的交集</strong>（如品红+黄 $\to$ 红，青+绿 $\to$ 绿）。<a class="qp-ref" href="#color-models">6.1 节</a></li>
+  <li><strong>HSV 色相环换算与低饱和奇异性</strong>：归一化色相 $H\in[0,1)$ 按红 $0$、黄 $1/6$、绿 $1/3$、青 $1/2$、蓝 $2/3$、品红 $5/6$ 循环排布（平移色相按模 $1$ 换算，例如红与绿各加 $0.167$ 分别变为黄与青）；<strong>在接近黑—灰—白的低饱和区域，色相 $H$ 数值极不稳定</strong>，纯灰点色相无唯一定义。<a class="qp-ref" href="#hsv">6.2 节</a></li>
+  <li><strong>彩色通道处理的核心边界</strong>：<strong>直方图均衡化绝不能拆开对 RGB 三通道分别独立做</strong>（三条不同非线性曲线会扭曲 R:G:B 比例导致严重偏色），应在明度通道（HSV 的 $V$ 或 HSI 的 $I$）上均衡；固定线性核（平滑/锐化）虽可分别作用于 RGB 三通道，但因 RGB 与 HSV 之间为非线性变换，<strong>RGB 逐通道高斯平滑与仅平滑 HSV 的 $V$ 通道结果在数值上并不完全相等</strong>。<a class="qp-ref" href="#color-space">6.3 节</a></li>
+  <li><strong>伪彩色与真彩色的本质区别</strong>：伪彩色处理面向单通道灰度或标量场（如医学断层、热像、分割标签），借连续色表或离散切片把细微灰度差放大为鲜明色差，色表编号本身仅作视觉区分或区间编码。<a class="qp-ref" href="#pseudocolor">6.4 节</a></li>
+</ul>
 `));
 
 cp('6','1','color-models','颜色形成与 RGB、CMY','可见光谱与视锥响应曲线 · RGB 加色与 CMY/CMYK 减色混合',reading(H`

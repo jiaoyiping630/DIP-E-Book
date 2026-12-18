@@ -107,6 +107,25 @@ def load_manifest() -> list:
     return json.loads((ROOT / 'assets' / 'manifest.json').read_text(encoding='utf-8'))
 
 
+COPYRIGHT_BANNER = (
+    '/*!\n'
+    ' * 《数字图像处理》交互式数字教材 (Interactive Digital Textbook for Digital Image Processing)\n'
+    ' * Copyright (c) 2026 Yiping Jiao (@jiaoyiping630) | https://github.com/jiaoyiping630/DIP-E-Book\n'
+    ' * Textbook Content & Original Diagrams: Licensed under CC BY-NC-ND 4.0 (Attribution-NonCommercial-NoDerivatives 4.0).\n'
+    ' * Interactive Lab Engine & Framework Source Code: All Rights Reserved. Unauthorized modification, rebranding,\n'
+    ' * redistribution, or use in third-party award/grant submissions is strictly prohibited.\n'
+    ' */'
+)
+COPYRIGHT_HTML_COMMENT = (
+    '<!--\n'
+    '  《数字图像处理》交互式数字教材\n'
+    '  Copyright (c) 2026 Yiping Jiao (@jiaoyiping630) | https://github.com/jiaoyiping630/DIP-E-Book\n'
+    '  教材图文与教学设计采用 CC BY-NC-ND 4.0（署名-非商业性使用-禁止演绎 4.0 国际）协议开放阅读；\n'
+    '  交互实验与前端框架源码保留全部著作权（All Rights Reserved），未经书面许可禁止修改演绎及用于他人成果申报。\n'
+    '-->\n'
+)
+
+
 def build_single_html(output_path: Path) -> Path:
     manifest = load_manifest()
     assets_data = {}
@@ -135,6 +154,7 @@ def build_single_html(output_path: Path) -> Path:
     }
 
     scripts = [
+        COPYRIGHT_BANNER,
         (katex / 'katex.min.js').read_text(encoding='utf-8'),
         (katex / 'auto-render.min.js').read_text(encoding='utf-8'),
         'window.BOOK_ASSETS=' + json.dumps(assets_data, ensure_ascii=False)
@@ -147,12 +167,13 @@ def build_single_html(output_path: Path) -> Path:
     scripts_block = '\n'.join('<script>' + s.replace('</script', '<\\/script') + '</script>' for s in scripts)
 
     shell = (ROOT / 'src' / 'shell.html').read_text(encoding='utf-8')
-    html = (
+    rendered = (
         shell.replace('<!-- BOOK_STYLES -->', styles_block)
         .replace('<!-- EDITION_BADGE -->', '单文件离线交互版')
         .replace('<!-- FOOTER_EDITION -->', '离线自包含版')
         .replace('<!-- BOOK_SCRIPTS -->', scripts_block)
     )
+    html = re.sub(r'^<!doctype html>\r?\n', '<!doctype html>\n' + COPYRIGHT_HTML_COMMENT, rendered, count=1, flags=re.I)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(html, encoding='utf-8')
     return output_path
@@ -200,12 +221,17 @@ def build_web_site(web_dir: Path, include_offline_download: bool = False) -> Pat
     (web_dir / 'assets' / 'book.css').write_text(book_css, encoding='utf-8')
 
     js_chunks = [
+        COPYRIGHT_BANNER,
         "'use strict';",
         'window.BOOK_ASSETS=' + json.dumps(assets_data, ensure_ascii=False)
         + ';window.BOOK_META=' + json.dumps(meta, ensure_ascii=False) + ';',
         *((ROOT / rel).read_text(encoding='utf-8') for rel in SCRIPT_ORDER),
     ]
     (web_dir / 'assets' / 'book.js').write_text('\n;\n'.join(js_chunks), encoding='utf-8')
+
+    license_file = ROOT / 'LICENSE'
+    if license_file.is_file():
+        shutil.copy2(license_file, web_dir / 'LICENSE')
 
     styles_block = (
         f'<link rel="stylesheet" href="./vendor/katex/katex.min.css">\n'
@@ -218,12 +244,13 @@ def build_web_site(web_dir: Path, include_offline_download: bool = False) -> Pat
     )
 
     shell = (ROOT / 'src' / 'shell.html').read_text(encoding='utf-8')
-    html = (
+    rendered = (
         shell.replace('<!-- BOOK_STYLES -->', styles_block)
         .replace('<!-- EDITION_BADGE -->', '在线交互版')
         .replace('<!-- FOOTER_EDITION -->', '在线交互版 · 支持离线单文件下载')
         .replace('<!-- BOOK_SCRIPTS -->', scripts_block)
     )
+    html = re.sub(r'^<!doctype html>\r?\n', '<!doctype html>\n' + COPYRIGHT_HTML_COMMENT, rendered, count=1, flags=re.I)
     (web_dir / 'index.html').write_text(html, encoding='utf-8')
     (web_dir / '.nojekyll').write_text('', encoding='utf-8')
 

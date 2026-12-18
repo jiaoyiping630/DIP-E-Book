@@ -46,14 +46,69 @@ initializers['adaptive-median-lab']=section=>{
  g(r,'iq-am-preset').addEventListener('change',()=>{a=Q.medianPreset(value(r,'iq-am-preset'));g(r,'iq-am-step').value=0;});
  for(const [id,d] of [['prev',-1],['next',1]])g(r,'iq-am-'+id).onclick=()=>{g(r,'iq-am-step').value=num(r,'iq-am-step')+d;update();};onControls(r,update);update();
 };
+initializers['dog-approx-log-lab']=section=>{
+ const r=mount(section,`<div class="controls">${range('dog-s1','基准尺度 σ₁',.8,3,.1,1.5)}${range('dog-k','尺度比 k = σ₂ / σ₁',1.05,2.4,.05,1.6)}<div class="control" style="flex:0 0 auto"><label>经典比例预设</label><div style="display:flex;gap:6px"><button type="button" id="dog-p11">k = 1.1</button><button type="button" id="dog-p16" class="primary">k = 1.6（视网膜）</button><button type="button" id="dog-p20">k = 2.0</button></div></div></div><div class="plots">${plot('dog-gauss-pair','两个归一化二维高斯中心剖面 G_{σ₁}(x) 与 G_{σ₂}(x)')}${plot('dog-vs-log','归一化墨西哥草帽剖面重叠对比：DoG vs. 等效尺度 −∇²G')}</div><div class="image-pair">${figure('dog-2d-log','二维等效 LoG 核（−∇²G，中灰=0，白正黑负）')}${figure('dog-2d-dog','二维高斯差分核 DoG = G_{σ₁} − G_{σ₂}')}</div>${info('dog-approx-info')}`);
+ function update(){
+  const s1=num(r,'dog-s1'),k=num(r,'dog-k'),s2=s1*k;
+  const s1sq=s1*s1,s2sq=s2*s2;
+  const sigEq=Math.sqrt((s1sq*s2sq/(s2sq-s1sq))*Math.log(s2sq/s1sq));
+  const rZero=Math.SQRT2*sigEq;
+  const half=Math.max(10,Math.ceil(4.2*s2)),M=241;
+  const xs=Array.from({length:M},(_,i)=>-half+(2*half*i)/(M-1));
+  const g1=xs.map(x=>Math.exp(-(x*x)/(2*s1sq))/(2*Math.PI*s1sq));
+  const g2=xs.map(x=>Math.exp(-(x*x)/(2*s2sq))/(2*Math.PI*s2sq));
+  const rawDog=xs.map((_,i)=>g1[i]-g2[i]);
+  const rawLog=xs.map(x=>((2*sigEq*sigEq-x*x)/(2*Math.PI*sigEq**6))*Math.exp(-(x*x)/(2*sigEq*sigEq)));
+  const dog0=rawDog[(M-1)/2]||1,log0=rawLog[(M-1)/2]||1;
+  const dogNorm=rawDog.map(v=>v/dog0),logNorm=rawLog.map(v=>v/log0);
+  chart(g(r,'dog-gauss-pair'),[
+   {values:g1,label:`窄高斯 G_{σ₁} (σ₁=${s1.toFixed(1)})`,color:'#176d67'},
+   {values:g2,label:`宽高斯 G_{σ₂} (σ₂=${s2.toFixed(2)})`,color:'#c26738'}
+  ],{min:0,max:Math.max(...g1)*1.08,xStart:-half,xEnd:half});
+  chart(g(r,'dog-vs-log'),[
+   {values:logNorm,label:`等效 −LoG (σ_eq=${sigEq.toFixed(2)})`,color:'#176d67'},
+   {values:dogNorm,label:`归一化 DoG (k=${k.toFixed(2)})`,color:'#d95f30'}
+  ],{min:-0.45,max:1.08,xStart:-half,xEnd:half});
+  // 2D kernel pair (65x65) + Pearson correlation over full 2D grid
+  const K=65,mid=(K-1)/2,step=(2*half)/(K-1);
+  const kLog=new Float64Array(K*K),kDog=new Float64Array(K*K);
+  let meanL=0,meanD=0,maxL=0,maxD=0;
+  for(let j=0;j<K;j++)for(let i=0;i<K;i++){
+   const x=(i-mid)*step,y=(j-mid)*step,r2=x*x+y*y,idx=j*K+i;
+   const vl=((2*sigEq*sigEq-r2)/(2*Math.PI*sigEq**6))*Math.exp(-r2/(2*sigEq*sigEq));
+   const vd=Math.exp(-r2/(2*s1sq))/(2*Math.PI*s1sq)-Math.exp(-r2/(2*s2sq))/(2*Math.PI*s2sq);
+   kLog[idx]=vl;kDog[idx]=vd;meanL+=vl;meanD+=vd;
+   if(Math.abs(vl)>maxL)maxL=Math.abs(vl);
+   if(Math.abs(vd)>maxD)maxD=Math.abs(vd);
+  }
+  meanL/=K*K;meanD/=K*K;
+  let numC=0,denL=0,denD=0;
+  for(let i=0;i<K*K;i++){const dl=kLog[i]-meanL,dd=kDog[i]-meanD;numC+=dl*dd;denL+=dl*dl;denD+=dd*dd;}
+  const corr=numC/(Math.sqrt(denL*denD)||1);
+  paint(g(r,'dog-2d-log'),Float64Array.from(kLog,v=>128+125*v/(maxL||1)),K,K);
+  paint(g(r,'dog-2d-dog'),Float64Array.from(kDog,v=>128+125*v/(maxD||1)),K,K);
+  text(r,'dog-approx-info',`σ₁ = ${s1.toFixed(1)}，σ₂ = ${s2.toFixed(2)}（尺度比 k = ${k.toFixed(2)}）｜精确对齐过零圆的等效 LoG 尺度 σ_eq = ${sigEq.toFixed(3)}（过零半径 r₀ = √2·σ_eq = ${rZero.toFixed(2)} 像素）｜二维核皮尔逊相关系数 r = ${corr.toFixed(4)}（${corr>0.99?'几乎完全重合！':'仍保持高相似度，k 越接近 1.0~1.6 逼近越精准'}）。`);
+  done(r,{s1,k,sigEq,corr});
+ }
+ for(const [id,val] of [['dog-p11',1.1],['dog-p16',1.6],['dog-p20',2.0]])g(r,id).onclick=()=>{g(r,'dog-k').value=val;ranges(r);update();};
+ onControls(r,update);update();
+};
 initializers['log-dog-lab']=async section=>{
- const r=mount(section,`<div class="controls">${select('iq-log-source','输入',[['step','合成阶跃'],['bars','相邻细亮条'],['photo','真实建筑灰度图']],'step')}${range('iq-log-noise','固定扰动标准差',0,20,1,6)}${range('iq-log-sigma','高斯 σ（像素）',.7,4,.1,1.5)}${range('iq-log-ratio','DoG 尺度比 k',1.05,2,.05,1.2)}${select('iq-log-mode','零交叉使用的响应',[['log','LoG'],['dog','归一化 DoG']],'log')}${range('iq-log-th','跨零差值门限／响应峰值',0,1,.02,.2)}${range('iq-log-row','查看剖面的行',0,63,1,32)}</div><div class="image-triple">${figure('iq-log-input','含噪输入：点击选择剖面')}${figure('iq-log-blur','高斯平滑')}${figure('iq-log-response','带符号响应：零为中灰')}</div><div class="image-pair">${figure('iq-log-all','全部零交叉')}${figure('iq-log-strong','通过跨零差值门限')}</div><div class="plots">${plot('iq-log-profile','该行灰度与平滑结果')}${plot('iq-log-curves','同一尺度的 LoG 与归一化 DoG')}</div>${info('iq-log-info')}<p class="note">采用二维可分离高斯核及其二阶导数核（半径 ceil(4σ)，导数核作零和校正，边界重复端点）；剖面曲线对应所选行的二维响应切片。</p>`),photo=await imageData('C10-1-046-00',128);let im={w:96,h:64},cacheKey='',calculated;
- function update(){const source=value(r,'iq-log-source');im=source==='photo'?photo:{w:96,h:64};const truth=source==='photo'?photo.gray:Float64Array.from({length:im.w*im.h},(_,i)=>{const x=i%im.w;return source==='step'?(x<48?50:190):((x>=35&&x<41)||(x>=47&&x<53)?190:50);}),key=[source,num(r,'iq-log-noise'),num(r,'iq-log-sigma'),num(r,'iq-log-ratio')].join(':');
-  if(cacheKey!==key){cacheKey=key;const input=Q.noisy(truth,num(r,'iq-log-noise'));calculated={input,...Q.logDog(input,im.w,im.h,num(r,'iq-log-sigma'),num(r,'iq-log-ratio'))};}const z=calculated,rowControl=g(r,'iq-log-row');rowControl.max=im.h-1;rowControl.value=Math.min(+rowControl.value,im.h-1);ranges(r);const row=+rowControl.value,response=z[value(r,'iq-log-mode')],peak=response.reduce((m,v)=>Math.max(m,Math.abs(v)),0),threshold=peak*num(r,'iq-log-th'),cross=Q.crossings(response,im.w,im.h,threshold);
-  paint(g(r,'iq-log-input'),z.input,im.w,im.h,{row});paint(g(r,'iq-log-blur'),z.blur,im.w,im.h,{row});paint(g(r,'iq-log-response'),Float64Array.from(response,v=>128+127*v/(peak||1)),im.w,im.h,{row});paint(g(r,'iq-log-all'),binary(cross.all),im.w,im.h);paint(g(r,'iq-log-strong'),binary(cross.strong),im.w,im.h);
-  const slice=a=>a.slice(row*im.w,(row+1)*im.w);chart(g(r,'iq-log-profile'),[{values:slice(z.input),label:'观测灰度'},{values:slice(z.blur),label:'高斯平滑'}]);chart(g(r,'iq-log-curves'),[{values:slice(z.log),label:'LoG'},{values:slice(z.dog),label:'DoG / [(k−1)σ²]'}]);
-  const all=cross.all.reduce((s,v)=>s+v,0),strong=cross.strong.reduce((s,v)=>s+v,0);text(r,'iq-log-info',`全部候选 ${all}，通过门限 ${strong}。横／纵相邻响应异号时，标在绝对值较小的端点；恰为零时检查对侧异号。通过条件为跨零两端响应差 ≥ ${fmt(threshold,3)}。当前响应峰值 ${fmt(peak,3)}；两幅响应曲线共用纵轴，零交叉图没有再次拉伸阈值。DoG 除数 (k−1)σ²=${fmt(z.divisor,4)}；k 接近 1 时比较近似，离散采样与核截断仍会造成差异。`);done(r,{mode:value(r,'iq-log-mode'),sigma:num(r,'iq-log-sigma'),ratio:num(r,'iq-log-ratio'),all,strong,threshold,row,source});
- }pixelClick(g(r,'iq-log-input'),{get w(){return im.w;},get h(){return im.h;}},(x,y)=>{g(r,'iq-log-row').value=y;update();});onControls(r,update);update();
+ const r=mount(section,`<div class="controls">${range('iq-log-sigma','高斯平滑尺度 σ（像素）',.8,4,.2,1.6)}${range('iq-log-th','跨零差值门限（占峰值比例）',0,.35,.01,.08)}</div><div class="image-triple">${figure('iq-log-input','建筑灰度原图')}${figure('iq-log-response','平滑后拉普拉斯响应（中灰=0，白正黑负）')}${figure('iq-log-strong','门限筛选后的零交叉边缘')}</div>${info('iq-log-info')}`),im=await imageData('C10-1-046-00',220);
+ let cachedSig=-1,cachedLog=null,peak=1;
+ function update(){
+  const sig=num(r,'iq-log-sigma'),thRatio=num(r,'iq-log-th');
+  if(sig!==cachedSig){cachedSig=sig;cachedLog=Q.logDog(im.gray,im.w,im.h,sig,1.2).log;peak=cachedLog.reduce((m,v)=>Math.max(m,Math.abs(v)),0)||1;}
+  const threshold=peak*thRatio,cross=Q.crossings(cachedLog,im.w,im.h,threshold);
+  const edges=thRatio===0?cross.all:cross.strong;
+  const count=edges.reduce((s,v)=>s+v,0);
+  paint(g(r,'iq-log-input'),im.gray,im.w,im.h);
+  paint(g(r,'iq-log-response'),Float64Array.from(cachedLog,v=>128+127*v/peak),im.w,im.h);
+  paint(g(r,'iq-log-strong'),binary(edges),im.w,im.h);
+  text(r,'iq-log-info',`σ = ${sig.toFixed(1)} 像素，跨零差值门限 T = ${(thRatio*100).toFixed(0)}% × 峰值（${fmt(threshold,3)}）｜检出零交叉边缘像素 ${count} 个。${thRatio===0?'当前门限为 0，平坦天空中的微弱噪声抖动引发满屏虚假闭环；试着将门限调至 6%~12% 即可滤除。':'增大 σ 可合并屋瓦细密纹理、保留建筑主体轮廓；减小门限则放出更多弱边缘。'}`);
+  done(r,{sigma:sig,thRatio,count});
+ }
+ onControls(r,update);update();
 };
 extend('chain-walk-lab','moore','探究：从二值像素生成边界链码','先画一个连通区域，再逐个检查邻居。观察回溯位置如何决定搜索起点，以及闭合时为何需要再次确认第一条有向边。',r=>{
  r.innerHTML=`<div class="controls">${select('iq-moore-shape','二值区域',[['square','矩形'],['concave','凹角'],['diagonal','对角连接'],['edge','触及图像边框'],['single','孤立像素']],'concave')}${range('iq-moore-step','邻居检查序号',0,100,1,0)}</div>${buttons('iq-moore',[['prev','上一次检查'],['next','下一次检查'],['point','走到下一个命中'],['end','查看结束'],['clear','清空网格'],['send','送入下方链码实验']])}<div class="inquiry-grid" id="iq-moore-grid" style="--grid-n:12" aria-label="12×12 可编辑二值区域"></div>${info('iq-moore-info')}<div class="calc" id="iq-moore-codes"></div><p class="note">追踪按行扫描遇到的第一个 8 连通分量的外边界（内部孔洞不单独追踪）。图像外视为背景；8 方向码约定 0 向右、2 向上，屏幕行坐标向下递增。</p>`;

@@ -21,6 +21,16 @@ ${formula('b-ch5-intro-eq',H`g(x,y)=(h*f)(x,y)+\eta(x,y)\quad\Longleftrightarrow
   <li data-block-id="b-ch5-goal-3">能从频域方程 $\hat{F} = F + N/H$ 阐明直接逆滤波病态崩溃的原因，掌握维纳滤波与约束最小二乘方滤波的公式结构及大参数 $K, \gamma$ 的画面效应差异。</li>
   <li data-block-id="b-ch5-goal-4">能够根据给定像素或全图误差计算均方误差（MSE）与峰值信噪比（PSNR），理解客观指标与真实盲复原场景的适用边界。</li>
 </ul>
+
+<h2 data-block-id="b-ch5-qp-heading">要点速览</h2>
+<ul class="quick-points" data-block-id="b-ch5-qp-list">
+  <li><strong>退化建模与噪声直方图判别</strong>：空域 $g=h*f+\eta \Longleftrightarrow$ 频域 $G=HF+N$；实验法估 PSF 通过在相同条件下拍摄孤立小亮点并归一化求 FFT 获得 $H(u,v)$；由平坦区直方图可识别噪声分布——钟形对称（高斯）、等高平顶（均匀）、单侧衰减（指数）、两端尖峰（椒盐）。<a class="qp-ref" href="#degradation">5.1 节</a></li>
+  <li><strong>均值滤波器与反谐波阶数 $Q$ 的符号规律</strong>：反谐波均值 $\hat{f}=\sum g^{Q+1}/\sum g^Q$ 在 $Q=0$ 退化为算术均值、$Q=-1$ 退化为谐波均值；<strong>$Q>0$ 专除暗胡椒噪声、$Q<0$ 专除亮盐噪声</strong>，符号用反会放大噪点；窗口内只要混入 $0$ 值胡椒点，<strong>几何均值与谐波均值都会立刻崩溃归零</strong>。<a class="qp-ref" href="#noise-filters">5.2 节</a></li>
+  <li><strong>排序滤波与混合噪声手算</strong>：最大值除胡椒、最小值除盐粒、中值除中低密度双极椒盐；<strong>修正阿尔法均值（Alpha-Trimmed Mean）</strong>先排序对称掐掉首尾各 $d/2$ 个极值再对中间 $m-d$ 个样本求平均，专治“高斯 + 椒盐”混合噪声。<a class="qp-ref" href="#noise-filters">5.2 节</a></li>
+  <li><strong>自适应局部降噪三情形</strong>：$\hat{f}=g-\min(1,\sigma_\eta^2/\sigma_L^2)(g-m_L)$——无噪声（$\sigma_\eta^2=0$）或强边缘/纹理区（$\sigma_L^2 \gg \sigma_\eta^2$）权重趋近 $0$、原样保留 $g$ 以保边；平坦背景区（$\sigma_L^2\approx\sigma_\eta^2$）权重趋近 $1$、输出局部均值 $m_L$ 全力降噪；高密度双极椒盐则选两阶段动态扩窗的自适应中值滤波。<a class="qp-ref" href="#noise-filters">5.2 节</a></li>
+  <li><strong>周期噪声与陷波滤波</strong>：扫描条纹或摩尔纹在中心化频谱上表现为<strong>成对共轭对称尖峰</strong>（连线垂直于条纹走向），最优武器是<strong>频域陷波阻带滤波</strong>，而非会无差别损失高频细节的普通低通滤波。<a class="qp-ref" href="#periodic-noise">5.3 节</a></li>
+  <li><strong>逆滤波、维纳滤波与 CLSF 的关键辨析</strong>：直接全逆滤波 $\hat{F}=F+N/H$ 即使精确已知 $H$，在高频 $|H|\to 0$ 处仍会被微弱噪声或浮点舍入误差彻底摧毁，故常需配合<strong>低通截止</strong>（绝非高通）；维纳滤波 $\frac{H^*}{|H|^2+K}G$ 在 $K$ 极大时连直流增益 $1/(1+K)$ 也衰减，导致<strong>整图变暗</strong>；约束最小二乘方（CLSF）$\frac{H^*}{|H|^2+\gamma|P|^2}G$ 因拉普拉斯频谱 $P(0,0)=0$ 保持直流增益为 $1$，故 $\gamma$ 极大时<strong>不会显著变暗，而是被强力模糊平滑</strong>。<a class="qp-ref" href="#restoration">5.4 节</a></li>
+</ul>
 `));
 
 cp('5','1','degradation','图像退化模型与噪声','退化与复原系统模型 · 点扩散函数（PSF） · 加性噪声统计估计',reading(H`

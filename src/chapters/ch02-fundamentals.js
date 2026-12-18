@@ -53,6 +53,15 @@ cp('2','0','ch2-intro','数字图像基础导读','离散网格建模 · 采样�
   <li data-block-id="b-ch2-goal-2">熟练计算像素间的欧氏距离、$D_4$ 距离与 $D_8$ 距离，能在小网格上准确判定 $4$-连通、$8$-连通与 $m$-连通路径及最短路长。</li>
   <li data-block-id="b-ch2-goal-3">养成“读入图像先转浮点型计算、输出前再按明确标尺映射或限幅”的编程习惯，能解释固定标尺与自动归一化显示的差异。</li>
 </ul>
+
+<h2 data-block-id="b-ch2-qp-heading">要点速览</h2>
+<ul class="quick-points" data-block-id="b-ch2-qp-list">
+  <li><strong>成像传感器与 A/D 转换分工</strong>：光传感器（CCD/CMOS）将光信号转为模拟电信号，单个常规感光单元只能感测光强、获取彩色需配合滤光片（如 Bayer 阵列）或分光器件；模数转换器（ADC）负责把模拟电信号量化为数字量；典型并行读出的 CMOS 响应速度通常快于串行读出的 CCD。<a class="qp-ref" href="#sampling">2.1 节</a></li>
+  <li><strong>灰度级范围与内存容量公式</strong>：$b$ 位无符号整型可表示 $L=2^b$ 种灰度级（取值 $0\sim 2^b-1$，如 8-bit 为 $0\sim 255$，12-bit 为 $0\sim 4095$）；未压缩像素数据占用内存为 $H \times W \times C \times (b/8)$ 字节（例：$100\times 200$ 三通道 <code>uint8</code> 图占 $60000\text{ B}$）。<a class="qp-ref" href="#sampling">2.1 节</a><a class="qp-ref" href="#image-data">2.3 节</a></li>
+  <li><strong>清晰度与空间尺度的常见误区</strong>：像素数增多并不必然更清晰（成像清晰度还受光学衍射极限、像差、对焦与运动模糊制约，插值放大无法凭空恢复细节）；透视小孔成像中放大率随景深 $Z$ 变化，同一幅图中像素距离并不恒正比于真实物理距离。<a class="qp-ref" href="#sampling">2.1 节</a><a class="qp-ref" href="#pixel-relations">2.2 节</a></li>
+  <li><strong>三种像素距离与度量公理</strong>：欧氏 $D_e=\sqrt{\Delta x^2+\Delta y^2}$、街区 $D_4=|\Delta x|+|\Delta y|$、棋盘 $D_8=\max(|\Delta x|,|\Delta y|)$ 恒满足 $D_8 \le D_e \le D_4$；三者均为合法度量，严格满足非负性、对称性 $D(p,q)=D(q,p)$ 与<strong>三角不等式</strong> $D(p,s) \le D(p,q)+D(q,s)$（切勿把不等号写反）。<a class="qp-ref" href="#pixel-relations">2.2 节</a></li>
+  <li><strong>像素图、数组维度与编程细节</strong>：课程主要研究规则网格采样的像素图（区别于 SVG 等矢量图）；<code>.jpg</code> 与 <code>.jpeg</code> 仅扩展名写法不同，编码方式一致；MATLAB/Python 读入常见 8 位彩色图数组维度为 $H \times W \times 3$、类型多为 <code>uint8</code>；求全图平均亮度应先展平并转浮点（如 <code>mean(double(I(:)))</code>），运算前务必转浮点以防 <code>uint8</code> 截断。<a class="qp-ref" href="#image-data">2.3 节</a></li>
+</ul>
 ${callout('b-ch2-intro-conv','全书坐标与数组下标约定','在程序矩阵中，图像按“先行后列”索引，原点位于左上角，行号向下递增（对应几何纵轴 y），列号向右递增（对应几何横轴 x）。注意 MATLAB 数组下标从 1 起算，而 Python（NumPy）与多数数学推导公式下标从 0 起算。')}
 `));
 

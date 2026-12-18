@@ -46,6 +46,15 @@ cp('8','0','ch8-intro','图像压缩与水印导读','数据冗余消减与信�
   <li data-block-id="b-ch8-goal-3">掌握 JPEG 分块 DCT 压缩流程（零移、心理视觉量化表除法取整、Zig-zag 扫描）及块效应成因，理解小波压缩免块效应与渐进传输的优势。</li>
   <li data-block-id="b-ch8-goal-4">理解空间域 LSB 脆弱水印与变换域（DCT）鲁棒水印在不可见性与抗有损压缩攻击能力上的本质差异。</li>
 </ul>
+
+<h2 data-block-id="b-ch8-qp-heading">要点速览</h2>
+<ul class="quick-points" data-block-id="b-ch8-qp-list">
+  <li><strong>压缩指标与三类冗余</strong>：压缩率 $C=b/b'$、相对数据冗余 $R=1-1/C$；三大冗余中，<strong>编码冗余</strong>（定长码浪费）与<strong>空间/时间冗余</strong>（相邻像素高度相关）可无损消除，而<strong>心理视觉冗余</strong>（舍弃人眼不敏感高频起伏）必须通过不可逆量化消除；任何无损编码的平均码长 $L_{\mathrm{avg}}=\sum l_k p_k$ 均受香农熵 $\tilde{H}=-\sum p_k\log_2 p_k$ 下界约束。<a class="qp-ref" href="#compression-fundamentals">8.1 节</a></li>
+  <li><strong>无损熵编码与空间去相关</strong>：Huffman 编码通过自底向上合并最小概率节点构造即时前缀码（高频短码、低频长码）；算术编码把整段符号映射到 $[0,1)$ 区间突破单符号至少 $1\text{ bit}$ 限制；LZW 边扫边建词典适合重复模式；位平面（配合格雷码降低高比特跳变）行程编码（RLE）与预测残差（DPCM）先消除空间相关、再交熵编码。<a class="qp-ref" href="#entropy-coding">8.2 节</a><a class="qp-ref" href="#predictive-coding">8.3 节</a></li>
+  <li><strong>JPEG 核心流程与失真来源</strong>：将图像切为 $8\times 8$ 块并平移 $-128$ $\to$ 二维 DCT $\to$ <strong>除以心理视觉量化表并四舍五入（整个 JPEG 流程中唯一引入有损信息丢弃的步骤！）</strong> $\to$ Zig-zag 蛇形扫描把高频连续零串聚拢后做行程与熵编码；极高压缩比下相邻块独立量化会产生明显的<strong>块效应（Blocking Artifacts）</strong>。<a class="qp-ref" href="#jpeg-coding">8.4 节</a></li>
+  <li><strong>小波压缩（JPEG 2000 思路）优势</strong>：在整幅图像（或大瓦片）上做多级二维 DWT 再嵌入量化编码，彻底消除 $8\times 8$ 硬分块接缝，并天然支持按分辨率或码率逐层精细化的渐进传输。<a class="qp-ref" href="#wavelet-coding">8.5 节</a></li>
+  <li><strong>数字水印攻防权衡</strong>：水印设计须在<strong>不可见性</strong>与<strong>鲁棒性</strong>之间权衡——空域最低有效位（LSB）嵌入虽不可见且容量大，但极度脆弱（经一次轻度 JPEG 压缩或滤波即被摧毁，常用于篡改检测）；将水印嵌入 DCT/小波的中频重要系数则可有效抵御常规有损压缩与噪声攻击。<a class="qp-ref" href="#watermarking">8.6 节</a></li>
+</ul>
 `));
 
 cp('8','1','compression-fundamentals','图像压缩基础：三类冗余与信息熵','压缩率与相对冗余 · 编码/空间/心理视觉三类冗余 · 香农一阶熵与三段式通用框图',reading(H`

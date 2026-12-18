@@ -41,6 +41,15 @@ cp('11','0','ch11-intro','特征提取导读','从分割区域到紧凑数值描
   <li data-block-id="b-ch11-goal-3">掌握区域面积、周长、圆度、质心、中心矩以及拓扑欧拉数 $E = C - H$ 的计算方法。</li>
   <li data-block-id="b-ch11-goal-4">理解 Harris 结构张量两个特征值大小与“平坦区 / 边缘 / 角点”三类局部结构的对应关系，掌握 BRIEF 汉明距离匹配、SIFT 主方向旋转不变原理以及最近邻距离比筛选准则。</li>
 </ul>
+
+<h2 data-block-id="b-ch11-qp-heading">要点速览</h2>
+<ul class="quick-points" data-block-id="b-ch11-qp-list">
+  <li><strong>Moore 追踪与 Freeman 链码不变性</strong>：Moore 边界追踪需等到再次沿最初第一步有向边离开起点 $b_0$ 才停止（避免“8”字细腰提前截断）；Freeman 链码通过<strong>循环最小移位</strong>消除起点依赖、通过<strong>循环一阶模差分</strong>消除整步旋转影响，两者结合得到唯一的<strong>形状数</strong>。<a class="qp-ref" href="#chain-codes">11.1 节</a></li>
+  <li><strong>复数傅里叶描述子</strong>：将有序二维边界坐标写成复数序列 $s(k)=x(k)+jy(k)$ 并求一维 DFT，仅保留低频项即可光滑近似宏观轮廓；轮廓平移只影响直流项 $a(0)$、缩放按比例缩放全体系数、旋转仅改变相位、改变起点只产生线性相移（不改变各谐波幅值）。<a class="qp-ref" href="#boundary-descriptors">11.2 节</a></li>
+  <li><strong>区域几何、拓扑与不变矩</strong>：圆度 $4\pi A/P^2$ 衡量紧凑度（理想圆最大为 $1$）；拓扑<strong>欧拉数 $E = C - H$</strong>（连通分量数减孔洞数）在橡皮膜拉伸下保持不变；<strong>中心矩</strong>消除平移影响、<strong>归一化中心矩</strong>进一步消除尺度缩放影响、<strong>Hu 七阶不变矩</strong>同时具备平移、缩放与旋转不变性。<a class="qp-ref" href="#region-features">11.3 节</a></li>
+  <li><strong>Harris 结构张量判别准则</strong>：单一直线边缘存在沿切向滑动的孔径歧义，角点在两个正交方向梯度均剧烈变化；考察局部梯度结构张量 $\mathbf{M}$ 的两个特征值 $\lambda_1,\lambda_2$——两者均小为<strong>平坦区</strong>、一大一小为<strong>边缘</strong>、<strong>两者均大为角点</strong>。<a class="qp-ref" href="#keypoints">11.4 节</a></li>
+  <li><strong>局部描述子与稳健匹配</strong>：BRIEF 用局部点对灰度大小比较拼成二值位串，以汉明距离极速匹配但默认不抗旋转与大尺度缩放；SIFT 借 DoG 尺度空间极值获尺度不变性、借邻域梯度主方向对齐获旋转不变性，并用<strong>最近邻与次近邻距离比（Lowe 比率检验）</strong>筛除重复纹理引起的误匹配。<a class="qp-ref" href="#local-descriptors">11.5 节</a></li>
+</ul>
 `));
 
 cp('11','1','chain-codes','边界追踪与链码','Moore 顺时针边界追踪 · Freeman 方向链码 · 一阶模差分与形状数',reading(H`

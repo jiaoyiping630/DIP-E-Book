@@ -1,0 +1,76 @@
+《数字图像处理》交互式数字教材 — 版权声明与使用许可协议
+Interactive Digital Textbook for Digital Image Processing — Copyright & License Notice
+
+Copyright (c) 2026 Yiping Jiao (@jiaoyiping630)
+Repository: https://github.com/jiaoyiping630/DIP-E-Book
+Online Edition: https://jiaoyiping630.github.io/DIP-E-Book/
+
+================================================================================
+一、 中文授权摘要与使用边界（Chinese License Summary & Terms of Use）
+================================================================================
+
+本项目由“教材图文与教学设计内容”、“交互实验引擎与前端框架源码”及“第三方引用资源”三部分构成，分别适用以下许可条款：
+
+1. 教材正文、原创矢量插图与交互教学设计 —— 采用 CC BY-NC-ND 4.0 协议
+   本教材的原创文字叙述、公式编排、自绘 SVG 矢量图表、例题解析及章节教学设计，采用
+   《知识共享 署名-非商业性使用-禁止演绎 4.0 国际许可协议》（Creative Commons
+   Attribution-NonCommercial-NoDerivatives 4.0 International, 简称 CC BY-NC-ND 4.0）授权：
+   - 协议官方简体中文说明：https://creativecommons.org/licenses/by-nc-nd/4.0/deed.zh-hans
+   - 协议完整法律文本：https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode.en
+
+   【欢迎与允许的使用方式】
+   - 允许任何教师、学生及个人读者免费在线浏览本教材，或下载官方单文件离线版用于个人学习与课堂教学演示；
+   - 允许在不做任何内容删改、界面换皮或去署名的前提下，按原样分享本教材的在线链接或完整离线文件，但必须保留原作者署名（Yiping Jiao）及原始出处链接。
+
+   【严格禁止的行为】
+   - 禁止修改与演绎（No Derivatives）：未经作者事先书面许可，任何人不得对本教材的内容、版式、署名信息或交互实验模块进行删改、改写、拼凑、换皮或基于本教材发布衍生版本；
+   - 禁止商业性使用（Non-Commercial）：不得将本教材（包括在线页面、离线文件、打印件或截图录屏）用于任何付费课程、商业培训、出版售卖、付费资料包或其他商业牟利活动；
+   - 禁止冒名与成果申报（No Unauthorized Academic/Award Claims）：严禁任何个人或单位将本教材、交互实验系统或其任何局部/修改版本，作为非原作者本人的教学成果奖、精品/一流课程建设、教材立项、教改项目结题、教学竞赛或科研项目的成果材料进行申报或展示。
+
+2. 交互实验脚本、前端阅读框架与构建工具源码 —— 保留所有权利（All Rights Reserved）
+   本仓库 `src/` 与 `tools/` 目录下的全部 JavaScript、HTML、CSS 与 Python 源代码公开托管于 GitHub，仅授予读者“代码透明审阅、浏览器端运行及个人本地未修改构建学习”的有限非排他许可。
+   除上述有限运行与阅读许可外，作者保留源代码的全部著作权：未经作者事先书面授权，禁止抽离、修改、混淆或二次开发本项目的交互实验引擎、批注组件与数字教材框架用于构建其他网站、软件或数字教材并对外分发。
+
+3. 第三方开源组件与教学图像素材说明（Third-Party Components & Fair Use Notice）
+   - `vendor/katex/` 目录下的数学公式渲染库 KaTeX 归其原作者所有，遵循其自带的 MIT 许可证（详见 `vendor/katex/LICENSE`）。
+   - 教材中为配合经典课程内容而引用的标准图像处理教学测试图（如 R. C. Gonzalez & R. E. Woods《Digital Image Processing》系列标准测试图）及已明确标注外部图源链接的历史文献插图，其原始著作权或公有领域权利归各自原权利人所有，本项目仅在非商业课堂教学与学术合理使用（Fair Use）范围内引用，不对其主张独占版权。
+
+4. 学术引用与合作联系
+   欢迎兄弟院校师生在课堂教学中直接引用本在线教材（请保留完整署名与网址）。如需申请改编授权、开展课程共建合作或反馈勘误，请通过本仓库 GitHub Issues（https://github.com/jiaoyiping630/DIP-E-Book/issues）与作者联系。
+
+================================================================================
+二、 English License Terms
+================================================================================
+
+1. Textbook Content, Original Diagrams, and Pedagogical Design (CC BY-NC-ND 4.0)
+   All original prose, worked examples, custom SVG figures, and pedagogical structure in this
+   digital textbook are licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives
+   4.0 International License (CC BY-NC-ND 4.0).
+
+   Under the following terms:
+   - Attribution (BY): You must give appropriate credit to the author (Yiping Jiao), provide a
+     link to the original repository (https://github.com/jiaoyiping630/DIP-E-Book) and license.
+   - NonCommercial (NC): You may not use the material for commercial purposes, paid courses, or
+     commercial distribution.
+   - NoDerivatives (ND): If you remix, transform, translate, rebrand, or build upon the material,
+     you may not distribute the modified material.
+   - Academic Integrity Restriction: Submitting this work, its interactive laboratories, or any
+     modified/rebranded version thereof as another individual's or institution's teaching award,
+     course grant, textbook grant, or academic deliverable without explicit written authorization
+     is strictly prohibited.
+
+   Full legal code: https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode.en
+
+2. Interactive Lab Engine, Frontend Framework, and Build Tooling (All Rights Reserved)
+   Copyright (c) 2026 Yiping Jiao. All Rights Reserved.
+   The source code under `src/` and `tools/` is made publicly visible solely for academic
+   transparency, online execution via GitHub Pages, and personal unmodified offline study.
+   No permission is granted to modify, extract, repurpose, or redistribute the software framework
+   or interactive laboratory code into derivative works or third-party projects without prior
+   written consent from the copyright holder.
+
+3. Third-Party Libraries and Teaching Benchmark Images
+   - KaTeX (`vendor/katex/`) is distributed under its original MIT License (`vendor/katex/LICENSE`).
+   - Standard digital image processing benchmark images and attributed archival illustrations
+     remain the property of their respective copyright holders (or in the public domain as cited)
+     and are included solely for non-commercial educational and academic fair-use purposes.
