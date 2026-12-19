@@ -1,6 +1,6 @@
 (function(root){
 'use strict';
-const N=100;
+const N=24;
 const components=Array.from({length:3},()=>new Float64Array(N));
 for(let n=0;n<N;n++){
  components[0][n]=Math.cos(2*Math.PI*2*n/N+Math.PI/3);

@@ -10,8 +10,26 @@ function setup(root,html){root._spectrumCleanup?.();root._spectrumCleanup=null;r
  function values(root){root.querySelectorAll('input[type=range]').forEach(e=>{const out=root.querySelector('output[for="'+e.id+'"]');if(out){out.value=e.value;out.textContent=e.value;}});}
 function draw(canvas,a,w,h,zero=false,scale=255){canvas.width=w;canvas.height=h;const c=canvas.getContext('2d'),im=c.createImageData(w,h);a.forEach((v,i)=>{const q=Math.max(0,Math.min(255,Math.round(zero?127.5+127.5*v/(scale||1):v)));im.data.set([q,q,q,255],4*i);});c.putImageData(im,0,0);}
  function view(canvas,s,maximum=null){const d=S.logView(s,maximum);draw(canvas,d.values,s.n,s.n);return d.maximum;}
- function phaseView(s){const values=new Float64Array(s.re.length);for(let i=0;i<values.length;i++){const magnitude=Math.hypot(s.re[i],s.im[i]);const phase=magnitude<1e-10?0:Math.atan2(s.im[i],s.re[i]);values[S.shiftIndex(i,s.n)]=magnitude<1e-10?127.5:255*(phase+Math.PI)/(2*Math.PI);}return values;}
- function phase(canvas,s){draw(canvas,phaseView(s),s.n,s.n);}
+ function hslRgb(h,s,l){
+  const c=(1-Math.abs(2*l-1))*s,hp=((h%1)+1)%1*6,x=c*(1-Math.abs(hp%2-1)),m=l-c/2;
+  const [r,g,b]=hp<1?[c,x,0]:hp<2?[x,c,0]:hp<3?[0,c,x]:hp<4?[0,x,c]:hp<5?[x,0,c]:[c,0,x];
+  return [Math.round((r+m)*255),Math.round((g+m)*255),Math.round((b+m)*255)];
+ }
+ function phase(canvas,s){
+  const n=s.n;canvas.width=canvas.height=n;
+  const ctx=canvas.getContext('2d'),im=ctx.createImageData(n,n);
+  for(let i=0;i<s.re.length;i++){
+   const mag=Math.hypot(s.re[i],s.im[i]),dst=S.shiftIndex(i,n)*4;
+   if(mag<1e-9){im.data.set([46,52,50,255],dst);}
+   else{
+    const ang=Math.atan2(s.im[i],s.re[i]),hue=(ang+Math.PI)/(2*Math.PI);
+    const [r,g,b]=hslRgb((hue+0.55)%1,0.78,0.55);
+    im.data.set([r,g,b,255],dst);
+   }
+  }
+  ctx.putImageData(im,0,0);
+ }
+ const phaseLegendHtml='<div data-phase-legend style="max-width:640px;margin:-6px auto 14px;display:flex;align-items:center;gap:10px;font-size:11.5px;color:#52645c"><span>相位环形色标：</span><span>−π</span><span style="flex:1;height:10px;border-radius:5px;border:1px solid #cfd9d3;background:linear-gradient(90deg,hsl(198,78%,55%),hsl(288,78%,55%),hsl(18,78%,55%),hsl(108,78%,55%),hsl(198,78%,55%))"></span><span>+π（首尾同色无缝循环，0 位于中央暖橙区）</span></div>';
 
  A.initializers['padding-overlap-lab']=function(root){
   const n=128,padN=256,red=[236,55,65],green=[55,210,105],$=setup(root,controls('<label for="padding-overlap-position">矩形位置 <input id="padding-overlap-position" type="range" min="0" max="100" value="0" step="1"><output for="padding-overlap-position">0</output></label><span class="sp-drag-help">0：靠近左右边界；100：向中央靠近</span>'+button('padding-overlap-toggle','显示补零结果'))+row(figure('padding-overlap-original','原图：红、绿色矩形')+figure('padding-overlap-filtered','未补零的频率域高斯滤波结果（循环卷积）'),'sp-pair')+'<p id="padding-overlap-info" class="result-strip"></p><p class="note">滤波器固定为频域高斯低通。默认直接在 128×128 周期数组上相乘和反变换，没有补零；点击按钮后改用 256×256 零填充，再裁剪回原图大小。比较两种结果，可以观察补零如何减轻边界回绕。</p>');
@@ -460,10 +478,10 @@ A.initializers['spectrum-upload-lab']=async function(root){
 async function movement(root,rotation){
  const prefix=rotation?'sp-rotate':'sp-shift',n=rotation?256:128,fit=rotation?160:96;
 	 const control=controls('<label for="'+prefix+'-source">图像 <select id="'+prefix+'-source">'+options+'</select></label>')+controls(rotation?field(prefix+'-angle','旋转角度（度）',-180,180,0):'<span class="sp-drag-help">在“处理用原图”上按住并拖动，设置水平和垂直循环位移</span>'+button('sp-shift-show-phase','显示相位谱'));
-	 const spectra=row(figure(prefix+'-original',rotation?'处理用原图':'处理用原图（可拖动）')+figure(prefix+'-changed',rotation?'旋转后图像':'循环位移后图像')+figure(prefix+'-before','原图的中心化对数幅度谱')+figure(prefix+'-after','变换后的中心化对数幅度谱')+phaseFigure(prefix+'-phase-before','原图的中心化相位谱（−π～π）',!rotation)+phaseFigure(prefix+'-phase-after','变换后的中心化相位谱（−π～π）',!rotation),rotation?'sp-six':'sp-four');
+	 const spectra=row(figure(prefix+'-original',rotation?'处理用原图':'处理用原图（可拖动）')+figure(prefix+'-changed',rotation?'旋转后图像':'循环位移后图像')+figure(prefix+'-before','原图的中心化对数幅度谱')+figure(prefix+'-after','变换后的中心化对数幅度谱')+phaseFigure(prefix+'-phase-before','原图的中心化彩色相位谱（−π～π）',!rotation)+phaseFigure(prefix+'-phase-after','变换后的中心化彩色相位谱（−π～π）',!rotation),rotation?'sp-six':'sp-four');
  const note=rotation?'原图等比例缩至最长边 160 像素，居中放在 256×256 黑底上，以画布中心旋转。正角度在屏幕上顺时针，使用双线性插值。黑色边界为旋转留出空间；插值会改变部分频率幅度。':'处理用原图等比例缩至最长边 96 像素，居中放在 128×128 黑底上。直接拖动原图设置位移；位移超出边界的像素从另一侧回到画布，像素值与数量保持不变。循环平移理论上保持幅度谱，只改变相位谱。';
-	 const $=setup(root,control+spectra+'<p id="'+prefix+'-info" class="result-strip"></p><p class="note">'+note+'两个幅度谱使用同一显示标尺；相位谱将 −π、0、π 分别映射为黑、灰、白，幅度为零的频点显示为灰色。</p>');
-	 if(!rotation){const phaseButton=$('sp-shift-show-phase'),phaseFigures=[...root.querySelectorAll('[data-phase-figure]')],grid=phaseButton.closest('.lab-mount').querySelector('.sp-four');phaseButton.onclick=()=>{const show=phaseFigures[0].hidden;phaseFigures.forEach(figure=>figure.hidden=!show);grid.classList.toggle('sp-six',show);phaseButton.textContent=show?'隐藏相位谱':'显示相位谱';phaseButton.setAttribute('aria-expanded',String(show));};}
+	 const $=setup(root,control+spectra+(rotation?phaseLegendHtml:phaseLegendHtml.replace('data-phase-legend','data-phase-legend hidden'))+'<p id="'+prefix+'-info" class="result-strip"></p><p class="note">'+note+'三行两列依次上下对照空间图像、对数幅度谱与环形彩色相位谱（两个幅度谱使用同一显示标尺；相位 −π 与 +π 首尾同色无缝循环，零幅度频点呈深灰）。</p>');
+	 if(!rotation){const phaseButton=$('sp-shift-show-phase'),phaseFigures=[...root.querySelectorAll('[data-phase-figure]')],legend=root.querySelector('[data-phase-legend]'),grid=phaseButton.closest('.lab-mount').querySelector('.sp-four');phaseButton.onclick=()=>{const show=phaseFigures[0].hidden;phaseFigures.forEach(figure=>figure.hidden=!show);if(legend)legend.hidden=!show;grid.classList.toggle('sp-six',show);phaseButton.textContent=show?'隐藏相位谱':'显示相位谱';phaseButton.setAttribute('aria-expanded',String(show));};}
  let f,base,maximum,serial=0,dx=0,dy=0,raf=0,dragStart=null;
  root._spectrumCleanup=()=>cancelAnimationFrame(raf);
  function update(){if(!f)return;values(root);const angle=rotation?Number($(prefix+'-angle').value):0,a=rotation?S.rotate(f.a,n,angle):S.translate(f.a,n,dx,dy),s=S.transform(a,n);draw($(prefix+'-changed'),a,n,n);view($(prefix+'-after'),s,maximum);phase($(prefix+'-phase-before'),base);phase($(prefix+'-phase-after'),s);

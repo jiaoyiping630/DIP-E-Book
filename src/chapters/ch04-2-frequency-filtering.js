@@ -4,50 +4,7 @@
 cp('4-2','0','ch4-2-intro','图像的频率域滤波导读','二维频谱判读 · 卷积定理与补零规范 · 六步低通与高通滤波',reading(H`
 <p data-block-id="b-ch4-intro-why">有了第 4-1 章的一维傅里叶基础，现在我们正式把镜头转向二维数字图像，回答初学者最常问的问题：<strong>“既然第 3-2 章空间域滑窗卷积就能做平滑和锐化，为什么还要费力气把图像变到频率域去处理？”</strong>想两个典型场景就明白：第一，面对铺满全图的周期扫描条纹或摩尔纹，空间小窗口束手无策，而在二维频谱上整片条纹会浓缩成孤立的几颗亮星，精准挖除即可复原（第 5.3 节）；第二，空间域用大核（如 $43\times 43$）卷积计算量惊人，而在频率域里<strong>繁琐的二维卷积直接化作同位置逐元素相乘</strong>！这种“借二维 FFT 绕道频率域按快慢筛分量，再逆变换回空间域”的闭环，正是本章的核心主线：</p>
 
-<figure data-block-id="b-ch4-intro-svg" data-block-kind="object" class="reading-figure">
-<svg viewBox="0 0 740 166" style="width:100%;max-width:730px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="空间域卷积与频率域逐点相乘的绕道等价闭环框图">
-  <defs>
-    <marker id="ch4-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M1 1L9 5L1 9Z" fill="#176d67"/>
-    </marker>
-    <marker id="ch4-arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M1 1L9 5L1 9Z" fill="#8b9a92"/>
-    </marker>
-  </defs>
-  <g font-family="Segoe UI, system-ui, sans-serif" text-anchor="middle">
-    <!-- Left & Right Spatial Boxes -->
-    <rect x="20" y="96" width="142" height="52" rx="7" fill="#ffffff" stroke="#b9c7bf" stroke-width="1.5"/>
-    <text x="91" y="119" font-size="13" font-weight="600" fill="#1c3039">空间域原图 f(x, y)</text>
-    <text x="91" y="137" font-size="10.5" fill="#6b7c74">补零扩展至 P × Q</text>
-
-    <rect x="578" y="96" width="142" height="52" rx="7" fill="#ffffff" stroke="#b9c7bf" stroke-width="1.5"/>
-    <text x="649" y="119" font-size="13" font-weight="600" fill="#1c3039">滤波结果 g(x, y)</text>
-    <text x="649" y="137" font-size="10.5" fill="#6b7c74">取实部并裁回 M × N</text>
-
-    <!-- Bottom direct convolution arrow -->
-    <line x1="162" y1="122" x2="572" y2="122" stroke="#8b9a92" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ch4-arr-muted)"/>
-    <text x="370" y="142" font-size="11" fill="#6b7c74">第 3-2 章空间域直接滑动窗口卷积：(f * h)(x, y)</text>
-
-    <!-- Top Frequency Detour -->
-    <path d="M91,96 L91,42 L196,42" fill="none" stroke="#176d67" stroke-width="2" marker-end="url(#ch4-arr)"/>
-    <text x="136" y="32" font-size="11" font-weight="600" fill="#176d67">2D FFT + 中心化</text>
-
-    <rect x="202" y="16" width="136" height="52" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.6"/>
-    <text x="270" y="39" font-size="12.5" font-weight="700" fill="#176d67">中心化频谱 F(u, v)</text>
-    <text x="270" y="57" font-size="10.5" fill="#35584f">中心低频 · 外围高频</text>
-
-    <line x1="338" y1="42" x2="394" y2="42" stroke="#176d67" stroke-width="2" marker-end="url(#ch4-arr)"/>
-
-    <rect x="400" y="16" width="148" height="52" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.6"/>
-    <text x="474" y="39" font-size="12.5" font-weight="700" fill="#9c4c27">逐点相乘 G = H · F</text>
-    <text x="474" y="57" font-size="10.5" fill="#6e4b3a">低通平滑 / 高通提边缘</text>
-
-    <path d="M548,42 L649,42 L649,90" fill="none" stroke="#176d67" stroke-width="2" marker-end="url(#ch4-arr)"/>
-    <text x="602" y="32" font-size="11" font-weight="600" fill="#176d67">去中心化 + 2D IFFT</text>
-  </g>
-</svg>
-<figcaption>本章核心闭环：借助二维卷积定理，将空间域复杂的滑动乘加转化为频率域直观的逐元素相乘</figcaption>
-</figure>
+${cf('b-ch4-intro-svg','ch4-2-intro-glpf-flow','本章核心闭环（以建筑图像的频率域高斯低通滤波为例）：借助二维卷积定理，将空间域复杂的滑动乘加转化为频率域直观的逐元素相乘 G = H · F')}
 
 <h2 data-block-id="b-ch4-2-intro-roadmap">全章三节如何打通二维频域滤波闭环？</h2>
 <p data-block-id="b-ch4-intro-p3"><strong>第一步：学会“看谱识图”（<a href="#spectrum">4-2.1 节</a>）</strong>。二维频谱上的每一个点都对应一幅特定疏密和朝向的<strong>二维平面条纹波</strong>。本节带你理解为什么观察频谱图必须做对数显示与中心化平移，以及为什么<strong>幅度谱只管每种条纹有多强、相位谱才决定物体的轮廓边缘出现在哪里</strong>。</p>
@@ -56,8 +13,8 @@ cp('4-2','0','ch4-2-intro','图像的频率域滤波导读','二维频谱判读 
 
 <h2 data-block-id="b-ch4-2-intro-goals">本章核心掌握目标</h2>
 <ul>
-  <li data-block-id="b-ch4-goal-2">掌握二维频谱中心化（空域乘 $(-1)^{x+y}$ 与频域 <code>fftshift</code> 二选一）、对数显示、旋转同步性以及相位谱的主导作用。</li>
-  <li data-block-id="b-ch4-goal-3">理解循环卷积交叠误差的成因，能写出最小补零尺寸条件 $P \ge A+C-1,\; Q \ge B+D-1$ 及频域滤波的完整六步流程。</li>
+  <li data-block-id="b-ch4-goal-2">掌握二维频谱中心化（空域乘 $(-1)^{x+y}$ 与频域 <code>fftshift</code> 二选一）与对数显示。</li>
+  <li data-block-id="b-ch4-goal-3">理解循环卷积交叠错误的成因与补零的原因，掌握频域滤波的完整六步流程。</li>
   <li data-block-id="b-ch4-goal-4">掌握理想、巴特沃斯与高斯低通/高通传递函数的特性差异，能从空间域 $\operatorname{sinc}$ 旁瓣角度解释理想滤波器的振铃效应。</li>
 </ul>
 
@@ -65,30 +22,30 @@ cp('4-2','0','ch4-2-intro','图像的频率域滤波导读','二维频谱判读 
 <ul class="quick-points" data-block-id="b-ch4-2-qp-list">
   <li><strong>二维频谱核心性质</strong>：直流项 $F(0,0)=\sum\sum f(x,y)=MN\bar{f}$ 正比于全图平均灰度；实值图像频谱具有<strong>共轭中心对称性</strong> $F(-u,-v)=F^*(u,v)$；图像在空间域旋转 $\theta_0$ 时其频谱同向旋转 $\theta_0$；<strong>相位谱外观虽不直观，却承载物体位置与轮廓结构，至关重要</strong>。<a class="qp-ref" href="#spectrum">4-2.1 节</a></li>
   <li><strong>频谱中心化、对数显示与功率谱</strong>：偶数尺寸图像在空间域乘 $(-1)^{x+y}$ 等价于将零频移至频谱中心（与频域四象限对调同效）；可视化幅度谱常借 $\log(1+|F|)$ 压缩动态范围，功率谱定义为 $P(u,v)=|F(u,v)|^2=\Re(F)^2+\Im(F)^2$。<a class="qp-ref" href="#spectrum">4-2.1 节</a></li>
-  <li><strong>二维卷积定理与补零目的</strong>：空域卷积 $\leftrightarrow$ 频域相乘、空域相乘 $\leftrightarrow$ 频域卷积；频率域滤波前将图像补零扩展（满足 $P \ge A+C-1,\; Q \ge B+D-1$，常取 $2M\times 2N$），根本目的是<strong>消除 DFT 隐含周期延拓导致的循环卷积交叠误差</strong>。<a class="qp-ref" href="#frequency-padding">4-2.2 节</a></li>
+  <li><strong>二维卷积定理与补零目的</strong>：空域卷积 $\leftrightarrow$ 频域相乘、空域相乘 $\leftrightarrow$ 频域卷积；频率域滤波前将图像补零扩展（常取 $2M\times 2N$），根本目的是<strong>消除 DFT 隐含周期延拓导致的循环卷积交叠错误</strong>。<a class="qp-ref" href="#frequency-padding">4-2.2 节</a></li>
   <li><strong>频域滤波流程、高低通互补与振铃效应</strong>：补零 $\to$ 中心化正变换 $\to$ 乘实值中心对称传递函数 $H(u,v)$ $\to$ 去中心化逆变换取实部 $\to$ 裁剪回原尺寸；高通与低通满足 $H_{\mathrm{HP}}=1-H_{\mathrm{LP}}$；<strong>理想低通（ILPF）因频域阶跃截断对应空域振荡 $\operatorname{sinc}$ 旁瓣而产生明显振铃效应</strong>，高斯低通（GLPF）无振铃，巴特沃斯（BLPF）阶数越高越接近理想滤波器、振铃越明显。<a class="qp-ref" href="#frequency-filters">4-2.3 节</a></li>
 </ul>
 ${callout('b-ch4-intro-note','编程与符号约定','本章讨论的频率域滤波器 H(u,v) 均为非负实值中心对称矩阵（只按比例缩放各频点模长，不改变相位）。编写 MATLAB / Python 代码时务必保持移位配对：正变换后用 fftshift 将零频移至中心与 H 相乘，逆变换 ifft2 前必须先调用 ifftshift 还原至四角，最后取 real 消除浮点舍入虚部并裁剪左上角 M×N 原图区域。')}
 `));
 
-cp('4-2',"1","spectrum","二维 DFT 与频谱解释","二维平面波基函数 · 对数谱与中心化 · 相位主导性与频域水印",H`<div class="spectrum-reading">
+cp('4-2',"1","spectrum","二维 DFT 与频谱解释","二维平面波基函数 · 对数谱与中心化 · 相位主导性与频谱重建",H`<div class="spectrum-reading">
 <p data-block-id="b-efca548e8cb244d6">掌握了一维序列向正弦波的投影，跨入二维图像可谓顺理成章：设图像高 $M$ 行、宽 $N$ 列（列坐标 $x=0,\ldots,N-1$，行坐标 $y=0,\ldots,M-1$），<strong>二维离散傅里叶变换（2D DFT）及其逆变换（2D IDFT）</strong>只需把指数里的相位扩展为横向与纵向之和：</p>
 <div data-block-kind="formula" class="formula" data-block-id="b-d7da7e1c29a54c7f">\[F[u,v]=\sum_{x=0}^{N-1}\sum_{y=0}^{M-1}f[x,y]\,e^{-j2\pi(ux/N+vy/M)}\]</div>
 <div data-block-kind="formula" class="formula" data-block-id="b-6779420f8c1c413b">\[f[x,y]=\frac1{MN}\sum_{u=0}^{N-1}\sum_{v=0}^{M-1}F[u,v]\,e^{j2\pi(ux/N+vy/M)}\]<div class="equation-note">u = 0, …, N−1 为横向频率下标，v = 0, …, M−1 为纵向频率下标。因为 e^{−j2π(ux/N+vy/M)} = e^{−j2πux/N}·e^{−j2πvy/M} 可分离，二维 FFT 只需先对每一行做一维 FFT，再对所得结果的每一列做一维 FFT 即可完成。</div></div>
 
 <h2 data-block-id="b-spectrum-basis-heading">1. 频谱上的一个点 $(u,v)$，在图像空间里究竟长什么样？</h2>
-<p data-block-id="b-spectrum-basis-description">这是读懂图像频谱最关键的一步：<strong>频谱矩阵 $F[u,v]$ 里某一个坐标 $(u,v)$ 上的数字，绝不是原图 $(u,v)$ 那个位置的像素亮度，而是代表整幅图像里含有多少“$(u,v)$ 号二维平面条纹波”！</strong>取二维基函数的实部来看：</p>
+<p data-block-id="b-spectrum-basis-description">这是读懂图像频谱最关键的一步：<strong>频谱矩阵 $F[u,v]$ 里某一个坐标 $(u,v)$ 上的数字，绝不是原图 $(u,v)$ 那个位置的像素亮度，而是代表整幅图像里含有多少“$(u,v)$ 号二维平面条纹波”！</strong>在上面的逆变换公式中，我们若只取某个 $F[u,v] = 1$、其余全部取 $0$，就可以直接观察到 $(u,v)$ 这个频率点在熟悉的空间域里对应的图案模式。取二维基函数的实部来看：</p>
 <div data-block-kind="formula" class="formula" data-block-id="b-spectrum-real-basis">\[B_{u,v}[x,y]=\cos\!\left[2\pi\left(\frac{ux}{N}+\frac{vy}{M}\right)\right]\]</div>
 <p data-block-id="rev-20261108-basis-observe">一维正弦波只有变化快慢之分，而二维平面波既有<strong>疏密快慢</strong>，又有<strong>倾斜方向</strong>：当 $(u,v)=(2,0)$ 时，相位只随横坐标 $x$ 变化、与 $y$ 无关，画出来是左右明暗交替的<strong>竖直条纹</strong>；当 $(u,v)=(0,2)$ 时，则是上下交替的<strong>水平条纹</strong>；当 $u, v$ 同时非零时，就形成斜向条纹，且<strong>频率向量 $(u/N, v/M)$ 所指的方向，恰好垂直于等亮度条纹的延伸方向（即指向明暗起伏最剧烈的法线方向）</strong>。在下方 $80\times 60$ 网格实验里亲手拖动频点 $(u,v)$ 看一看：</p>
 ${lab("basis2d-lab","二维频率点 (u, v) 与对应的平面条纹基函数","在左图频率平面上直接拖动圆点（或点击预设按钮），观察右图对应的二维余弦条纹是如何随 (u, v) 改变方向与疏密的。")}
 
 <h2 data-block-id="b-8657824c29ac490d">2. 幅度谱、相位谱与对数显示（为什么直接画 $|F|$ 一片漆黑？）</h2>
 <p data-block-id="b-90114c76c9a24910">实数图像 $f[x,y]$ 经过二维 DFT 后，得到的是同样大小 $M\times N$ 的<strong>复数矩阵</strong> $F[u,v]=R[u,v]+jI[u,v]$。我们定义它的<strong>幅度谱</strong> $|F[u,v]|=\sqrt{R^2+I^2}$、<strong>功率谱</strong> $P[u,v]=|F[u,v]|^2$，以及<strong>相位谱</strong> $\phi[u,v]=\operatorname{atan2}(I,R)$。</p>
-<p data-block-id="b-841f5af3b7b34a13">留意零频率点 $(u,v)=(0,0)$：代入公式得 $F[0,0]=\sum_{x,y}f[x,y]=MN\bar{f}$，它是全图所有非负像素灰度加起来的总和（直流分量 DC），数值动辄几十万甚至上百万，比周围带正负抵消的高频系数高出三四个数量级！如果直接把 $|F|$ 线性映射到 <code>0–255</code> 显示，除了直流那一个白点，其余几万个频点全被压成了 <code>0</code>（纯黑）。因此观察频谱时几乎总会套用第三章学过的<strong>对数变换 $\log(1+|F[u,v]|)$</strong>，把微弱的高频结构清晰地托举出来：</p>
+<p data-block-id="b-841f5af3b7b34a13">留意零频率点 $(u,v)=(0,0)$：代入公式得 $F[0,0]=\sum_{x,y}f[x,y]=MN\bar{f}$，也称为<strong>直流分量</strong>（Direct Current，DC）。在常规数字图像中，所有的数都是 $0\sim 255$ 的非负数，把全图所有像素加起来的总和动辄几十万甚至上百万，比周围带正负抵消的高频系数高出三四个数量级！如果直接把 $|F|$ 线性映射到 <code>0–255</code> 显示，除了直流那一个白点，其余几万个频点全被压成了 <code>0</code>（纯黑）。因此观察频谱时几乎总会套用第三章学过的<strong>对数变换 $\log(1+|F[u,v]|)$</strong>，把微弱的高频结构清晰地托举出来：</p>
 ${lab("magnitude2d-lab","幅度谱的线性显示 vs. 对数显示","点击按钮切换 |F| 与 ln(1 + |F|)，对比未取对数时几乎全黑的画面与取对数后浮现出的丰富频谱纹理及直方图分布。")}
 
 <h2 data-block-id="b-spectrum-shift-heading">3. 频谱中心化（<code>fftshift</code>）与三类典型图像的频谱长相</h2>
-<p data-block-id="b-1083d07fda464dad">实际编程时有一个极易踩坑的细节：<strong>直接调用 <code>fft2(I)</code> 算出的原始频谱矩阵，低频在哪里？</strong>由于 DFT 的周期性（$u=N-1$ 等价于负低频 $u=-1$），未移位的原始矩阵中<strong>低频分散在四个角落，矩阵正中央反而是最高频</strong>！为了方便人眼观察和按圆环设计滤波器，我们用 <code>fftshift</code> 把矩阵四个象限对角互换（数学上也等价于变换前先把原图乘上棋盘符号因子 $(-1)^{x+y}$），把零频率 $F[0,0]$ 移到画面正中心——中心越往外，空间变化频率就越高。</p>
+<p data-block-id="b-1083d07fda464dad">实际编程时有一个极易踩坑的细节：<strong>直接调用 <code>fft2(I)</code> 算出的原始频谱矩阵，低频在哪里？</strong>由于 DFT 的周期性（$u=N-1$ 等价于负低频 $u=-1$），未移位的原始矩阵中<strong>低频分散在四个角落，矩阵正中央反而是最高频</strong>！为了方便人眼观察和按对称中心设计滤波器，我们用 <code>fftshift</code> 把矩阵四个象限对角互换（数学上也等价于变换前先把原图乘上棋盘符号因子 $(-1)^{x+y}$），把零频率 $F[0,0]$ 移到画面正中心——中心越往外，空间变化频率就越高。</p>
 <p data-block-id="b-spectrum-examples">把零频移到中心并取对数后，我们就能像看 X 光片一样“看谱识图”了。对照下面三组具有代表性的自然与建筑图像，仔细体会空间结构与频谱亮纹的一一对应：</p>
 <div class="spectrum-gallery">
 <h3 data-block-id="b-spectrum-aurora-title">案例一：柔和渐变的极光（能量高度聚拢在中心低频）</h3><div class="image-triple">
@@ -109,63 +66,69 @@ ${lab("spectrum-upload-lab","动手查看任意图像的中心化频谱","既可
 <ul>
 <li data-block-id="b-spectrum-property-linear"><strong>线性、可分离性与周期性</strong>：加权和的变换等于变换的加权和；二维变换可拆成先逐行、再逐列的一维变换；且空域与频域矩阵均默认以 $N, M$ 为周期向全平面循环平铺。</li>
 <li><span data-block-id="b-111cce1ce56a4c51"><strong>中心共轭对称性</strong>：实图像的频谱满足 $F[-u,-v]=F^*[u,v]$，即关于中心原点对称的两个频点<strong>幅度完全相等、相位互为相反数</strong>。这就是为什么你看到的所有实图像幅度谱永远是中心对称的，也决定了后续设计频域滤波器时必须成对中心对称地操作，才能保证反变换回来的图像没有虚部。</span></li>
-<li><span data-block-id="b-spectrum-property-translation"><strong>平移性质（移位只改相位、不改幅度）</strong>：将图像在周期画布上平移 $(\Delta x, \Delta y)$，频谱只乘上一个线性相位因子，<strong>幅度谱 $|F(u,v)|$ 纹丝不动</strong>！这从反面提醒我们：<strong>物体在画面里的空间位置信息，主要编码在相位谱里！</strong></span>${formula('b-spectrum-translation-formula',H`f[x-\Delta x,y-\Delta y]\quad\Longleftrightarrow\quad F[u,v]\,e^{-j2\pi(u\Delta x/N+v\Delta y/M)}`)}</li>
+<li><span data-block-id="b-spectrum-property-translation"><strong>平移性质（空域移位只改相位、不改幅度；空域调制对应频域移位）</strong>：将图像在周期画布上平移 $(x_0, y_0)$，频谱只乘上一个线性相位因子，<strong>幅度谱 $|F(u,v)|$ 纹丝不动</strong>（说明<strong>物体的空间位置信息主要编码在相位谱里</strong>）；对称地，在空域乘以复指数调制因子，则将频谱平移 $(u_0, v_0)$：</span>${formula('b-spectrum-translation-formula',H`f[x-x_0,y-y_0]\;\Longleftrightarrow\; F[u,v]\,e^{-j2\pi(ux_0/N+vy_0/M)},\qquad f[x,y]\,e^{j2\pi(u_0 x/N+v_0 y/M)}\;\Longleftrightarrow\; F[u-u_0,v-v_0]`)}</li>
 <li><span data-block-id="b-spectrum-property-rotation"><strong>旋转性质（空域转多少度，频谱就同步转多少度）</strong>：把原图旋转角度 $\theta_0$，图像中边缘的法线方向随之旋转 $\theta_0$，对应的频谱亮线也会绕中心旋转完全相同的角度 $\theta_0$。</span>${formula('b-spectrum-rotation-formula',H`f(r,\theta+\theta_0)\quad\Longleftrightarrow\quad F(\omega,\varphi+\theta_0)`)}</li>
 </ul>
 <p data-block-id="iq-20261108-phase-link">在下面两个连续实验中，先按住原图拖动体验“循环平移时幅度谱稳如泰山、相位谱条纹飞速流转”，并点开里面的<strong>“探究：幅度谱完全不变、只扰乱相位”</strong>（哪怕保留原图 100% 精确的幅度谱，只要把相位打乱，高楼大厦也会瞬间瓦解！）；随后在第二个实验中旋转图像，观察频谱亮十字如何跟着一起旋转：</p>
 ${lab("spectrum-shift-lab","实验 A：循环平移与相位信息的重要性","在左上“处理用原图”上按住鼠标拖动平移，点击“显示相位谱”对比幅度与相位的变化；强烈推荐点开底部“探究：幅度谱不变，图像还能认出来吗？”拖动相位扰动滑块。")}
 ${lab("spectrum-rotate-lab","实验 B：图像旋转与频谱同步旋转","拖动旋转角度滑块，观察建筑边缘倾斜时，幅度谱中的十字亮线是如何以相同角度同步旋转的。")}
+${disclosure('为何正负交替因子能够将低频移至中央',H`
+<p data-block-id="b-alt-sign-shift-p1">考虑到二维 DFT 在频域<strong>隐含了周期性</strong> $F[u,v]=F[u+k_1 N,\,v+k_2 M]$：当把单个频谱向四周周期平铺时（如下方动图左侧），在四个相邻周期交汇的十字顶点处，四个四分之一低频亮角（<code>D, C, B, A</code>）恰好严丝合缝地拼成了一个完整的低频中心！因此，只需将整个频谱<strong>沿横、纵方向各做图像尺寸一半的平移</strong>，就能把低频完整移到 $M\times N$ 观测窗口的正中央：</p>
+${cf('b-alt-sign-shift-gif','ch4-2-half-period-shift','利用二维 DFT 隐含的周期延拓，沿横纵方向各做图像尺寸一半的平移 (u₀ = N/2, v₀ = M/2)，即可将分散在四角的低频汇聚至画面正中央')}
+<p data-block-id="b-alt-sign-shift-p2">故在上面的<strong>频域平移公式</strong> $f[x,y]\,e^{j2\pi(u_0 x/N + v_0 y/M)} \Longleftrightarrow F[u-u_0,\,v-v_0]$ 中，直接令平移量为尺寸的一半 <strong>$u_0 = \frac{N}{2},\; v_0 = \frac{M}{2}$</strong>（设 $M, N$ 为偶数），并代入欧拉公式 $e^{j\pi}=-1$：</p>
+${formula('b-alt-sign-shift-eq1',H`f[x,y]\,e^{j2\pi\left(\frac{(N/2)x}{N}+\frac{(M/2)y}{M}\right)}=f[x,y]\,e^{j\pi(x+y)}=f[x,y](-1)^{x+y}\quad\Longleftrightarrow\quad F\!\left[u-\frac{N}{2},\;v-\frac{M}{2}\right]`)}
+<p data-block-id="b-alt-sign-shift-p3">这就水到渠成地证明了：空间域乘上正负交替因子 $(-1)^{x+y}$，效果正是把频谱向右下平移半个周期 $(N/2,\,M/2)$，从而将低频移至中央。</p>
+`,'b-alt-sign-shift-disclosure')}
 
-<h2 data-block-id="b-spectrum-reconstruction-heading">5. 用频率条纹一层层“拼”回原图 & 频域数字水印</h2>
+<h2 data-block-id="b-spectrum-reconstruction-heading">5. 用频率条纹一层层“拼”回原图</h2>
 <p data-block-id="b-reconstruction-intro">既然正变换是把图像拆成几万对不同方向和疏密的二维条纹波，那么逆变换（IDFT）就是把这些条纹波按各自的幅度和相位一层层叠回画布上。按照幅度从大到小的顺序，在下方实验中点击“下一组”，亲眼看着一幅模糊云团是怎样随着高频条纹的加入一步步长出舞者轮廓和衣褶细节的：</p>
 ${lab("spectrum-reconstruct-lab","按幅度从大到小逐组叠加二维基函数恢复图像","点击“下一组”或拖动滑块：中间面板展示当前新加入那一对共轭频点的二维条纹波，右侧展示累计拼出的图像，左侧展示尚未恢复的残差细节。")}
 <details><summary>查看频点逐级累加恢复图像的完整动图</summary><figure class="reading-figure" data-block-id="b-reconstruction-original-gif"><img data-asset="sp-reconstruct-gif" alt="频率分量逐步累加恢复图像的动图"><figcaption>随保留频点比例增加，人物轮廓与衣褶细节逐步显现。</figcaption></figure></details>
-<p data-block-id="b-watermark-intro">理解了空间与频谱的对应后，再来看一个非常有趣的跨界应用——<strong>频域数字水印（盲水印雏形）</strong>：如果在远离中心的高频暗区用画笔悄悄写几个字（自动保持中心共轭对称），再反变换回空间域，由于改动的是人眼不太敏感的细微高频纹理，照片肉眼看起来几乎毫无异样；可一旦有人盗图，只要对图片做一次 <code>fft2</code> 查看对数幅度谱，藏在频域里的签名立刻原形毕露！在下面的频谱画布上亲手写两笔试试看：</p>
+${disclosure('扩展阅读：频域数字水印与交互绘制实验',H`
+<p data-block-id="b-watermark-intro">理解了空间与频谱的对应后，再来看一个有趣的跨界应用——<strong>频域数字水印（盲水印雏形）</strong>：如果在远离中心的高频暗区用画笔悄悄写几个字（自动保持中心共轭对称），再反变换回空间域，由于改动的是人眼不太敏感的细微高频纹理，照片肉眼看起来几乎毫无异样；可一旦有人盗图，只要对图片做一次 <code>fft2</code> 查看对数幅度谱，藏在频域里的签名立刻原形毕露！在下面的频谱画布上亲手写两笔试试看：</p>
 <div class="image-triple">
 <figure class="reading-figure" data-block-id="b-watermark-ppt-original"><img data-asset="sp-watermark-original" alt="未加标记的空间原图"><figcaption>未加标记的空间原图</figcaption></figure>
 <figure class="reading-figure" data-block-id="b-watermark-ppt-result"><img data-asset="sp-watermark-result" alt="写入频域水印后的空间图像"><figcaption>写入频域水印后的空间图像</figcaption></figure>
 <figure class="reading-figure" data-block-id="b-watermark-ppt-spectrum"><img data-asset="sp-watermark-spectrum" alt="含标记的对数幅度谱"><figcaption>做二维 FFT 后清晰浮现的对称水印字样</figcaption></figure></div>
 ${lab("spectrum-paint-lab","在频谱画布上亲手绘制对称数字水印","在第二幅“中心化对数幅度谱”上按住鼠标写字或画线（先试着画在外围高频区，再试着画在靠近中心低频区），对比反变换图像的外观变化与 10 倍放大的差值图。")}
+`,'b-watermark-disclosure')}
 ${quiz('spectrum-phase','如果完整保留一幅人物照片的二维 DFT 幅度谱 |F(u,v)|，但把所有频点的相位 φ(u,v) 全部清零后再做逆变换，能否看清原来的人物轮廓？',['能看清，幅度谱已经记录了主要结构','不能看清，失去相位对齐后各正弦波峰谷错位，原有空间边缘结构彻底瓦解'],1,'幅度只说明每种条纹有多强，相位才决定成千上万条正弦波在哪个空间坐标同相叠加拼出鼻子、眼睛和轮廓；丢掉相位后能量虽在，空间结构已完全丧失。')}
 ${exercise('ch4-double-shift-bug', {
   badge: '代码诊断题',
-  title: '频谱中心化排错：同时乘 (−1)^(x+y) 又调用 fftshift 会发生什么？',
-  prompt: H`<p>某同学在编写二维频谱可视化程序时，既按照教科书移位公式在空间域给图像乘上了棋盘符号因子 $(-1)^{x+y}$，又在变换后习惯性地调用了一次 <code>fftshift</code>（设图像高 $M$、宽 $N$ 均为偶数）：</p>
+  title: '二维频谱可视化代码诊断',
+  prompt: H`<p>某同学希望计算并显示下方左图 $f$（尺寸 $M\times N$ 均为偶数）的中心化对数幅度谱，编写了以下程序，然而实际运行后得到的却是下方右图所示的频谱图像。请诊断这段代码中存在的问题，解释产生右图现象的原因，并给出修正方法。</p>
+    ${cf('b-ex-ch4-double-shift-fig','ch4-2-double-shift-diag','代码运行前后对比：(a) 输入灰度原图 f；(b) 上述代码运行输出的频谱图像')}
     ${codeExample('b-ex-ch4-double-shift-code', {
-      title: '待诊断的频谱可视化代码片段（观察两处移位操作）',
+      title: '待诊断的二维频谱可视化代码',
       matlab: {
-        filename: 'double_shift_bug_demo.m',
+        filename: 'spectrum_vis_diag.m',
         key: H`[M, N] = size(f);
 [X, Y] = meshgrid(0:N-1, 0:M-1);
-f_mod = f .* (-1).^(X + Y);               % 操作 ①：空域乘 (-1)^(x+y)
-F_vis = fftshift(fft2(f_mod));            % 操作 ②：频域再调用 fftshift
+f_mod = f .* (-1).^(X + Y);
+F_vis = fftshift(fft2(f_mod));
 imshow(log(1 + abs(F_vis)), []);`,
         full: H`clear; close all;
 file = 'input.png';
 f = im2double(imread(file));
 if size(f, 3) == 3, f = rgb2gray(f); end
 [M, N] = size(f);
-M = M - mod(M, 2); N = N - mod(N, 2);     % 取偶数尺寸以便直观对照
+M = M - mod(M, 2); N = N - mod(N, 2);
 f = f(1:M, 1:N);
 
 [X, Y] = meshgrid(0:N-1, 0:M-1);
 f_mod = f .* (-1).^(X + Y);
+F_vis = fftshift(fft2(f_mod));
 
-F_bug  = fftshift(fft2(f_mod));           % 错误：双重移位相互抵消，低频退回四角
-F_ok1  = fftshift(fft2(f));               % 正确写法 A：仅在频域用 fftshift
-F_ok2  = fft2(f_mod);                     % 正确写法 B：仅在空域乘 (-1)^(x+y)
-
-subplot(1, 3, 1); imshow(log(1 + abs(F_bug)), []); title('双重移位（低频重回四角）');
-subplot(1, 3, 2); imshow(log(1 + abs(F_ok1)), []); title('仅 fftshift（常规中心化）');
-subplot(1, 3, 3); imshow(log(1 + abs(F_ok2)), []); title('仅乘 (-1)^{x+y}（常规中心化）');`
+subplot(1, 2, 1); imshow(f, []);                  title('输入灰度原图 f');
+subplot(1, 2, 2); imshow(log(1 + abs(F_vis)), []); title('代码运行输出图像');`
       },
       python: {
-        filename: 'double_shift_bug_demo.py',
+        filename: 'spectrum_vis_diag.py',
         env: '仅依赖 numpy, pillow, matplotlib：pip install numpy pillow matplotlib',
         key: H`M, N = f.shape
 X, Y = np.meshgrid(np.arange(N), np.arange(M))
-f_mod = f * ((-1.0) ** (X + Y))                   # 操作 ①：空域乘 (-1)^(x+y)
-F_vis = np.fft.fftshift(np.fft.fft2(f_mod))       # 操作 ②：频域再调用 fftshift
+f_mod = f * ((-1.0) ** (X + Y))
+F_vis = np.fft.fftshift(np.fft.fft2(f_mod))
 plt.imshow(np.log1p(np.abs(F_vis)), cmap='gray')`,
         full: H`import numpy as np
 from PIL import Image
@@ -180,30 +143,20 @@ f = f[:M, :N]
 
 X, Y = np.meshgrid(np.arange(N), np.arange(M))
 f_mod = f * ((-1.0) ** (X + Y))
+F_vis = np.fft.fftshift(np.fft.fft2(f_mod))
 
-F_bug = np.fft.fftshift(np.fft.fft2(f_mod))   # 错误：双重移位抵消
-F_ok1 = np.fft.fftshift(np.fft.fft2(f))       # 正确写法 A：仅用 fftshift
-F_ok2 = np.fft.fft2(f_mod)                    # 正确写法 B：仅空域乘 (-1)^(x+y)
-
-fig, axes = plt.subplots(1, 3, figsize=(11.5, 3.8))
-axes[0].imshow(np.log1p(np.abs(F_bug)), cmap='gray'); axes[0].set_title('双重移位（低频重回四角）')
-axes[1].imshow(np.log1p(np.abs(F_ok1)), cmap='gray'); axes[1].set_title('仅 fftshift（常规中心化）')
-axes[2].imshow(np.log1p(np.abs(F_ok2)), cmap='gray'); axes[2].set_title('仅乘 (-1)^(x+y)（常规中心化）')
+fig, axes = plt.subplots(1, 2, figsize=(8, 4))
+axes[0].imshow(f, cmap='gray');                   axes[0].set_title('输入灰度原图 f')
+axes[1].imshow(np.log1p(np.abs(F_vis)), cmap='gray'); axes[1].set_title('代码运行输出图像')
 for ax in axes: ax.axis('off')
 plt.tight_layout()
 plt.show()`
       }
-    })}
-    <p>运行后发现，得到的并不是中心明亮、四周渐暗的常规中心化频谱，反而<strong>四个角落异常明亮、正中央一片暗淡</strong>。请分析出现这一异常现象的原因，并说明应如何修正。</p>`,
-  hint: H`利用欧拉公式将 $(-1)^{x+y}$ 写成复指数 $e^{j\pi(x+y)} = e^{j2\pi(x\cdot\frac{N/2}{N} + y\cdot\frac{M/2}{M})}$，先看 <code>fft2(f_mod)</code> 算出的零频已经移到了哪个坐标，再想对它做一次四象限对角互换 <code>fftshift</code> 会移到哪里。`,
-  answer: H`<p><strong>原因分析（双重半周期移位相互抵消）</strong>：</p>
-    <ol>
-      <li><strong>空域乘 $(-1)^{x+y}$ 已经完成了中心化</strong>：由 $(-1)^{x+y} = e^{j\pi(x+y)} = e^{j2\pi\left(\frac{N/2}{N}x + \frac{M/2}{M}y\right)}$ 及二维 DFT 的频率平移性质，有
-      $$f[x,y](-1)^{x+y} \;\Longleftrightarrow\; F\!\left[u - \frac{N}{2},\, v - \frac{M}{2}\right]$$
-      因此执行完 <code>fft2(f_mod)</code> 时，零频直流项 $F[0,0]$ <strong>就已经位于矩阵正中心 $(N/2, M/2)$</strong> 了。</li>
-      <li><strong>再调用 <code>fftshift</code> 造成二次移位</strong>：<code>fftshift</code> 把四个象限对角互换，等价于在频域再循环平移一次 $(N/2, M/2)$。两次平移叠加后的总位移为 $(N/2 + N/2,\, M/2 + M/2) = (N, M)$；由于离散频谱以 $(N, M)$ 为周期（$F[u-N, v-M] = F[u, v]$），两次半周期移位恰好凑成整周期而<strong>完全抵消</strong>，中心低频又被重新搬回了四个角落，正中央反而变回了最高频 $(N/2, M/2)$。</li>
-    </ol>
-    <p><strong>修正方法</strong>：两种中心化手段<strong>二选一即可，切勿混用</strong>。实际编程推荐删去空域乘法，直接写 <code>F_vis = fftshift(fft2(f))</code>；若保留空域乘 <code>(-1).^(X + Y)</code>，则频域直接取 <code>fft2(f_mod)</code> 而不再调用 <code>fftshift</code>（可点击上方代码卡的“完整脚本 ↗”运行三图对照验证）。</p>`
+    })}`,
+  hint: H`对照代码中的第 3 行与第 4 行：每一行各自将零频平移了多少周期？两次平移叠加在一起相当于发生了什么？`,
+  answer: H`<p><strong>问题诊断与原因说明</strong>：代码中同时执行了“空域乘 $(-1)^{x+y}$”与“频域调用 <code>fftshift</code>”，<strong>两种中心化操作重复叠加、相互抵消</strong>，导致输出退化成了未移位的原始频谱（四个角落异常明亮、正中央一片暗淡）。</p>
+    <p>正如前文折叠栏目所证，空域乘正负交替因子 $(-1)^{x+y}$ 已经把频谱平移了半个周期 $(N/2,\,M/2)$，执行 <code>fft2(f_mod)</code> 后零频低频就已经位于画面正中央；紧接着再调用一次 <code>fftshift</code> 将四个象限对角互换，相当于又平移了半个周期 $(N/2,\,M/2)$。两次半周期移位累计凑成整周期 $(N,\,M)$，在周期频谱上完全抵消，中心低频被重新搬回了四个角落。</p>
+    <p><strong>修正方法</strong>：两种中心化方式<strong>二选一即可，切勿混用</strong>。推荐删去空域乘正负交替因子，直接写 <code>F_vis = fftshift(fft2(f))</code>（Python：<code>np.fft.fftshift(np.fft.fft2(f))</code>）；或保留 <code>f_mod</code> 而去掉 <code>fftshift</code>，直接对 <code>fft2(f_mod)</code> 取模做对数显示。</p>`
 })}</div>`);
 
 cp('4-2','2','frequency-padding','卷积定理与补零','二维卷积定理 · 循环交叠伪影 · 最小补零尺寸与核中心对齐',reading(H`
@@ -440,7 +393,7 @@ ${exercise('ch4-ilpf-workflow', {
   hint: H`围绕“双倍补零防交叠 → 正变换与中心化 → 构造理想圆盘掩膜相乘 → 逆移位、逆变换取实部并裁回左上角原尺寸”四个关键环节组织表述，留意补零后画布尺寸变为 $1024\times 1024$。`,
   answer: H`<p>按题设截止频率 $D_0 = 100$ 定义在补零后的 $1024\times 1024$ 频率网格上，完整步骤如下：</p>
     <ol>
-      <li><strong>转浮点与双倍补零</strong>：将 $512\times 512$ 输入灰度图像转为双精度浮点型（<code>double</code>），在图像右侧和下侧补零扩展至 $1024\times 1024$（原图位于左上角 <code>1:512, 1:512</code>），以避免循环卷积边界交叠误差。</li>
+      <li><strong>转浮点与双倍补零</strong>：将 $512\times 512$ 输入灰度图像转为双精度浮点型（<code>double</code>），在图像右侧和下侧补零扩展至 $1024\times 1024$（原图位于左上角 <code>1:512, 1:512</code>），以避免循环卷积边界交叠错误。</li>
       <li><strong>计算中心化频谱与频率距离网格</strong>：对补零图像执行二维 DFT 并调用 <code>fftshift</code> 将零频移至中心；同时在 $[-512, 511]\times[-512, 511]$ 频率坐标网格上计算各频点到中心的欧氏距离 $D(u,v) = \sqrt{u^2 + v^2}$。</li>
       <li><strong>构造理想低通传递函数并逐元素相乘</strong>：令圆盘内 $D(u,v) \le 100$ 处 $H(u,v) = 1$、其余位置 $H(u,v) = 0$，将 $H(u,v)$ 与中心化频谱 $F(u,v)$ 逐元素相乘得 $G(u,v) = F(u,v)\cdot H(u,v)$。（注：若截止频率原本按未补零 $512\times 512$ 频率格点给定，补零到 $1024\times 1024$ 后截止半径须同步乘 $2$ 换算，避免改变实际截止频率。）</li>
       <li><strong>逆移位、逆 DFT 取实部并裁剪还原</strong>：对乘积频谱先做 <code>ifftshift</code> 去中心化，再做二维逆 DFT <code>ifft2</code> 并取实部 <code>real</code> 消除数值舍入虚部，最后裁剪左上角 $512\times 512$ 区域即得滤波图像。</li>

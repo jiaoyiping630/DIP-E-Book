@@ -1392,5 +1392,77 @@
     "label": "四类傅里叶变换（傅里叶级数 FS、傅里叶变换 FT、离散时间傅里叶变换 DTFT、离散傅里叶变换 DFT）的时域信号与频域频谱形态对照",
     "sha256": "f7a464e9e20ccc6b6fd83ebdb8ecf5bdd30fb0f7b14ab4344c3f63baf14a41f1",
     "bytes": 229164
+  },
+  {
+    "id": "ch4-1-fft-common-w",
+    "file": "ch4-1-fft-common-w.png",
+    "mime": "image/png",
+    "label": "提取 DFT 展开式中的绿色高亮共性旋转底数 w = exp(−j2π/N)，将 N 点 DFT 表示为 N×N 矩阵乘法 X = F_N x",
+    "sha256": "c55be631fb33e455d26d5708d26b5757bdf221e770b7d047d811615580727d35",
+    "bytes": 170720
+  },
+  {
+    "id": "ch4-1-fft-f6-blocks",
+    "file": "ch4-1-fft-f6-blocks.png",
+    "mime": "image/png",
+    "label": "以 6×6 DFT 矩阵 F₆ 为例：按偶数列（绿）与奇数列（粉）重排后分解为四个 3×3 子块 F₃、F₃、D₃F₃ 与 −D₃F₃ 的分治加速原理",
+    "sha256": "94e71e51d85a95de85c8203ab5cf4956fa51bbf8910a88a77a8a0046bf38e40a",
+    "bytes": 200148
+  },
+  {
+    "id": "ch4-1-alt-step1-cos",
+    "file": "ch4-1-alt-step1-cos.png",
+    "mime": "image/png",
+    "label": "24 点单频余弦序列向各频率余弦基投影：仅同频 k=2 及其对称项 k=22 累加得 12（除以 N/2=12 即得振幅 1），其余频率均正负抵消为 0",
+    "sha256": "d6e11ef6af88688c92ad6f72fa14fa8cf3376e5c966fb9a1e2f7b638b0a44482",
+    "bytes": 228003
+  },
+  {
+    "id": "ch4-1-alt-step2-phase",
+    "file": "ch4-1-alt-step2-phase.png",
+    "mime": "image/png",
+    "label": "信号平移初相 π/3 后仅靠余弦投影会导致振幅缩水与相位丢失；补上负正弦虚部组成复数 X[2]=6+j6√3 后，模长 12 还原振幅 1，复数相角恰好还原相位 π/3",
+    "sha256": "ab140edd0868f8b84225c4e17dca147c888749aff136da3005a4ce520d001d34",
+    "bytes": 250121
+  },
+  {
+    "id": "ch4-2-intro-glpf-flow",
+    "file": "ch4-2-intro-glpf-flow.png",
+    "mime": "image/png",
+    "label": "空间域卷积与频率域逐点相乘的绕道等价闭环框图（配建筑图像频率域高斯低通滤波全流程实测图像）",
+    "sha256": "5aa57c3a50eaae96c4acc82d5ac44c05ff0c4e2fdd95eb817c377ec26b4c91cf",
+    "bytes": 320537
+  },
+  {
+    "id": "ch4-2-double-shift-diag",
+    "file": "ch4-2-double-shift-diag.png",
+    "mime": "image/png",
+    "label": "二维频谱可视化代码诊断对比图：(a) 输入灰度原图 f；(b) 待诊断代码的实际运行输出图像",
+    "sha256": "569000b226f5f3a4f2df3f38ddaba13bccd01a352f43de03f709586b4d0403ae",
+    "bytes": 671199
+  },
+  {
+    "id": "ch4-1-alt-cos-bases",
+    "file": "ch4-1-alt-cos-bases.png",
+    "mime": "image/png",
+    "label": "长度为 24 的离散余弦基示例（k = 0 独占首行，k = 1 与 23、2 与 22、3 与 21 成对同行）：虚线为连续余弦信号，离散采样点揭示 k 与 24−k 完全一致",
+    "sha256": "d60d96bd70cac2c1630bb0c959f9835745703abea00d0ddf18817ed83a2af90e",
+    "bytes": 394902
+  },
+  {
+    "id": "ch4-1-alt-step2-cos-prod",
+    "file": "ch4-1-alt-step2-cos-prod.png",
+    "mime": "image/png",
+    "label": "平移初相 π/3 后的信号 x₂[n]、k = 2 余弦探测基及逐点乘积有符号面积图：相位错开产生负面积抵消，累加和由 12 降至 6",
+    "sha256": "dd33d63926dd4a28d68f43fc2ef454613b7bd84a8dd3f6d3cad4cabe135cfe83",
+    "bytes": 242663
+  },
+  {
+    "id": "ch4-2-half-period-shift",
+    "file": "ch4-2-half-period-shift.gif",
+    "mime": "image/gif",
+    "label": "利用二维 DFT 频谱周期性，沿横纵方向各平移图像尺寸的一半 (u₀ = N/2, v₀ = M/2) 即可将四角低频汇聚至画面正中央的动态示意",
+    "sha256": "958427dc4015f6892aa5a1721f0c27f46ad412be8073dd7036a8b693a562cc29",
+    "bytes": 1336883
   }
 ]
