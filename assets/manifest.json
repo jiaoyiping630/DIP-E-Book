@@ -1376,5 +1376,21 @@
     "label": "含噪高低台阶边缘处常规线性平滑（混入高台像素导致边缘塌陷）与双边保边滤波（仅取同台像素求平均）的对比示意",
     "sha256": "594db7524774f538bfe277518dd59c34e9dcff6fd71ff75e1df2de304fb0698b",
     "bytes": 246723
+  },
+  {
+    "id": "ch3-2-gauss-1d-sigmas",
+    "file": "ch3-2-gauss-1d-sigmas.png",
+    "mime": "image/png",
+    "label": "不同标准差 σ 下的一维归一化高斯函数对比：σ 越大曲线越矮胖，像素受更远邻居影响，模糊越强",
+    "sha256": "36fd37532f5160c2ad7697b63883d4ecb780f95068d99ae73253e30d8e00d9f7",
+    "bytes": 166905
+  },
+  {
+    "id": "ch4-1-four-transforms",
+    "file": "ch4-1-four-transforms.png",
+    "mime": "image/png",
+    "label": "四类傅里叶变换（傅里叶级数 FS、傅里叶变换 FT、离散时间傅里叶变换 DTFT、离散傅里叶变换 DFT）的时域信号与频域频谱形态对照",
+    "sha256": "f7a464e9e20ccc6b6fd83ebdb8ecf5bdd30fb0f7b14ab4344c3f63baf14a41f1",
+    "bytes": 229164
   }
 ]

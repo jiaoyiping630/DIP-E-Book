@@ -2,45 +2,9 @@
 'use strict';
 
 cp('4-1','0','ch4-intro','频率域理论基础导读','傅里叶级数与正交投影 · 采样混叠 · 一维离散傅里叶变换（DFT）与 FFT',reading(H`
-<p data-block-id="b-ch4-intro-lead">第 3-1 与第 3-2 章的所有运算都直接在像素网格 $(x,y)$ 上调灰度或滑窗口，直观好懂；跨入频率域之前，我们先在<strong>第 4-1 章</strong>把一维信号的“频率分解与离散采样”地基打牢——弄懂任何波形为什么能拆成正弦波之和、计算机离散采样为何会引起频谱周期复制与混叠，以及有限长序列的<strong>离散傅里叶变换（DFT）</strong>到底是怎么算出来的。</p>
+<p data-block-id="b-ch4-intro-lead">第 3-1 与第 3-2 章的所有运算都直接在像素网格 $(x,y)$ 上调灰度或滑窗口，直观好懂；跨入频率域之前，我们先在<strong>第 4-1 章</strong>把一维信号的“频率分解与离散采样”地基打牢——弄懂任何波形为什么能拆成正弦波之和、计算机离散采样为何会引起频谱周期复制与混叠，以及有限长序列的<strong>离散傅里叶变换（DFT）</strong>到底是怎么算出来的。我们将依次简要介绍<strong>傅里叶级数</strong>、<strong>傅里叶变换</strong>、<strong>离散时间傅里叶变换</strong>，与<strong>离散傅里叶变换</strong>。</p>
 
-<figure data-block-id="b-ch4-1-intro-svg" data-block-kind="object" class="reading-figure">
-<svg viewBox="0 0 740 132" style="width:100%;max-width:730px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="第4-1章频率域理论基础四步演进图">
-  <defs>
-    <marker id="ch41-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M1 1L9 5L1 9Z" fill="#176d67"/>
-    </marker>
-  </defs>
-  <g font-family="Segoe UI, system-ui, sans-serif" text-anchor="middle">
-    <rect x="14" y="26" width="154" height="80" rx="7" fill="#ffffff" stroke="#b9c7bf" stroke-width="1.5"/>
-    <text x="91" y="52" font-size="12.5" font-weight="700" fill="#1c3039">傅里叶级数 (FS)</text>
-    <text x="91" y="72" font-size="10.8" fill="#4b5e57">连续周期信号</text>
-    <text x="91" y="90" font-size="10.2" fill="#6b7c74">离散谐波谱线</text>
-
-    <line x1="168" y1="66" x2="196" y2="66" stroke="#176d67" stroke-width="1.8" marker-end="url(#ch41-arr)"/>
-
-    <rect x="200" y="26" width="154" height="80" rx="7" fill="#ffffff" stroke="#b9c7bf" stroke-width="1.5"/>
-    <text x="277" y="52" font-size="12.5" font-weight="700" fill="#1c3039">傅里叶变换 (FT)</text>
-    <text x="277" y="72" font-size="10.8" fill="#4b5e57">周期 T → ∞ 非周期</text>
-    <text x="277" y="90" font-size="10.2" fill="#6b7c74">连续非周期频谱</text>
-
-    <line x1="354" y1="66" x2="382" y2="66" stroke="#176d67" stroke-width="1.8" marker-end="url(#ch41-arr)"/>
-
-    <rect x="386" y="26" width="154" height="80" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.6"/>
-    <text x="463" y="52" font-size="12.5" font-weight="700" fill="#176d67">采样与 DTFT</text>
-    <text x="463" y="72" font-size="10.8" fill="#35584f">等间隔采样 ΔT</text>
-    <text x="463" y="90" font-size="10.2" fill="#35584f">频谱周期复制 · 防混叠</text>
-
-    <line x1="540" y1="66" x2="568" y2="66" stroke="#176d67" stroke-width="1.8" marker-end="url(#ch41-arr)"/>
-
-    <rect x="572" y="26" width="154" height="80" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.6"/>
-    <text x="649" y="52" font-size="12.5" font-weight="700" fill="#9c4c27">一维 DFT 与 FFT</text>
-    <text x="649" y="72" font-size="10.8" fill="#5e4537">时频双离散、有限长</text>
-    <text x="649" y="90" font-size="10.2" fill="#5e4537">复数正交投影与速算</text>
-  </g>
-</svg>
-<figcaption>第 4-1 章演进路线：从连续周期的傅里叶级数出发，经非周期推广与离散采样，最终落地为计算机可执行的 DFT 与 FFT</figcaption>
-</figure>
+${cf('b-ch4-1-intro-svg','ch4-1-four-transforms','四类傅里叶变换的演进与时频形态比对：依次展示傅里叶级数（FS）、傅里叶变换（FT）、离散时间傅里叶变换（DTFT）与离散傅里叶变换（DFT）的原始信号与变换后频谱形态（周期 ↔ 离散，非周期 ↔ 连续）')}
 
 <h2 data-block-id="b-ch4-intro-roadmap">两节内容如何搭建直觉？</h2>
 <p data-block-id="b-ch4-intro-p2"><strong>第一步：正交投影直觉与采样频谱观（<a href="#fourier-series">4-1.1 节</a>）</strong>。从不同频率的正弦波叠加拼出方波出发，借用“三维几何向量点乘求坐标”类比傅里叶系数的求解，逐步看懂连续信号与离散序列在频率域的对应关系，以及离散采样为何会令频谱周期性重复、采样过稀为何会引发不可逆的<strong>混叠（Aliasing）</strong>。</p>
@@ -48,15 +12,15 @@ cp('4-1','0','ch4-intro','频率域理论基础导读','傅里叶级数与正交
 
 <h2 data-block-id="b-ch4-intro-goals">本章核心掌握目标</h2>
 <ul>
-  <li data-block-id="b-ch4-1-goal-1">理解傅里叶级数、连续傅里叶变换、DTFT 与 DFT 的适用对象与“一域周期则另一域离散”的对偶关系，掌握奈奎斯特采样定理 $f_s \ge 2f_{\max}$。</li>
+  <li data-block-id="b-ch4-1-goal-1">理解傅里叶级数、傅里叶变换、离散时间傅里叶变换（DTFT）与离散傅里叶变换（DFT）的适用对象与“一域周期则另一域离散”的对偶关系，掌握奈奎斯特采样定理 $f_s \ge 2f_{\max}$。</li>
   <li data-block-id="b-ch4-goal-1">能用正交基内积投影解释 DFT 系数的物理意义，熟练独立完成 4 点、6 点、8 点序列的 DFT 手算（特别是直流项 $X[0]$ 与奈奎斯特项 $X[N/2]$）。</li>
   <li data-block-id="b-ch4-1-goal-3">理解复数频谱实部与虚部如何共同决定幅值与相位，了解 FFT 分治蝶形计算将复杂度从 $O(N^2)$ 降至 $O(N\log_2 N)$ 的核心思想。</li>
 </ul>
 
 <h2 data-block-id="b-ch4-qp-heading">要点速览</h2>
 <ul class="quick-points" data-block-id="b-ch4-qp-list">
-  <li><strong>四类傅里叶变换的对应关系</strong>：傅里叶级数用于连续周期信号；令周期趋于无穷即过渡为非周期信号的连续傅里叶变换；离散等间隔采样（DTFT）使原频谱以采样率 $f_s=1/\Delta T$ <strong>周期性无穷复制</strong>，满足 $f_s \ge 2f_{\max}$ 时相邻频谱副本分离不混叠；DFT 则是<strong>从复数域到复数域的可逆线性变换</strong>。<a class="qp-ref" href="#fourier-series">4-1.1 节</a><a class="qp-ref" href="#dft">4-1.2 节</a></li>
-  <li><strong>一维 DFT 手算与高频特例</strong>：<strong>应能够按定义 $X[k]=\sum_{n=0}^{N-1} x[n]e^{-j2\pi kn/N}$ 独立手算短序列（如 4 点、8 点）的一维 DFT</strong>；其中直流项恒为序列之和 $X[0]=\sum x[n]$，偶数长序列的奈奎斯特高频项恒为正负交替之和 $X[N/2]=\sum (-1)^n x[n]$（对 $N=4$ 序列，$k=1$ 的四个旋转因子依次为 $[1,-j,-1,j]$）。<a class="qp-ref" href="#dft">4-1.2 节</a></li>
+  <li><strong>四类傅里叶变换的对应关系</strong>：傅里叶级数用于连续周期信号；令周期趋于无穷即过渡为非周期信号的傅里叶变换；<strong>离散时间傅里叶变换（DTFT）</strong>使原频谱以采样率 $f_s=1/\Delta T$ <strong>周期性无穷复制</strong>，满足 $f_s \ge 2f_{\max}$ 时相邻频谱副本分离不混叠；DFT 是 <strong>DTFT 取一个周期再均匀采样的版本，使其适配计算机存储</strong>。<a class="qp-ref" href="#fourier-series">4-1.1 节</a><a class="qp-ref" href="#dft">4-1.2 节</a></li>
+  <li><strong>一维 DFT 手算与高频特例</strong>：<strong>应能够按定义 $X[k]=\sum_{n=0}^{N-1} x[n]e^{-j2\pi kn/N}$ 独立手算短序列（如 4 点、8 点）的一维 DFT</strong>；其中直流项恒为序列之和 $X[0]=\sum x[n]$，偶数长序列的奈奎斯特高频项恒为正负交替之和 $X[N/2]=\sum (-1)^n x[n]$。<a class="qp-ref" href="#dft">4-1.2 节</a></li>
   <li><strong>实部/虚部与幅值/相位的易错辨析</strong>：DFT 展开同时包含 $\cos$（实部 $a$）与 $\sin$（虚部 $b$），但<strong>绝不是 $\cos$ 单独决定幅值、$\sin$ 单独决定相位</strong>——幅值 $\sqrt{a^2+b^2}$ 与相位 $\operatorname{atan2}(b,a)$ 均由实部与虚部共同决定。<a class="qp-ref" href="#dft">4-1.2 节</a></li>
 </ul>
 `));
@@ -64,14 +28,21 @@ cp('4-1','0','ch4-intro','频率域理论基础导读','傅里叶级数与正交
 cp('4-1','1','fourier-series','离散傅里叶变换的理论基础','傅里叶级数展开 · 连续与离散时间变换 · 采样混叠与 DFT',reading(H`
 <p data-block-id="b-5594bbcb201c4425">频率域图像处理从一个奇妙又朴素的想法出发：<strong>无论一个信号看起来多么复杂曲折，能不能把它拆解成若干个简单正弦波、余弦波的叠加？</strong>如果能拆开，原本在像素网格上纠缠不清的周期条纹、柔和背景与锐利边缘，就会按“变化快慢（频率）”各就各位。本节从<strong>连续周期信号的傅里叶级数分解</strong>出发，依次过渡到连续傅里叶变换（FT）、离散时间傅里叶变换（DTFT），直至本章将广泛用于数字图像的<strong>离散傅里叶变换（DFT）</strong>。</p>
 <h2 data-block-id="b-fourier-series-heading">1. 傅里叶级数：用平滑正弦波拼出锐利方波</h2>
-<p data-block-id="b-fourier-series-intro">法国数学家傅里叶指出，任何满足基本可积条件的周期为 $T$ 的信号 $f(t)$，都可以表示为不同频率的正弦波与余弦波之和。哪怕是棱角分明、瞬间跳变的理想方波，只要把基波与更高倍频的奇次谐波一项项叠加上去，也能越来越逼近它的形状。在下方实验中拖动滑块增加谐波项数：左侧绿色曲线是累加合成波形，右侧频率域窗口中的每一根竖线代表一个参与叠加的频率分量，谱线的高度就可以直接理解为对应正弦波的幅值。</p>
-${lab('fourier-series-lab','用正弦奇次谐波逐步合成方波','从 1 项谐波逐步拖到 15 项，观察左侧平台段如何逐渐变平、跳变边缘如何变陡（留意跳变角点附近始终残留约 9% 的吉布斯过冲），以及右侧频谱线的衰减规律。')}
+<p data-block-id="b-fourier-series-intro">法国数学家傅里叶指出，任何满足基本可积条件的周期为 $T$ 的信号 $f(t)$，都可以表示为不同频率的正弦波与余弦波之和。哪怕是棱角分明、瞬间跳变的理想方波，只要把基波与更高倍频的奇次谐波一项项叠加上去，也能越来越逼近它的形状。在下方实验中拖动滑块改变谐波项数，并按住底部三维图左右旋转 $90^\circ$：从频率域方向看去是一排离散谱线（stem），转过 $90^\circ$ 就会看到每一根谱线实际上都是一条正弦时序信号，这些正弦信号叠加起来便逼近了方波。</p>
+${lab('fourier-series-lab','用正弦奇次谐波逐步合成方波（含三维时频旋转视图）','拖动滑块在 1 ~ 15 项奇次谐波间调节，观察左上合成方波（留意跳变角点附近约 9% 的吉布斯过冲）与右上频谱线；按住下方三维图拖拽旋转视角，直观观察每根频域谱线沿时间轴展开的正弦波形及其叠加过程。')}
 <p data-block-id="b-fourier-series-formula-intro">数学上，周期为 $T$（基波角频率 $\omega_0 = 2\pi/T$）的信号 $f(t)$，其傅里叶级数展开形式写作：</p>
 ${formula('b-fourier-series-formula',H`f(t)=a_0+\sum_{k=1}^{\infty}\left[a_k\cos(k\omega_0t)+b_k\sin(k\omega_0t)\right],\qquad \omega_0=\frac{2\pi}{T}`)}
 <p data-block-id="b-fourier-series-coefficients-intro">上式将 $f(t)$ 拆成了直流均值 $a_0$、各阶余弦分量（权重为 $a_k$）与各阶正弦分量（权重为 $b_k$）的总和。<strong>那么面对一条混在一起的信号曲线 $f(t)$，怎么把每个频率各自的系数 $a_k, b_k$ 单独算出来？</strong></p>
-<p data-block-id="rev-20261108-projection-primer">不妨用大家最熟悉的<strong>三维几何向量</strong>打一个通透的比方：空间向量 $\mathbf{n}=(3,4,5)=3\mathbf{i}+4\mathbf{j}+5\mathbf{k}$，为什么它在 $\mathbf{i}=(1,0,0)$ 轴上的坐标恰好是 $3$？因为三个坐标轴两两垂直正交（$\mathbf{i}\cdot\mathbf{j}=\mathbf{i}\cdot\mathbf{k}=0$，且 $\mathbf{i}\cdot\mathbf{i}=1$），只要拿 $\mathbf{n}$ 和基向量 $\mathbf{i}$ 做一次<strong>点乘（对应分量相乘再相加）</strong>，$\mathbf{j}$ 和 $\mathbf{k}$ 方向自动抵消为 $0$，立刻筛出坐标 $\mathbf{n}\cdot\mathbf{i}=3$！再看离散四点小向量：令 $u=[1,1,1,1]$、$v=[1,-1,1,-1]$，逐项相乘之和为 $1-1+1-1=0$（正交），各自平方和（模长平方）均为 $4$；要分解信号 $x=[1,2,4,4]$，只需拿 $x$ 分别和 $u, v$ 逐项相乘求和再除以 $4$，便算出它在两个基上的展开系数 $(1+2+4+4)/4 = 11/4$ 与 $(1-2+4-4)/4 = -1/4$。</p>
-<p data-block-id="b-fourier-series-projection">把“有限维向量的逐项相乘求和”推广到“连续函数在一个周期 $T$ 内的乘积积分”，三角恒等式保证了基函数族 $\{1, \cos(k\omega_0 t), \sin(k\omega_0 t)\}$ 在一个完整周期上同样<strong>两两正交</strong>（不同频率或正余弦相乘在一个周期内正负面积恰好完全抵消为 $0$；常数基 $1$ 的平方积分为 $T$，$\cos$ 与 $\sin$ 的平方积分为 $T/2$）。于是求傅里叶系数本质上就是<strong>把信号 $f(t)$ 向各个正余弦基信号做正交投影</strong>：</p>
-${formula('b-fourier-series-coefficients',H`a_0=\frac1T\int_0^T f(t)\,dt,\qquad a_k=\frac2T\int_0^T f(t)\cos(k\omega_0t)\,dt,\qquad b_k=\frac2T\int_0^T f(t)\sin(k\omega_0t)\,dt\quad(k\ge1)`)}
+<p data-block-id="rev-20261108-projection-primer">不妨用大家最熟悉的<strong>三维几何向量</strong>打一个通透的比方：空间向量 $\mathbf{n}=(3,4,5)=3\mathbf{i}+4\mathbf{j}+5\mathbf{k}$，为什么它在 $\mathbf{i}=(1,0,0)$ 轴上的坐标恰好是 $3$？因为三个坐标轴两两垂直正交（$\mathbf{i}\cdot\mathbf{j}=\mathbf{i}\cdot\mathbf{k}=0$，且 $\mathbf{i}\cdot\mathbf{i}=1$），只要拿 $\mathbf{n}$ 和基向量 $\mathbf{i}$ 做一次<strong>点乘（对应分量相乘再相加）</strong>，$\mathbf{j}$ 和 $\mathbf{k}$ 方向自动抵消为 $0$，立刻筛出坐标 $\mathbf{n}\cdot\mathbf{i}=3$！下面直接把向量空间与周期函数空间（傅里叶级数）的核心概念逐一对照：</p>
+${table('b-vec-vs-fs-table',['对比维度','向量空间','函数空间（傅里叶级数）'],[
+  ['对象',H`$[\dots, 1, 2, 0, 3, \dots]$`,H`周期函数 $f(t)$（周期为 $T$，如周期为 $2\pi$ 的实/复值函数）`],
+  ['正交基',H`$[\dots,1,0,0,0,\dots],\ [\dots,0,1,0,0,\dots],\ \dots$`,H`$\{1(t),\ \cos(k\omega_0 t),\ \sin(k\omega_0 t)\}$（或复指数基 $\{1, e^{\pm jk\omega_0 t}, \dots\}$）`],
+  ['加 / 减（线性组合）',H`$[\dots,1,0,0,0,\dots]+2[\dots,0,1,0,0,\dots]=[\dots,1,2,0,0,\dots]$`,H`$a_0\cdot 1(t)+\sum_{k=1}^{\infty}[a_k\cos(k\omega_0 t)+b_k\sin(k\omega_0 t)]$（或 $e^{j\omega_0 t}+2e^{-j2\omega_0 t}$）`],
+  ['内积',H`$x_1 y_1 + x_2 y_2 + \cdots + x_n y_n$`,H`$\int_0^T f(t)g(t)\,dt$（复值函数为 $\int_0^T f(t)\overline{g(t)}\,dt$）`],
+  ['模',H`$\sqrt{x_1^2 + x_2^2 + \cdots + x_n^2}$`,H`$\sqrt{\int_0^T |f(t)|^2\,dt}$`]
+])}
+<p data-block-id="b-fourier-series-projection">把向量空间中的<strong>投影</strong>概念推广到连续周期函数的情形，就成为了“<strong>两个函数在周期内的乘积的积分</strong>”。三角恒等式保证了基函数族 $\{1(t), \cos(k\omega_0 t), \sin(k\omega_0 t)\}$ 在一个完整周期 $T$ 上同样<strong>两两正交</strong>（不同频率或正余弦相乘在一个周期内正负面积恰好完全抵消为 $0$；常数基 $1(t)$ 的平方积分为 $T$，$\cos$ 与 $\sin$ 的平方积分为 $T/2$）。于是求傅里叶系数本质上就是<strong>把信号 $f(t)$ 向各个正交基信号做投影</strong>：</p>
+${formula('b-fourier-series-coefficients',H`a_0=\frac1T\int_0^T \textcolor{#1d62b5}{f(t)}\,\textcolor{#c6362c}{1(t)}\,dt,\qquad a_k=\frac2T\int_0^T \textcolor{#1d62b5}{f(t)}\,\textcolor{#c6362c}{\cos(k\omega_0t)}\,dt,\qquad b_k=\frac2T\int_0^T \textcolor{#1d62b5}{f(t)}\,\textcolor{#c6362c}{\sin(k\omega_0t)}\,dt\quad(k\ge1)`,'蓝色 f(t) 为待投影的周期函数，红色 1(t)、cos(kω₀t)、sin(kω₀t) 为正交基函数（其中 1(t) ≡ 1 为直流常数基）。')}
 ${disclosure('复数与欧拉公式：把正弦和余弦合二为一',H`<p data-block-id="rev-20261108-complex-primer">每次都分开写 $\cos$ 和 $\sin$ 两串公式显得有些繁琐。借助欧拉公式 $e^{j\theta}=\cos\theta+j\sin\theta$（其中虚数单位满足 $j^2=-1$），一个复数 $R+jI$ 可以同时装下余弦与正弦两路正交分量：其模长 $\sqrt{R^2+I^2}$ 给出合成振幅，辐角 $\operatorname{atan2}(I,R)$ 给出初相位。将 $\cos\theta=(e^{j\theta}+e^{-j\theta})/2$ 与 $\sin\theta=(e^{j\theta}-e^{-j\theta})/(2j)$ 代入傅里叶级数，就能合并成极其简洁的复指数形式：$f(t)=\sum_{n=-\infty}^{\infty}c_n e^{j n\omega_0 t}$，其中复系数 $c_n=\frac{1}{T}\int_{-T/2}^{T/2}f(t)e^{-j n\omega_0 t}\,dt$（正负下标 $c_n$ 与 $c_{-n}$ 互为共轭，成对合起来正好还原一个实正弦波）。</p>`)}
 <h2 data-block-id="b-fourier-transform-heading">2. 从傅里叶级数到连续傅里叶变换（FT）</h2>
 <p data-block-id="b-fourier-transform-intro">现实中的一张照片并不是无限循环的周期信号，怎么把傅里叶级数推广到非周期信号？思路很巧妙：在脉冲两侧不断补零，把重复周期 $T$ 越拉越长，直至 $T\to\infty$。随着 $T$ 增大，相邻谐波的频率间隔 $\Delta\omega = 2\pi/T$ 越来越密；虽然单个级数系数 $c_k$ 因除以了 $T$ 而按比例变小，但乘上周期后的量 $T\cdot c_k$ 却始终稳稳落在同一条固定的包络曲线上——当 $T\to\infty$ 时，离散谱线最终连成一片连续的频率函数，这就是<strong>连续傅里叶变换（FT）</strong>：</p>
@@ -83,6 +54,12 @@ ${lab('fourier-transform-lab','周期拉长时离散谱线如何过渡为连续�
 ${formula('b-sampled-signal-formula',H`f_s(t)=f(t)p(t)=\sum_{n=-\infty}^{\infty}f(nT_s)\,\delta(t-nT_s),\qquad x[n]=f(nT_s)`)}
 <p data-block-id="b-impulse-transform-text"><strong>第二步（冲激串自身的傅里叶变换）</strong>：数学上可以证明，时间间隔为 $T_s$ 的周期冲激串，其傅里叶变换在频率域<strong>依然是一串等间隔的冲激串</strong>，且频率间隔恰好是采样率 $f_s = 1/T_s$（若用角频率表示则为 $\Omega_s = 2\pi/T_s$）：</p>
 ${formula('b-impulse-transform-formula',H`\mathcal F\{\delta(t)\}=1,\qquad P(\Omega)=\mathcal F\{p(t)\}=\frac{2\pi}{T_s}\sum_{m=-\infty}^{\infty}\delta(\Omega-m\Omega_s)`)}
+${disclosure('推导证明：周期冲激串的傅里叶变换为什么仍是冲激串？',H`
+<p data-block-id="b-impulse-proof-p1">周期为 $T_s$ 的冲激串 $p(t)=\sum_{n=-\infty}^{\infty}\delta(t-nT_s)$ 是周期函数，可先展开为复指数傅里叶级数 $p(t)=\sum_{m=-\infty}^{\infty}c_m e^{jm\Omega_s t}$（其中 $\Omega_s = 2\pi/T_s$）。在一个周期 $[-T_s/2,\,T_s/2]$ 内仅有原点处的一个冲激 $\delta(t)$，由冲激函数的筛分性质可得各阶系数全部相等：</p>
+${formula('b-impulse-proof-eq1',H`c_m=\frac{1}{T_s}\int_{-T_s/2}^{T_s/2}\delta(t)e^{-jm\Omega_s t}\,dt=\frac{1}{T_s}e^{0}=\frac{1}{T_s}\quad\Longrightarrow\quad p(t)=\frac{1}{T_s}\sum_{m=-\infty}^{\infty}e^{jm\Omega_s t}`)}
+<p data-block-id="b-impulse-proof-p2">又由傅里叶反变换公式 $\frac{1}{2\pi}\int_{-\infty}^{\infty}2\pi\delta(\Omega-m\Omega_s)e^{j\Omega t}\,d\Omega=e^{jm\Omega_s t}$ 可知，单频复指数的傅里叶变换为平移冲激 $\mathcal{F}\{e^{jm\Omega_s t}\}=2\pi\delta(\Omega-m\Omega_s)$。对上式级数逐项取傅里叶变换即得证：</p>
+${formula('b-impulse-proof-eq2',H`P(\Omega)=\mathcal{F}\{p(t)\}=\frac{2\pi}{T_s}\sum_{m=-\infty}^{\infty}\delta(\Omega-m\Omega_s)`)}
+`)}
 <p data-block-id="b-sampling-convolution-text"><strong>第三步（借助卷积定理架桥）</strong>：傅里叶分析中有一条极其重要的<strong>卷积定理</strong>（4-2.2 节将在二维图像上专门运用它）：空间/时间域的卷积对应频率域的逐点相乘；对称地，<strong>时间域的逐点相乘对应频率域的卷积</strong>：</p>
 ${formula('b-sampling-convolution-formula',H`\mathcal F\{f*h\}=F(\Omega)H(\Omega),\qquad \mathcal F\{f\cdot p\}=\frac{1}{2\pi}\big(F*P\big)(\Omega)`)}
 <p data-block-id="b-spectrum-copies-text"><strong>第四步（得出核心结论：频谱的无穷周期复制！）</strong>：因为采样 $f_s = f\cdot p$ 是时域相乘，它的频谱 $F_s(\Omega)$ 就是原信号频谱 $F(\Omega)$ 与频域冲激串 $P(\Omega)$ 做卷积。而任何函数与一个平移冲激 $\delta(\Omega - m\Omega_s)$ 做卷积，效果就是把该函数原封不动地搬移到 $m\Omega_s$ 处！于是，<strong>离散采样后的频谱，变成了原连续频谱每隔采样率 $f_s$（或角频率 $\Omega_s$）无限重复排列的周期拷贝</strong>：</p>
@@ -93,7 +70,9 @@ ${lab('dtft-sampling-lab','采样率、周期频谱副本与混叠（奈奎斯�
 <p data-block-id="b-dft-meaning-intro">DTFT 虽然处理了离散样本，但它的频率变量 $\omega$ 依然是连续实数，而且求和上下限是无穷大。实际处理一幅有限尺寸的数字图像时，我们手头只有有限个样本 $x[0], x[1], \ldots, x[N-1]$。在它的一个 $2\pi$ 频谱周期内均匀地采出 $N$ 个离散频率点 $\omega_k = 2\pi k/N$（$k=0, 1, \ldots, N-1$），就得到了输入是 $N$ 个数、输出也是 $N$ 个复数的<strong>离散傅里叶变换（DFT）</strong>：</p>
 ${formula('b-dft-sampling-formula',H`X[k]=\sum_{n=0}^{N-1}x[n]e^{-j2\pi kn/N},\qquad k=0,1,\ldots,N-1`)}
 ${table('rev-20261108-transform-map',['傅里叶家族成员','时域 / 空域信号特征','频域频谱特征（对称规律：周期 ↔ 离散）'],[['傅里叶级数（FS）','连续、以 T 为周期重复','离散谱线（非周期）'],['连续傅里叶变换（FT）','连续、非周期','连续频率函数（非周期）'],['离散时间傅里叶变换（DTFT）','离散序列、非周期','连续频率函数、以采样率（2π）为周期重复'],['离散傅里叶变换（DFT）','有限 N 点离散序列（隐含周期 N）','有限 N 点离散频谱（隐含周期 N，可直接编程计算）']])}
-<p data-block-id="b-dft-meaning-conclusion">留意上表中那条美妙的对偶律：“<strong>一域周期，则另一域离散；一域离散，则另一域周期</strong>”。既然 DFT 在时域和频域都是离散的，它其实在数学上默认把有限的 $N$ 点序列（或 $M\times N$ 图像）看成首尾相接无限循环的一个周期——记住这个小小的伏笔，4-2.2 节图像频域滤波为什么要“补零”就全靠它来解释！</p>
+<p data-block-id="b-dft-meaning-conclusion">留意上表中那条美妙的对偶律：“<strong>一域周期，则另一域离散；一域离散，则另一域周期</strong>”。既然 DFT 在时域和频域都是离散的，它其实在<strong>数学上默认把有限的 $N$ 点序列（或 $M\times N$ 图像）看成首尾相接无限循环的一个周期</strong>——记住这个小小的伏笔，4-2.2 节图像频域滤波为什么要“补零”就全靠它来解释！</p>
+<p data-block-id="b-dft-epicycle-lead">从另一个直观的几何视角来看，DFT 本质上是<strong>复数序列到复数序列的变换</strong>：平面上任意一条闭合多边形或闭合曲线，按顺序均匀采样后都可以看作复平面上的一个点序列 $z[n] = x_n + j y_n$；对其进行 DFT 并写回逆变换求和 $z[n] = \sum_{k} \left(\frac{1}{N}Z[k]\right) e^{j2\pi kn/N}$，其中每一个频率分量都对应复平面上一个<strong>以恒定角速度旋转的圆周运动</strong>（半径由幅值 $|Z[k]|/N$ 决定，初始角度由相位决定，转速与转向由频率下标 $k$ 决定）。把这些圆按“后一个圆的圆心挂载在前一个圆周向量的末端”层层嵌套运动，最末端的笔尖就能逼近并描绘出任意复杂的闭合曲线！在下方实验画布中一笔画出任意曲线（松手后自动首尾闭合），亲手体验用 DFT 旋转圆圈逼近曲线的过程：</p>
+${lab('dft-epicycle-lab','用 DFT 嵌套旋转圆圈逼近闭合曲线（支持一笔手绘自动闭合）','直接在画布上按住鼠标画一笔任意形状（松手自动闭合），拖动滑块改变参与叠加的旋转圆圈个数，观察多个匀速圆周运动圆心相接如何逐步逼近多边形的折角与轮廓。')}
 `));
 
 cp('4-1','2','dft','离散傅里叶变换的意义','正交内积投影 · 复数实虚部与相位 · 四点手算与快速算法 FFT',reading(H`

@@ -281,7 +281,12 @@ cp('3-2','3','smoothing','线性平滑滤波器','盒式滤波器 · 高斯滤�
  ${cf('b-ch3-2-box-gauss-3x3-fig','ch3-2-box-vs-gauss-3x3','用上方两个 3×3 核对同一幅经典测试图的滤波结果对比：(a) 原图；(b) 3×3 盒式核；(c) 3×3 高斯核（σ = 1）')}
  ${cf('b-ch3-2-box-gauss-large-fig','ch3-2-box-vs-gauss-large','大核尺度下的“方框感”放大对照：(a)(b) 21×21 盒式核使弧形字母 a 边缘呈现明显方框感伪影；(c)(d) 同等模糊度高斯核各向均匀柔化')}
  <p data-block-id="b-c00dfa85ab1843b5">盒式滤波器的尺寸唯一地决定滤波行为，但高斯函数不仅有参数 $\sigma$，它本身还是无限延伸的，此时 $\sigma$ 与核尺寸如何影响滤波效果呢？</p>
- <p data-block-id="b-ch3-2-gauss-detail-size">连续高斯曲面虽然向四周无限延伸，但在距离中心 $3\sigma$ 以外数值已衰减到峰值的 $1.1\%$ 以下。因此，<strong>真正决定高斯模糊强弱的是标准差 $\sigma$</strong>，而工程上通常取<strong>不小于 $6\sigma$ 的最小奇数</strong>作为截断核尺寸（即 $\lceil 6\sigma\rceil$ 奇数法则，例如 $\sigma=3$ 取 $19\times 19$，$\sigma=5$ 取 $31\times 31$）——一旦核尺寸跨过 $6\sigma$ 门槛，再继续扩大窗口几乎不会改变滤波结果，只会徒增计算量。在下方实验中点击按钮切换 $\sigma = 3,\ 5,\ 11$，以较广的 $99\times 99$ 高斯核结果作为参照（复制填充），观察核尺寸从 $3\times 3$ 递增至 $51\times 51$ 时的画面与平均灰度差变化：</p></div>
+ <ul>
+ <li data-block-id="b-ch3-2-gauss-detail-sigma"><strong>标准差 $\sigma$（决定模糊强弱）</strong>：观察下方不同 $\sigma$ 的一维归一化高斯函数曲线——$\sigma$ 较小时曲线高瘦陡峭，权重集中在紧挨中心的极小范围内；而当 $\sigma$ 较大时，<strong>矮胖的高斯函数</strong>向两侧宽展，一个像素的取值会受到<strong>更远邻居</strong>的影响。<strong>因此，$\sigma$ 直接决定了模糊强弱。</strong>
+ ${cf('b-ch3-2-gauss-1d-sigmas-fig','ch3-2-gauss-1d-sigmas','不同 σ 下的一维归一化高斯函数对比：σ 越大曲线越矮胖，单个像素会受到更远邻居像素的影响，模糊效果越强')}</li>
+ <li data-block-id="b-ch3-2-gauss-detail-size"><strong>核尺寸（$\lceil 6\sigma\rceil$ 截断规则）</strong>：连续高斯曲面虽然向四周无限延伸，但在距离中心 $3\sigma$ 以外数值已衰减到峰值的 $1.1\%$ 以下。因此工程上通常取<strong>不小于 $6\sigma$ 的最小奇数</strong>作为截断核尺寸（例如 $\sigma=3$ 取 $19\times 19$，$\sigma=5$ 取 $31\times 31$）——一旦核尺寸跨过 $6\sigma$ 门槛，再继续扩大窗口几乎不会改变滤波结果，只会徒增计算量。</li>
+ </ul>
+ <p data-block-id="b-ch3-2-gauss-trunc-lead">在下方实验中点击按钮切换 $\sigma = 3,\ 5,\ 11$，以较广的 $99\times 99$ 高斯核结果作为参照（复制填充），观察核尺寸从 $3\times 3$ 递增至 $51\times 51$ 时的画面与平均灰度差变化：</p></div>
  ${lab('gauss-trunc-lab','高斯核尺寸截断实验：不同 σ 下核尺寸 3 ~ 51 与 99×99 高斯核的对比','点击按钮选择 σ = 3、5、11（复制填充），观察核尺寸取 3、7、11、21、31、51 时与较广高斯核（99×99）的平均灰度差；注意 σ = 3 和 σ = 5 时，核尺寸达到 ⌈6σ⌉ 之后排在后面的几幅图几乎没有差异。')}
  <div class="reading"><h2 data-block-id="b-ch3-2-bilat-h2">3. 双边滤波（保边平滑）*</h2>
  <p data-block-id="b-0368d27334cb4797"><em>（注：带 <code>*</code> 号小节为拓展选学内容；双边滤波由高斯加权演化而来，但因权重依赖像素灰度差而属于非线性滤波。）</em>回看上面的常规线性平滑，权重只取决于像素间的<strong>空间距离</strong>。观察下方两侧均带有噪声的高低台阶边缘：当对边缘<strong>低台处的一个像素 $p$</strong> 求邻域平均时，若选用常规线性滤波，跨入右侧<strong>高台</strong>的亮像素也会被一并平均进来，导致陡峭边缘塌成模糊斜坡；但如果我们<strong>只用低台一侧灰度相近的像素来算平均</strong>，就能在抚平台面噪声的同时完整保留锐利的边缘：</p>

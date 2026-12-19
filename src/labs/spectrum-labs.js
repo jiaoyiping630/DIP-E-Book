@@ -29,11 +29,357 @@ function draw(canvas,a,w,h,zero=false,scale=255){canvas.width=w;canvas.height=h;
  };
 
  A.initializers['fourier-series-lab']=function(root){
-  const $=setup(root,controls(field('series-harmonics','保留的奇次谐波数',1,15,1,1))+row(figure('series-wave','方波与部分傅里叶级数')+figure('series-stems','频率域：已采用的正弦基'),'sp-pair')+'<p id="series-info" class="result-strip"></p>');
-  function drawPlot(canvas,values,reference=null){canvas.width=520;canvas.height=230;const c=canvas.getContext('2d'),l=34,t=18,w=470,h=175;c.fillStyle='#fbfcfa';c.fillRect(0,0,520,230);c.strokeStyle='#d8e2da';c.beginPath();c.moveTo(l,t+h/2);c.lineTo(l+w,t+h/2);c.moveTo(l,t);c.lineTo(l,t+h);c.stroke();c.strokeStyle='#267b70';c.lineWidth=2;c.beginPath();values.forEach((v,i)=>{const x=l+w*i/(values.length-1),y=t+h*(1-(v+1)/2);i?c.lineTo(x,y):c.moveTo(x,y);});c.stroke();if(reference){c.strokeStyle='#bb754c';c.lineWidth=1;c.beginPath();reference.forEach((v,i)=>{const x=l+w*i/(reference.length-1),y=t+h*(1-(v+1)/2);i?c.lineTo(x,y):c.moveTo(x,y);});c.stroke();}}
-  function stems(canvas,harmonics){canvas.width=520;canvas.height=230;const c=canvas.getContext('2d'),l=34,t=18,w=470,h=175;c.fillStyle='#fbfcfa';c.fillRect(0,0,520,230);c.strokeStyle='#d8e2da';c.beginPath();c.moveTo(l,t+h);c.lineTo(l+w,t+h);c.stroke();for(let k=1;k<=15;k++){const x=l+w*(k-1)/14,used=k<=harmonics; c.strokeStyle=used?'#267b70':'#c9d2cb';c.lineWidth=used?3:1;c.beginPath();c.moveTo(x,t+h);c.lineTo(x,t+h-(used?140/k:42));c.stroke();c.fillStyle=used?'#267b70':'#8a9690';c.font='11px sans-serif';c.fillText(String(2*k-1),x-4,t+h+18);}}
-  function render(){values(root);const h=Number($('series-harmonics').value),target=[],out=[];for(let i=0;i<160;i++){const t=i/159*2*Math.PI*2;target.push(Math.sign(Math.sin(t))||1);let s=0;for(let q=1;q<=h;q++)s+=4/Math.PI*Math.sin((2*q-1)*t)/(2*q-1);out.push(s);}drawPlot($('series-wave'),out,target);stems($('series-stems'),h);$('series-info').textContent='保留前 '+h+' 个奇次谐波；绿色曲线为合成结果，橙色曲线为理想方波。谐波越多，平台越接近平方波，但跳变附近会出现过冲。';ready(root);}
+  const $=setup(root,
+   controls(field('series-harmonics','保留的奇次谐波数',1,15,5,1)+'<span class="sp-drag-help">按住下方三维图左右拖拽旋转 90°，可直观切换“频域谱线视角”与“时域正弦叠加视角”</span>')+
+   row(figure('series-wave','时域：理想方波与部分傅里叶级数合成')+figure('series-stems','频域：参与叠加的奇次谐波谱线（1, 3, …, 29）'),'sp-pair')+
+   '<figure style="margin:14px 0 10px"><canvas id="series-3d" aria-label="三维可旋转谐波分解与方波合成视图" style="max-width:740px;margin:0 auto;border:1px solid #dce4de;border-radius:8px;cursor:grab;touch-action:none"></canvas><figcaption style="text-align:center">三维时频联合视图（支持鼠标拖拽自由旋转）：每一根频域竖线沿时间轴展开都是一条正弦波，全部正弦波叠加逼近前端方波</figcaption></figure>'+
+   '<p id="series-info" class="result-strip"></p>'
+  );
+  let view={az:-36,el:23};
+  const palette=['#176d67','#2b7a9b','#3d85c6','#5b6fb8','#7c5ea8','#a1558e','#c0546a','#cf6349','#d9782f','#c98c26','#8ea02b','#589e4b','#2f9668','#238788','#386fa4'];
+  function drawPlot(canvas,vals,reference=null){
+   canvas.width=520;canvas.height=230;const c=canvas.getContext('2d'),l=34,t=18,w=470,h=175;
+   c.fillStyle='#fbfcfa';c.fillRect(0,0,520,230);c.strokeStyle='#d8e2da';c.beginPath();c.moveTo(l,t+h/2);c.lineTo(l+w,t+h/2);c.moveTo(l,t);c.lineTo(l,t+h);c.stroke();
+   if(reference){c.strokeStyle='#d48b63';c.lineWidth=1.3;c.setLineDash([5,3]);c.beginPath();reference.forEach((v,i)=>{const x=l+w*i/(reference.length-1),y=t+h*(1-(v+1.25)/2.5);i?c.lineTo(x,y):c.moveTo(x,y);});c.stroke();c.setLineDash([]);}
+   c.strokeStyle='#176d67';c.lineWidth=2.2;c.beginPath();vals.forEach((v,i)=>{const x=l+w*i/(vals.length-1),y=t+h*(1-(v+1.25)/2.5);i?c.lineTo(x,y):c.moveTo(x,y);});c.stroke();
+  }
+  function stems(canvas,harmonics){
+   canvas.width=520;canvas.height=230;const c=canvas.getContext('2d'),l=34,t=18,w=470,h=175;
+   c.fillStyle='#fbfcfa';c.fillRect(0,0,520,230);c.strokeStyle='#d8e2da';c.beginPath();c.moveTo(l,t+h);c.lineTo(l+w,t+h);c.stroke();
+   for(let k=1;k<=15;k++){
+    const x=l+w*(k-1)/14,used=k<=harmonics,amp=4/(Math.PI*(2*k-1));
+    c.strokeStyle=used?palette[k-1]:'#d3dcd6';c.lineWidth=used?3.2:1.3;
+    const barH=used?Math.max(4,amp/(4/Math.PI)*148):22;
+    c.beginPath();c.moveTo(x,t+h);c.lineTo(x,t+h-barH);c.stroke();
+    if(used){c.fillStyle=palette[k-1];c.beginPath();c.arc(x,t+h-barH,3.3,0,2*Math.PI);c.fill();}
+    c.fillStyle=used?'#1c3039':'#93a19a';c.font=(used?'600 ':'')+'11px sans-serif';c.textAlign='center';c.fillText(String(2*k-1),x,t+h+17);
+   }
+  }
+  function draw3D(canvas,harmonics,ts,target,out){
+   const W=740,H=356;canvas.width=W;canvas.height=H;
+   const ctx=canvas.getContext('2d');ctx.fillStyle='#fbfcfa';ctx.fillRect(0,0,W,H);
+   const azR=view.az*Math.PI/180,elR=view.el*Math.PI/180,cosA=Math.cos(azR),sinA=Math.sin(azR),cosE=Math.cos(elR),sinE=Math.sin(elR);
+   const scaleXY=235,scaleZ=92,cyScreen=H*0.54;
+   // nx in [-0.66, 0.66]: frequency axis (nx = -0.66 is front-left summed wave plane; q=1..15 mapped from -0.46 to +0.62)
+   // ny in [-0.62, 0.62]: time axis t (ny = -0.62 is back frequency stem plane t=0; ny = +0.62 is t=2T)
+   // nz: amplitude y in [-1.3, 1.3]
+   function proj(nx,ny,nz){
+    const rx=nx*cosA-ny*sinA,ry=nx*sinA+ny*cosA;
+    return [W*0.5+rx*scaleXY, cyScreen+ry*sinE*scaleXY-nz*cosE*scaleZ, ry*cosE+nz*sinE*0.15];
+   }
+   const fPos=q=>-0.44+(q-1)/14*1.06, fSum=-0.66, tMin=-0.60, tMax=0.60;
+   const tMap=idx=>tMin+(tMax-tMin)*idx/(ts.length-1);
+
+   // Reference floor grid & axes
+   ctx.strokeStyle='#e1e8e3';ctx.lineWidth=1;
+   const floor=[[fSum,tMin],[0.64,tMin],[0.64,tMax],[fSum,tMax]].map(([x,y])=>proj(x,y,0));
+   ctx.beginPath();floor.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.stroke();
+
+   // Frequency axis baseline at ny = tMin (t = 0) and Time axis baseline at nx = fSum
+   const pF0=proj(fPos(1),tMin,0),pF1=proj(0.65,tMin,0);
+   ctx.strokeStyle='#8fa39a';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(pF0[0],pF0[1]);ctx.lineTo(pF1[0],pF1[1]);ctx.stroke();
+   const pT0=proj(fSum,tMin,0),pT1=proj(fSum,tMax,0);
+   ctx.beginPath();ctx.moveTo(pT0[0],pT0[1]);ctx.lineTo(pT1[0],pT1[1]);ctx.stroke();
+
+   // Build renderable slices sorted back-to-front by average depth so 3D occlusion is clean from any angle
+   const slices=[];
+   for(let q=1;q<=15;q++){
+    const fx=fPos(q),midDepth=proj(fx,0,0)[2];
+    slices.push({kind:'harm',q,fx,depth:midDepth});
+   }
+   slices.push({kind:'sum',fx:fSum,depth:proj(fSum,0,0)[2]});
+   slices.sort((a,b)=>a.depth-b.depth);
+
+   for(const sl of slices){
+    if(sl.kind==='harm'){
+     const q=sl.q,fx=sl.fx,ord=2*q-1,amp=4/(Math.PI*ord),used=q<=harmonics,col=palette[q-1];
+     // Subtle zero-line along time for active harmonics
+     const z0=proj(fx,tMin,0),z1=proj(fx,tMax,0);
+     ctx.strokeStyle=used?'rgba(160,180,170,0.34)':'rgba(200,210,205,0.22)';
+     ctx.lineWidth=0.8;ctx.beginPath();ctx.moveTo(z0[0],z0[1]);ctx.lineTo(z1[0],z1[1]);ctx.stroke();
+     if(used){
+      // Sinusoidal waveform along time axis ny
+      ctx.strokeStyle=col;ctx.lineWidth=1.75;ctx.beginPath();
+      for(let i=0;i<ts.length;i++){
+       const yv=amp*Math.sin(ord*ts[i]),p=proj(fx,tMap(i),yv);
+       i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]);
+      }
+      ctx.stroke();
+      // Frequency-domain vertical stem at ny = tMin
+      const sb=proj(fx,tMin,0),st=proj(fx,tMin,amp);
+      ctx.strokeStyle=col;ctx.lineWidth=2.8;ctx.beginPath();ctx.moveTo(sb[0],sb[1]);ctx.lineTo(st[0],st[1]);ctx.stroke();
+      ctx.fillStyle=col;ctx.beginPath();ctx.arc(st[0],st[1],3.3,0,2*Math.PI);ctx.fill();
+     }else{
+      const sb=proj(fx,tMin,0),st=proj(fx,tMin,0.06);
+      ctx.strokeStyle='#cbd5cf';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(sb[0],sb[1]);ctx.lineTo(st[0],st[1]);ctx.stroke();
+     }
+     if(q===1||q===3||q===5||q===9||q===15){
+      const lb=proj(fx,tMin,-0.16);
+      ctx.fillStyle=used?'#2b3f38':'#95a39c';ctx.font='10.5px "Segoe UI","Microsoft YaHei",sans-serif';ctx.textAlign='center';
+      ctx.fillText(ord+'ω₀',lb[0],lb[1]);
+     }
+    }else{
+     // Summed square-wave plane at nx = fSum
+     const fx=sl.fx;
+     // Translucent backdrop panel for the time-domain sum plane
+     const corners=[[fx,tMin,-1.18],[fx,tMax,-1.18],[fx,tMax,1.18],[fx,tMin,1.18]].map(c=>proj(...c));
+     ctx.fillStyle='rgba(233, 243, 239, 0.36)';ctx.strokeStyle='rgba(23, 109, 103, 0.28)';ctx.lineWidth=1;
+     ctx.beginPath();corners.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.fill();ctx.stroke();
+     // Ideal square wave (dashed orange)
+     ctx.strokeStyle='#c97848';ctx.lineWidth=1.3;ctx.setLineDash([4,3]);ctx.beginPath();
+     for(let i=0;i<ts.length;i++){const p=proj(fx,tMap(i),target[i]);i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]);}
+     ctx.stroke();ctx.setLineDash([]);
+     // Partial sum wave (bold teal)
+     ctx.strokeStyle='#145e58';ctx.lineWidth=2.5;ctx.beginPath();
+     for(let i=0;i<ts.length;i++){const p=proj(fx,tMap(i),out[i]);i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]);}
+     ctx.stroke();
+     const lblSum=proj(fx,0,1.32);
+     ctx.fillStyle='#145e58';ctx.font='600 11.5px "Segoe UI","Microsoft YaHei",sans-serif';ctx.textAlign='center';
+     ctx.fillText('时域叠加合成波形',lblSum[0],lblSum[1]);
+    }
+   }
+   const lblFreq=proj(0.14,tMin,1.18),lblTime=proj(fSum,tMax*0.65,-1.35);
+   ctx.fillStyle='#344943';ctx.font='600 11.5px "Segoe UI","Microsoft YaHei",sans-serif';ctx.textAlign='center';
+   ctx.fillText('频域奇次谐波谱线（幅度 4 / [(2k−1)π]）',lblFreq[0],lblFreq[1]);
+   ctx.fillStyle='#4f625a';ctx.font='11px "Segoe UI","Microsoft YaHei",sans-serif';
+   ctx.fillText('时间轴 t →',lblTime[0],lblTime[1]);
+   ctx.textAlign='left';ctx.fillStyle='#5c6e66';ctx.font='11px "Segoe UI","Microsoft YaHei",sans-serif';
+   ctx.fillText('提示：按住鼠标左右旋转视角——正对频域面看到一排谱线（stem），转过 90° 即看到每根谱线都是一条正弦波',14,H-11);
+  }
+  let cached={h:5,ts:[],target:[],out:[]};
+  function render(){
+   values(root);const h=Number($('series-harmonics').value),ts=[],target=[],out=[];
+   for(let i=0;i<180;i++){
+    const t=i/179*2*Math.PI*2;ts.push(t);
+    target.push(Math.sin(t)>=0?1:-1);
+    let s=0;for(let q=1;q<=h;q++)s+=4/Math.PI*Math.sin((2*q-1)*t)/(2*q-1);
+    out.push(s);
+   }
+   cached={h,ts,target,out};
+   drawPlot($('series-wave'),out,target);stems($('series-stems'),h);draw3D($('series-3d'),h,ts,target,out);
+   $('series-info').textContent='当前叠加前 '+h+' 个奇次谐波（最高至 '+(2*h-1)+' 倍频）；绿色曲线为正弦谐波累加结果，橙色虚线为理想方波。在三维图中拖拽旋转 90° 可直接印证“频域每根谱线对应时域一条正弦波”。';
+   ready(root);
+  }
+  const cv3d=$('series-3d');
+  let dragging=false,sx=0,sy=0,saz=0,sel=0;
+  cv3d.addEventListener('pointerdown',e=>{dragging=true;sx=e.clientX;sy=e.clientY;saz=view.az;sel=view.el;cv3d.setPointerCapture(e.pointerId);cv3d.style.cursor='grabbing';});
+  cv3d.addEventListener('pointermove',e=>{
+   if(!dragging)return;
+   view={az:saz-(e.clientX-sx)*0.55, el:Math.max(0,Math.min(72,sel+(e.clientY-sy)*0.42))};
+   draw3D(cv3d,cached.h,cached.ts,cached.target,cached.out);
+  });
+  const stopDrag=()=>{dragging=false;cv3d.style.cursor='grab';};
+  cv3d.addEventListener('pointerup',stopDrag);cv3d.addEventListener('pointercancel',stopDrag);
   $('series-harmonics').oninput=render;render();
+ };
+
+ A.initializers['dft-epicycle-lab']=function(root){
+  const N=128,W=720,H=380;
+  const $=setup(root,
+   controls(
+    field('epi-count','参与叠加的旋转圆圈数',1,N,28,1)+
+    button('epi-reset','恢复示例闭合多边形')+
+    '<span class="sp-drag-help">在下方画布按住鼠标一笔画出任意形状，松手自动首尾闭合，由 DFT 拆解为嵌套圆周运动</span>'
+   )+
+   '<figure style="margin:12px 0"><canvas id="epicycle-canvas" aria-label="DFT 旋转圆圈嵌套画闭合曲线交互画布" style="max-width:720px;margin:0 auto;border:1px solid #d5ded8;border-radius:8px;background:#fbfcfa;cursor:crosshair;touch-action:none"></canvas><figcaption style="text-align:center">灰色虚线：一笔闭合目标轮廓 ｜ 青色圆圈与半径：各频率复指数旋转分量 ｜ 橙色轨迹：圆心层层嵌套的末端笔尖实时描绘出的逼近曲线</figcaption></figure>'+
+   '<p id="epi-info" class="result-strip"></p>'
+  );
+  const cv=$('epicycle-canvas');cv.width=W;cv.height=H;const ctx=cv.getContext('2d');
+
+  // Default closed polygon: a crisp 5-pointed star polygon (10 vertices) centered in canvas
+  function makeStarPolygon(){
+   const pts=[],cx=W*0.5,cy=H*0.52,R1=136,R2=58;
+   for(let i=0;i<10;i++){
+    const ang=-Math.PI/2+i*Math.PI/5,r=i%2===0?R1:R2;
+    pts.push([cx+r*Math.cos(ang),cy+r*Math.sin(ang)]);
+   }
+   return pts;
+  }
+
+  // Uniformly resample a closed polyline to N equidistant points along perimeter
+  function resampleClosed(poly,count){
+   const closed=poly.slice();
+   closed.push(poly[0]);
+   const segLen=[],cum=[0];
+   let total=0;
+   for(let i=0;i<closed.length-1;i++){
+    const d=Math.hypot(closed[i+1][0]-closed[i][0],closed[i+1][1]-closed[i][1]);
+    segLen.push(d);total+=d;cum.push(total);
+   }
+   if(total<1e-3)return Array.from({length:count},()=>[W/2,H/2]);
+   const out=[];let j=0;
+   for(let k=0;k<count;k++){
+    const target=total*k/count;
+    while(j<segLen.length-1&&cum[j+1]<target)j++;
+    const span=segLen[j]||1,t=(target-cum[j])/span;
+    out.push([
+     closed[j][0]+(closed[j+1][0]-closed[j][0])*t,
+     closed[j][1]+(closed[j+1][1]-closed[j][1])*t
+    ]);
+   }
+   return out;
+  }
+
+  // Compute exact 1D complex DFT of z[n] = (x_n - W/2) + j*(y_n - H/2)
+  function computeEpicycles(samples){
+   const terms=[];
+   const half=Math.floor(N/2);
+   for(let freq=-half;freq<N-half;freq++){
+    let re=0,im=0;
+    for(let n=0;n<N;n++){
+     const zx=samples[n][0]-W/2,zy=samples[n][1]-H/2;
+     const ang=-2*Math.PI*freq*n/N,c=Math.cos(ang),s=Math.sin(ang);
+     re+=zx*c-zy*s;
+     im+=zx*s+zy*c;
+    }
+    re/=N;im/=N;
+    terms.push({freq,re,im,amp:Math.hypot(re,im),phase:Math.atan2(im,re)});
+   }
+   const dc=terms.find(t=>t.freq===0);
+   const rest=terms.filter(t=>t.freq!==0).sort((a,b)=>b.amp-a.amp);
+   return [dc,...rest];
+  }
+
+  let targetSamples=[],epicycles=[],approxLoop=[],trail=[],theta=0,raf=0,drawing=false,rawStroke=[],isCustom=false;
+
+  function rebuildApproxLoop(M){
+   const K=240;approxLoop=[];
+   for(let i=0;i<=K;i++){
+    const th=2*Math.PI*i/K;
+    let x=W/2,y=H/2;
+    for(let m=0;m<M;m++){
+     const c=epicycles[m],ang=c.freq*th+c.phase;
+     x+=c.amp*Math.cos(ang);y+=c.amp*Math.sin(ang);
+    }
+    approxLoop.push([x,y]);
+   }
+  }
+
+  function loadShape(poly,customFlag){
+   isCustom=customFlag;
+   targetSamples=resampleClosed(poly,N);
+   epicycles=computeEpicycles(targetSamples);
+   theta=0;trail=[];
+   rebuildApproxLoop(Number($('epi-count').value));
+   updateInfo();
+  }
+
+  function updateInfo(){
+   values(root);
+   const M=Number($('epi-count').value);
+   $('epi-info').textContent=(isCustom?'当前轮廓：手绘一笔闭合曲线':'当前轮廓：示例闭合五角星多边形')+'（离散采样 N = '+N+' 个复平面点 z[n] = xₙ + j yₙ）｜当前启用前 '+M+' / '+N+' 个 DFT 频率分量（含圆心平移直流项 + '+Math.max(0,M-1)+' 个嵌套旋转圆圈）。拖动滑块增减圆圈数，观察棱角如何由圆滑逐渐逼近锐利折角。';
+  }
+
+  function drawFrame(){
+   ctx.fillStyle='#fbfcfa';ctx.fillRect(0,0,W,H);
+   // Subtle complex-plane crosshairs
+   ctx.strokeStyle='#edf2ee';ctx.lineWidth=1;
+   ctx.beginPath();ctx.moveTo(0,H/2);ctx.lineTo(W,H/2);ctx.moveTo(W/2,0);ctx.lineTo(W/2,H);ctx.stroke();
+
+   if(drawing){
+    if(rawStroke.length>1){
+     ctx.strokeStyle='#176d67';ctx.lineWidth=2.2;ctx.beginPath();
+     rawStroke.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
+     ctx.stroke();
+     // Dashed auto-closing preview segment back to start point
+     const first=rawStroke[0],last=rawStroke[rawStroke.length-1];
+     ctx.strokeStyle='rgba(23,109,103,0.45)';ctx.lineWidth=1.5;ctx.setLineDash([5,4]);
+     ctx.beginPath();ctx.moveTo(last[0],last[1]);ctx.lineTo(first[0],first[1]);ctx.stroke();ctx.setLineDash([]);
+     ctx.fillStyle='#176d67';ctx.beginPath();ctx.arc(first[0],first[1],4,0,2*Math.PI);ctx.fill();
+    }
+    return;
+   }
+
+   // 1. Target closed polygon / user contour (dashed gray)
+   if(targetSamples.length){
+    ctx.strokeStyle='#b4c2ba';ctx.lineWidth=1.5;ctx.setLineDash([5,4]);
+    ctx.beginPath();
+    targetSamples.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
+    ctx.closePath();ctx.stroke();ctx.setLineDash([]);
+   }
+
+   // 2. Full M-circle reconstructed closed curve preview (faint warm orange)
+   if(approxLoop.length){
+    ctx.strokeStyle='rgba(217, 107, 39, 0.25)';ctx.lineWidth=1.6;
+    ctx.beginPath();
+    approxLoop.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
+    ctx.stroke();
+   }
+
+   // 3. Nested rotating circles & radius arms
+   const M=Number($('epi-count').value);
+   let x=W/2+epicycles[0].re, y=H/2+epicycles[0].im;
+   for(let m=1;m<M;m++){
+    const c=epicycles[m];
+    const px=x,py=y,ang=c.freq*theta+c.phase;
+    x+=c.amp*Math.cos(ang);y+=c.amp*Math.sin(ang);
+    if(c.amp>=0.75){
+     ctx.strokeStyle='rgba(23, 109, 103, 0.26)';ctx.lineWidth=1.1;
+     ctx.beginPath();ctx.arc(px,py,c.amp,0,2*Math.PI);ctx.stroke();
+    }
+    ctx.strokeStyle='rgba(23, 109, 103, 0.68)';ctx.lineWidth=1.25;
+    ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(x,y);ctx.stroke();
+   }
+
+   // 4. Traced orange ink trail & pen tip
+   trail.push([x,y]);
+   if(trail.length>260)trail.shift();
+   if(trail.length>1){
+    ctx.strokeStyle='#d96b27';ctx.lineWidth=2.5;
+    ctx.beginPath();
+    trail.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
+    ctx.stroke();
+   }
+   ctx.fillStyle='#d96b27';ctx.beginPath();ctx.arc(x,y,4.3,0,2*Math.PI);ctx.fill();
+   ctx.strokeStyle='#ffffff';ctx.lineWidth=1.3;ctx.stroke();
+  }
+
+  let lastTime=0,alive=true;
+  function tick(ts){
+   if(!alive||!root.isConnected){alive=false;return;}
+   if(!lastTime)lastTime=ts;
+   const dt=Math.min(0.05,(ts-lastTime)/1000);lastTime=ts;
+   if(!drawing){
+    theta+=dt*(2*Math.PI/7.5); // 7.5 seconds per smooth revolution
+    if(theta>=2*Math.PI){theta-=2*Math.PI;}
+    drawFrame();
+   }
+   raf=requestAnimationFrame(tick);
+  }
+  root._spectrumCleanup=()=>{alive=false;cancelAnimationFrame(raf);};
+
+  function canvasPt(e){
+   const r=cv.getBoundingClientRect();
+   return [(e.clientX-r.left)*W/r.width, (e.clientY-r.top)*H/r.height];
+  }
+  cv.addEventListener('pointerdown',e=>{
+   e.preventDefault();drawing=true;rawStroke=[canvasPt(e)];
+   cv.setPointerCapture(e.pointerId);drawFrame();
+  });
+  cv.addEventListener('pointermove',e=>{
+   if(!drawing)return;
+   const pt=canvasPt(e),prev=rawStroke[rawStroke.length-1];
+   if(Math.hypot(pt[0]-prev[0],pt[1]-prev[1])>=2.5){rawStroke.push(pt);drawFrame();}
+  });
+  function finishStroke(e){
+   if(!drawing)return;
+   if(cv.hasPointerCapture(e.pointerId))cv.releasePointerCapture(e.pointerId);
+   drawing=false;
+   let perim=0;
+   for(let i=1;i<rawStroke.length;i++)perim+=Math.hypot(rawStroke[i][0]-rawStroke[i-1][0],rawStroke[i][1]-rawStroke[i-1][1]);
+   if(rawStroke.length>=5&&perim>=28){loadShape(rawStroke,true);}
+   drawFrame();
+  }
+  cv.addEventListener('pointerup',finishStroke);
+  cv.addEventListener('pointercancel',finishStroke);
+
+  $('epi-count').oninput=()=>{trail=[];rebuildApproxLoop(Number($('epi-count').value));updateInfo();drawFrame();};
+  $('epi-reset').onclick=()=>{loadShape(makeStarPolygon(),false);drawFrame();};
+
+  loadShape(makeStarPolygon(),false);
+  drawFrame();
+  ready(root);
+  raf=requestAnimationFrame(tick);
  };
 
 A.initializers['fourier-transform-lab']=function(root){
