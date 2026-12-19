@@ -108,7 +108,7 @@ ${lab("spectrum-upload-lab","动手查看任意图像的中心化频谱","既可
 <h2 data-block-id="b-431f6754feb84e9a">4. 二维 DFT 的核心性质：平移、旋转与“相位的决定性作用”</h2>
 <ul>
 <li data-block-id="b-spectrum-property-linear"><strong>线性、可分离性与周期性</strong>：加权和的变换等于变换的加权和；二维变换可拆成先逐行、再逐列的一维变换；且空域与频域矩阵均默认以 $N, M$ 为周期向全平面循环平铺。</li>
-<li><span data-block-id="b-111cce1ce56a4c51"><strong>中心共轭对称性</strong>：实图像的频谱满足 $F[-u,-v]=F^*[u,v]$，即关于中心原点对称的两个频点<strong>幅度完全相等、相位互为相反数</strong>。这就是为什么你看到的所有实图像幅度谱永远是中心对称的，也决定了后续设计频域滤波器（尤其是第五章陷波器）时必须成对对称操作，才能保证反变换回来的图像没有虚部。</span></li>
+<li><span data-block-id="b-111cce1ce56a4c51"><strong>中心共轭对称性</strong>：实图像的频谱满足 $F[-u,-v]=F^*[u,v]$，即关于中心原点对称的两个频点<strong>幅度完全相等、相位互为相反数</strong>。这就是为什么你看到的所有实图像幅度谱永远是中心对称的，也决定了后续设计频域滤波器时必须成对中心对称地操作，才能保证反变换回来的图像没有虚部。</span></li>
 <li><span data-block-id="b-spectrum-property-translation"><strong>平移性质（移位只改相位、不改幅度）</strong>：将图像在周期画布上平移 $(\Delta x, \Delta y)$，频谱只乘上一个线性相位因子，<strong>幅度谱 $|F(u,v)|$ 纹丝不动</strong>！这从反面提醒我们：<strong>物体在画面里的空间位置信息，主要编码在相位谱里！</strong></span>${formula('b-spectrum-translation-formula',H`f[x-\Delta x,y-\Delta y]\quad\Longleftrightarrow\quad F[u,v]\,e^{-j2\pi(u\Delta x/N+v\Delta y/M)}`)}</li>
 <li><span data-block-id="b-spectrum-property-rotation"><strong>旋转性质（空域转多少度，频谱就同步转多少度）</strong>：把原图旋转角度 $\theta_0$，图像中边缘的法线方向随之旋转 $\theta_0$，对应的频谱亮线也会绕中心旋转完全相同的角度 $\theta_0$。</span>${formula('b-spectrum-rotation-formula',H`f(r,\theta+\theta_0)\quad\Longleftrightarrow\quad F(\omega,\varphi+\theta_0)`)}</li>
 </ul>
@@ -219,7 +219,7 @@ ${lab('padding-overlap-lab','二维频域滤波的循环串色与补零消除实
 <p data-block-id="rev-20261108-padding-size">从数学上严格计算：长度为 $A$ 的序列与长度为 $C$ 的有限滤波核做线性卷积，非零结果总长度为 $A+C-1$。因此对于 $A\times B$ 的图像与 $C\times D$ 的空间滤波核，只需将两者都在右下侧补零扩展到至少：</p>
 ${formula('b-padding-min-formula',H`P \ge A + C - 1,\qquad Q \ge B + D - 1`)}
 <p data-block-id="b-double-padding-note">例如用 $7\times 7$ 高斯核在频域滤 $512\times 512$ 图像，至少需补零到 $518\times 518$（此时频域核 $H(u,v)$ 的尺寸同样是 $518\times 518$！）。而下一节我们直接在频率域用公式写出理想、巴特沃斯或高斯传递函数 $H(u,v)$ 时，对应的空间响应往往遍布整个画布，工程上统一采用<strong>双倍尺寸补零（$P=2M,\; Q=2N$）</strong>，滤波完成后再把左上角 $M\times N$ 的原图区域裁剪出来，就能干净地抑制周期边界串扰。</p>
-<h3 data-block-id="b-574a9beb304748e1">MATLAB 实战细节：空间核转频域时的中心原点对齐</h3>
+<h3 data-block-id="b-574a9beb304748e1">编程实战细节：空间核转频域时的中心原点对齐</h3>
 <p data-block-id="b-67813b0910644040">如果把一个 $15\times 15$ 的空间高斯核放到大画布左上角后直接做二维 FFT，核的正中心其实偏离了 DFT 认定的零位移原点（MATLAB 1 起算下中心在 <code>(8, 8)</code> 而原点在 <code>(1, 1)</code>；Python 0 起算下中心在 <code>(7, 7)</code> 而原点在 <code>(0, 0)</code>），滤出来的图像就会整体向右下偏移 7 个像素。如下方代码所示，先用循环移位把核中心对齐到零位移原点（MATLAB 调用 <code>circshift(kernel_pad, [-7, -7])</code> 或 <code>psf2otf</code>，Python 调用 <code>np.roll(kernel_pad, (-7, -7), axis=(0, 1))</code>），空域卷积与频域相乘的结果就能逐像素精确对齐：</p>
 ${codeExample('b-padding-kernel-wrong-code', {
   title: '复现白色矩形边界交叠与核中心对齐',
@@ -266,7 +266,54 @@ function kernel = gaussian_kernel(sigma, kernel_size)
     kernel = exp(-(x.^2 + y.^2) / (2 * sigma^2));
     kernel = kernel / sum(kernel, 'all');
 end`,
-    env: '对比第二幅与第三幅子图左侧边缘，可以非常直观地看到未补零时右侧白块渗过来的灰影是如何被补零彻底消除的。'
+    note: '对比第二幅与第三幅子图左侧边缘，可以直观看到未补零时右侧白块渗过来的灰影是如何被补零彻底消除的。'
+  },
+  python: {
+    filename: 'padding_kernel_align_demo.py',
+    env: '依赖 numpy, scipy, matplotlib：pip install numpy scipy matplotlib',
+    key: H`P, Q = 142, 142                                    # P >= A + C - 1 (128 + 15 - 1)
+f_pad = np.zeros((P, Q)); f_pad[:128, :128] = image
+h_pad = np.zeros((P, Q)); h_pad[:15, :15] = kernel
+h_pad = np.roll(h_pad, (-7, -7), axis=(0, 1))      # 将 15×15 核中心 (7,7) 对齐至原点 (0,0)
+g = np.fft.ifft2(np.fft.fft2(f_pad) * np.fft.fft2(h_pad)).real[:128, :128]`,
+    full: H`import numpy as np
+from scipy.signal import convolve2d
+import matplotlib.pyplot as plt
+
+plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
+plt.rcParams['axes.unicode_minus'] = False
+
+image = np.zeros((128, 128), dtype=float)
+image[47:96, 0:20] = 1.0
+image[63:100, 99:128] = 1.0
+
+ax = np.arange(-7, 8, dtype=float)
+xx, yy = np.meshgrid(ax, ax)
+kernel = np.exp(-(xx**2 + yy**2) / (2 * 5.0**2))
+kernel /= kernel.sum()
+
+image_spatial = convolve2d(image, kernel, mode='same', boundary='fill', fillvalue=0)
+
+k_no_pad = np.zeros_like(image)
+k_no_pad[:15, :15] = kernel
+k_no_pad = np.roll(k_no_pad, (-7, -7), axis=(0, 1))
+image_circ = np.fft.ifft2(np.fft.fft2(image) * np.fft.fft2(k_no_pad)).real
+
+P, Q = 142, 142
+f_pad = np.zeros((P, Q)); f_pad[:128, :128] = image
+h_pad = np.zeros((P, Q)); h_pad[:15, :15] = kernel
+h_pad = np.roll(h_pad, (-7, -7), axis=(0, 1))
+image_padded_freq = np.fft.ifft2(np.fft.fft2(f_pad) * np.fft.fft2(h_pad)).real[:128, :128]
+
+fig, axes = plt.subplots(1, 3, figsize=(11, 3.7))
+for ax_i, im, ttl in zip(axes, [image_spatial, image_circ, image_padded_freq],
+                         ['空域线性卷积', '未补零频域（左边缘循环串扰）', '补零频域滤波（精确一致）']):
+    ax_i.imshow(im, cmap='gray')
+    ax_i.set_title(ttl)
+    ax_i.axis('off')
+plt.tight_layout()
+plt.show()`,
+    note: 'Python 索引从 0 起算，15×15 核的几何中心位于 (7, 7)，因此沿两轴分别循环左/上移 7 格即可对齐到 (0, 0) 原点。'
   }
 })}
 `));

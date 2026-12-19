@@ -1304,5 +1304,77 @@
     "label": "对每个像素取 3×3 邻域平均值后的滤波结果（孤立黑白噪点显著减弱）",
     "source_url": "https://commons.wikimedia.org/wiki/File:Gunsight_Lake_(48920667381).jpg",
     "source_name": "Wikimedia Commons (Public Domain)"
+  },
+  {
+    "id": "ch3-2-box-vs-gauss-1d",
+    "file": "ch3-2-box-vs-gauss-1d.png",
+    "mime": "image/png",
+    "label": "盒式滤波与高斯滤波在竖条边缘上的一维灰度剖面对比（梯形折角导致方框感 vs. 高斯圆滑过渡）",
+    "sha256": "1b6f4e56c4a552d37555d6e3a7cf3f6d3f1e969fb71228b98b789bc2cd9602b0",
+    "bytes": 95592
+  },
+  {
+    "id": "ch3-2-box-vs-gauss-3x3",
+    "file": "ch3-2-box-vs-gauss-3x3.png",
+    "mime": "image/png",
+    "label": "3×3 盒式核与 3×3 高斯核（σ=1）在经典测试图上的滤波效果对比",
+    "sha256": "f23b2b7831ef905df65c35ad1bc6c31b80b7e805d529e4fbac1ce94b87ea9f6c",
+    "bytes": 503053
+  },
+  {
+    "id": "ch3-2-box-vs-gauss-large",
+    "file": "ch3-2-box-vs-gauss-large.png",
+    "mime": "image/png",
+    "label": "大尺寸盒式核（21×21）与同等模糊度高斯核在测试图及局部弧线上的“方框感”对比",
+    "sha256": "3bd434a2f486d161ca70ffae1a51a13625aa89cf01879702db9dfcf63712fb67",
+    "bytes": 186924
+  },
+  {
+    "id": "ch3-2-circuit-salt",
+    "file": "ch3-2-circuit-salt.png",
+    "mime": "image/png",
+    "label": "受盐噪声污染的电路板 X 射线图像",
+    "sha256": "8ab7d2338befe21c9839f08c345438af026d8199931954656f5a8dcf718893b7",
+    "bytes": 54303
+  },
+  {
+    "id": "ch3-2-circuit-pepper",
+    "file": "ch3-2-circuit-pepper.png",
+    "mime": "image/png",
+    "label": "受椒噪声污染的电路板 X 射线图像",
+    "sha256": "342d339987fa6e54c40ae935a567e0f23795f74f5ce087b75890fa138c0ca7dc",
+    "bytes": 53998
+  },
+  {
+    "id": "ch3-2-circuit-minmax-overview",
+    "file": "ch3-2-circuit-minmax-overview.png",
+    "mime": "image/png",
+    "label": "最小值滤波去除盐噪声与最大值滤波去除椒噪声的电路板效果对比",
+    "sha256": "76f91f209e3b2e76055964d0d20cfacff5e9764f90edc5050683c252b53adf6c",
+    "bytes": 1140121
+  },
+  {
+    "id": "ch3-2-circuit-minmax-wrong",
+    "file": "ch3-2-circuit-minmax-wrong.png",
+    "mime": "image/png",
+    "label": "极值滤波器误用噪声类型的后果：对椒噪声误用最小值滤波与对盐噪声误用最大值滤波",
+    "sha256": "b57dfa4432e6432ae9d652092a50226a5392d3aa99663fd6751cf10d0a948be8",
+    "bytes": 553192
+  },
+  {
+    "id": "ch3-2-bilateral-demo",
+    "file": "ch3-2-bilateral-demo.png",
+    "mime": "image/png",
+    "label": "普通高斯滤波与双边滤波的保边去噪对比及跨边缘局部双权重分解示意",
+    "sha256": "a726c64aaebf5a50f0c5f5e88a3cb703589a85e6c79c56c050ca65ffacd3b64e",
+    "bytes": 616144
+  },
+  {
+    "id": "ch3-2-bilateral-step-edge",
+    "file": "ch3-2-bilateral-step-edge.png",
+    "mime": "image/png",
+    "label": "含噪高低台阶边缘处常规线性平滑（混入高台像素导致边缘塌陷）与双边保边滤波（仅取同台像素求平均）的对比示意",
+    "sha256": "594db7524774f538bfe277518dd59c34e9dcff6fd71ff75e1df2de304fb0698b",
+    "bytes": 246723
   }
 ]

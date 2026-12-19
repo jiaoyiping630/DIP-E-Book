@@ -1191,6 +1191,765 @@ root.registerSpatialLabs = function ({
     update();
   };
 
+  // --- 3-2.3 辅助函数：可分离高斯平滑（复制填充 duplicate/replicate）及 7×7 局部视野 + 3×3 参与运算区域渲染 ---
+  function sepGaussianReplicate(gray, w, h, k, sigma) {
+    const r = (k - 1) >> 1;
+    const ker = new Float64Array(k);
+    let sum = 0;
+    for (let i = -r; i <= r; i++) {
+      const v = Math.exp(-(i * i) / (2 * sigma * sigma));
+      ker[i + r] = v;
+      sum += v;
+    }
+    for (let i = 0; i < k; i++) ker[i] /= sum;
+    const tmp = new Float64Array(w * h);
+    for (let y = 0; y < h; y++) {
+      const rowOff = y * w;
+      for (let x = 0; x < w; x++) {
+        let acc = 0;
+        for (let i = -r; i <= r; i++) {
+          const sx = x + i < 0 ? 0 : (x + i >= w ? w - 1 : x + i);
+          acc += gray[rowOff + sx] * ker[i + r];
+        }
+        tmp[rowOff + x] = acc;
+      }
+    }
+    const out = new Float64Array(w * h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let acc = 0;
+        for (let j = -r; j <= r; j++) {
+          const sy = y + j < 0 ? 0 : (y + j >= h ? h - 1 : y + j);
+          acc += tmp[sy * w + x] * ker[j + r];
+        }
+        out[y * w + x] = acc;
+      }
+    }
+    return out;
+  }
+
+  function meanAbsDiff(a, b) {
+    let s = 0;
+    for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]);
+    return s / Math.max(1, a.length);
+  }
+
+  function drawFovOverlay(cv, w, h, px, py) {
+    const ctx = cv.getContext('2d');
+    ctx.save();
+    const padOuter = Math.max(3.5, Math.min(w, h) * 0.018);
+    ctx.strokeStyle = '#17b5a8';
+    ctx.lineWidth = Math.max(1.4, Math.min(w, h) * 0.0055);
+    ctx.setLineDash([3, 2]);
+    ctx.strokeRect(px - padOuter, py - padOuter, padOuter * 2 + 1, padOuter * 2 + 1);
+    ctx.setLineDash([]);
+    const padInner = Math.max(1.5, Math.min(w, h) * 0.0075);
+    ctx.strokeStyle = '#ff7a2f';
+    ctx.lineWidth = Math.max(1.6, Math.min(w, h) * 0.0065);
+    ctx.strokeRect(px - padInner, py - padInner, padInner * 2 + 1, padInner * 2 + 1);
+    ctx.restore();
+  }
+
+  function renderFov7x7(arr, w, h, cx, cy) {
+    let html = `<div class="matrix fov-matrix" style="grid-template-columns:repeat(7,1fr)">`;
+    const win3 = [];
+    for (let dy = -3; dy <= 3; dy++) {
+      for (let dx = -3; dx <= 3; dx++) {
+        const v = Math.round(C.sample(arr, w, h, cx + dx, cy + dy, 'replicate'));
+        const in3 = Math.abs(dx) <= 1 && Math.abs(dy) <= 1;
+        const isCenter = dx === 0 && dy === 0;
+        if (in3) win3.push(v);
+        const cls = isCenter ? 'sel nonzero' : (in3 ? 'neighbor nonzero' : 'fov-outer');
+        const fx = C.clamp(cx + dx, 0, w - 1), fy = C.clamp(cy + dy, 0, h - 1);
+        html += `<button type="button" class="${cls}" data-fov-dx="${dx}" data-fov-dy="${dy}" title="点击将中心移至 (行 ${fy}, 列 ${fx})，灰度 = ${v}">${v}</button>`;
+      }
+    }
+    html += `</div>`;
+    return {html, win3};
+  }
+
+  function positionFovFrame(wrapEl) {
+    const gridEl = wrapEl.querySelector('.fov-matrix');
+    const frameEl = wrapEl.querySelector('.fov-win-frame');
+    if (!gridEl || !frameEl || gridEl.children.length < 49) return;
+    const tl = gridEl.children[2 * 7 + 2];
+    const br = gridEl.children[4 * 7 + 4];
+    frameEl.style.left = (tl.offsetLeft - 2) + 'px';
+    frameEl.style.top = (tl.offsetTop - 2) + 'px';
+    frameEl.style.width = (br.offsetLeft + br.offsetWidth - tl.offsetLeft + 4) + 'px';
+    frameEl.style.height = (br.offsetTop + br.offsetHeight - tl.offsetTop + 4) + 'px';
+  }
+
+  // 3-2.3 实验：高斯核尺寸截断规则验证（尺寸 3, 7, 11, 21, 31, 51；以较广的 99×99 高斯核作参照；按钮选 σ = 3, 5, 11；复制填充）
+  initializers['gauss-trunc-lab'] = async section => {
+    const sizes = [3, 7, 11, 21, 31, 51];
+    const sigmas = [3, 5, 11];
+    const refK = 99;
+    const im = await imageData('test', 220);
+    const cacheBySigma = new Map();
+
+    const makeCards = list => list.map(k =>
+      `<figure class="figure-stage"><span class="figure-label" id="gt-lbl-${k}">${k}×${k} 高斯核</span><canvas id="gt-cv-${k}" aria-label="${k}×${k} 高斯核滤波结果" role="img"></canvas><figcaption id="gt-cap-${k}"></figcaption></figure>`
+    ).join('');
+
+    const root = mount(section,
+      `<div class="step-controls" style="justify-content:space-between;margin:0 0 16px">` +
+        `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">` +
+          `<span style="font-weight:600;color:#35594e">选择高斯标准差 σ：</span>` +
+          sigmas.map(s => `<button type="button" data-gt-sigma="${s}" id="gt-btn-${s}">σ = ${s}</button>`).join('') +
+        `</div>` +
+        `<span style="font-size:11.5px;color:#5f7068">边界统一采用复制填充（duplicate / replicate）</span>` +
+      `</div>` +
+      `<div class="image-triple">${makeCards([3, 7, 11])}</div>` +
+      `<div class="image-triple" style="margin-top:14px">${makeCards([21, 31, 51])}</div>` +
+      `<div class="result-strip" id="gt-info" aria-live="polite"></div>`
+    );
+
+    let curSigma = 3;
+
+    function getComputed(sigma) {
+      if (cacheBySigma.has(sigma)) return cacheBySigma.get(sigma);
+      const refOut = sepGaussianReplicate(im.gray, im.w, im.h, refK, sigma);
+      const outs = sizes.map(k => sepGaussianReplicate(im.gray, im.w, im.h, k, sigma));
+      const maesRef = outs.map(o => meanAbsDiff(o, refOut));
+      const pack = {outs, maesRef};
+      cacheBySigma.set(sigma, pack);
+      return pack;
+    }
+
+    function render() {
+      for (const s of sigmas) {
+        g(root, `gt-btn-${s}`).classList.toggle('primary', s === curSigma);
+      }
+      const {outs, maesRef} = getComputed(curSigma);
+
+      sizes.forEach((k, i) => {
+        paint(g(root, `gt-cv-${k}`), outs[i], im.w, im.h);
+        g(root, `gt-lbl-${k}`).textContent = `${k}×${k} 高斯核`;
+        g(root, `gt-cap-${k}`).textContent = `与 99×99 高斯核的平均灰度差：${fmt(maesRef[i], 3)}`;
+      });
+
+      g(root, 'gt-info').textContent =
+        curSigma === 3
+          ? `当前 σ = 3（6σ = 18）：留意后三幅图（21×21、31×31、51×51）视觉差异极小，与较广的 99×99 高斯核的平均灰度差已降至 ${fmt(maesRef[3], 3)} 以内，说明核尺寸跨过 ⌈6σ⌉ 奇数（19×19）后继续扩窗几乎不改变结果。`
+          : curSigma === 5
+            ? `当前 σ = 5（6σ = 30）：前四幅图模糊度持续加深，而最后两幅图（31×31 与 51×51）视觉差异已非常微弱，与 99×99 高斯核的平均灰度差均小于 ${fmt(maesRef[4], 3)}。`
+            : `当前 σ = 11（6σ = 66）：由于 51×51 仍小于 6σ 宽度，从 3×3 到 51×51 画面始终在继续变模糊（51×51 与 99×99 高斯核的平均灰度差仍有 ${fmt(maesRef[5], 2)}）。`;
+      root.dataset.ready = 'true';
+    }
+
+    for (const s of sigmas) {
+      g(root, `gt-btn-${s}`).onclick = () => { curSigma = s; render(); };
+    }
+    render();
+  };
+
+  // 3-2.4 实验 1：复现 3-2.1 含噪风景图——原图、3×3 盒式滤波、3×3 中值滤波同屏对比 + 7×7 视野内 3×3 运算矩阵点选观察
+  initializers['median-vs-box-lab'] = async section => {
+    const im = await imageData('ch3-2-landscape-sp', 540);
+    const w = im.w, h = im.h;
+    const outBox = C.smooth(im.gray, w, h, 'mean', 3);
+    const outMed = C.smooth(im.gray, w, h, 'median', 3);
+
+    let px = Math.min(101, w - 4), py = Math.min(199, h - 4);
+
+    const root = mount(section,
+      `<div class="step-controls" style="justify-content:space-between;margin:0 0 14px">` +
+        `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">` +
+          `<button type="button" id="mvb-salt" class="primary">📍 跳至湖面盐噪声点 (255)</button>` +
+          `<button type="button" id="mvb-pep">📍 跳至水面椒噪声点 (0)</button>` +
+          `<span style="font-size:11.5px;color:#5f7068">（也可直接点击上方任一图像或下方 7×7 矩阵任意格子切换位置）</span>` +
+        `</div>` +
+      `</div>` +
+      `<div class="image-triple">` +
+        `${figure('mvb-in', '(a) 含椒盐噪声的风景原图（点击选区）', '青色虚线为 7×7 局部视野，橙框为中心 3×3 运算窗口。')}` +
+        `${figure('mvb-box', '(b) 3×3 盒式均值滤波结果', '噪点被摊成灰斑，且山脊边缘轻度变糊。')}` +
+        `${figure('mvb-med', '(c) 3×3 中值滤波结果', '孤立盐噪声与椒噪声无痕消失，山林与水岸轮廓清晰。')}` +
+      `</div>` +
+      `<div class="source-credit" id="mvb-credit"></div>` +
+      `<div class="matrix-area" style="margin-top:12px;align-items:flex-start">` +
+        `<div class="matrix-block">` +
+          `<div class="matrix-caption" id="mvb-fov-cap">原图 7×7 局部视野（橙框内 3×3 区域参与当前像素运算）</div>` +
+          `<div class="fov-stage-grid" id="mvb-fov-wrap"><div id="mvb-fov-grid"></div><div class="fov-win-frame"></div></div>` +
+        `</div>` +
+        `<div class="matrix-block" style="flex:1;min-width:290px;max-width:460px;text-align:left">` +
+          `<div class="matrix-caption">中心 3×3 运算区：盒式均值 vs. 中值排序实时对照</div>` +
+          `<div class="calc" id="mvb-calc" aria-live="polite"></div>` +
+        `</div>` +
+      `</div>` +
+      `<div class="result-strip" id="mvb-info"></div>`
+    );
+
+    g(root, 'mvb-credit').textContent = credit(im);
+    const cvs = [g(root, 'mvb-in'), g(root, 'mvb-box'), g(root, 'mvb-med')];
+    cvs.forEach(cv => cv.classList.add('clickable'));
+
+    function render() {
+      paint(cvs[0], im.gray, w, h);
+      paint(cvs[1], outBox, w, h);
+      paint(cvs[2], outMed, w, h);
+      cvs.forEach(cv => drawFovOverlay(cv, w, h, px, py));
+
+      const {html, win3} = renderFov7x7(im.gray, w, h, px, py);
+      g(root, 'mvb-fov-cap').textContent = `原图 7×7 局部视野（中心：行 ${py}，列 ${px}；橙框为参与运算的 3×3 窗口）`;
+      const wrap = g(root, 'mvb-fov-wrap');
+      g(root, 'mvb-fov-grid').innerHTML = html;
+      requestAnimationFrame(() => positionFovFrame(wrap));
+
+      const sum9 = win3.reduce((a, b) => a + b, 0);
+      const idx = py * w + px;
+      const origV = Math.round(im.gray[idx]);
+      const boxExact = outBox[idx], boxV = C.byte(boxExact);
+      const sorted = win3.slice().sort((a, b) => a - b);
+      const medV = sorted[4];
+      const rankedStr = sorted.map((v, i) => i === 4 ? `【${v}】` : String(v)).join(', ');
+
+      g(root, 'mvb-calc').innerHTML =
+        `<div><strong>① 3×3 盒式均值滤波：</strong>(${win3.join(' + ')}) ÷ 9 = ${sum9} ÷ 9 ≈ ${fmt(boxExact, 1)} → 输出 <strong>${boxV}</strong></div>` +
+        `<div style="margin-top:8px;border-top:1px dashed #d5ded8;padding-top:8px"><strong>② 3×3 中值滤波（9 数升序取第 5 名）：</strong><br>[${rankedStr}] → 输出 <strong>${medV}</strong></div>`;
+
+      g(root, 'mvb-info').textContent =
+        `当前位置（行 ${py}，列 ${px}）：原灰度 ${origV}｜盒式均值输出 ${boxV}，中值滤波输出 ${medV}。` +
+        ((origV === 255 || origV === 0) ? ' 极端脉冲噪点在排序中被推至首尾两端，中位数稳稳取回周围正常背景灰度，而算术平均却被极端值拉偏留下了灰斑。' : '');
+
+      $$('[data-fov-dx]', wrap).forEach(btn => {
+        btn.onclick = () => {
+          px = C.clamp(px + Number(btn.dataset.fovDx), 0, w - 1);
+          py = C.clamp(py + Number(btn.dataset.fovDy), 0, h - 1);
+          g(root, 'mvb-salt').classList.remove('primary');
+          g(root, 'mvb-pep').classList.remove('primary');
+          render();
+        };
+      });
+      root.dataset.ready = 'true';
+    }
+
+    cvs.forEach(cv => {
+      pixelClick(cv, im, (x, y) => {
+        px = x; py = y;
+        g(root, 'mvb-salt').classList.remove('primary');
+        g(root, 'mvb-pep').classList.remove('primary');
+        render();
+      });
+    });
+
+    g(root, 'mvb-salt').onclick = () => {
+      px = 101; py = 199;
+      g(root, 'mvb-salt').classList.add('primary');
+      g(root, 'mvb-pep').classList.remove('primary');
+      render();
+    };
+    g(root, 'mvb-pep').onclick = () => {
+      px = 394; py = 208;
+      g(root, 'mvb-pep').classList.add('primary');
+      g(root, 'mvb-salt').classList.remove('primary');
+      render();
+    };
+
+    render();
+  };
+
+  // 3-2.4 实验 2（独立）：最小值滤波处理盐噪声电路板 + 两个跳转按钮（盐噪声点处 vs. 被扩大的暗引脚边缘）
+  initializers['min-filter-lab'] = async section => {
+    const im = await imageData('ch3-2-circuit-salt', 420);
+    const w = im.w, h = im.h;
+    const outMin = C.smooth(im.gray, w, h, 'min', 3);
+    const NOISE_PT = {x: 191, y: 60};
+    const EDGE_PT  = {x: 48,  y: 24};
+    let px = NOISE_PT.x, py = NOISE_PT.y, activePreset = 'noise';
+
+    const root = mount(section,
+      `<div class="step-controls" style="justify-content:flex-start;margin:0 0 14px">` +
+        `<button type="button" id="min-btn-noise" class="primary">📍 跳转到盐噪声点处</button>` +
+        `<button type="button" id="min-btn-edge">📍 跳转到被扩大的暗引脚边缘</button>` +
+        `<span style="font-size:11.5px;color:#5f7068">（也可直接点击图像或下方 7×7 矩阵任意像素）</span>` +
+      `</div>` +
+      `<div class="image-pair">` +
+        `${figure('min-in', '含“盐噪声”的电路板原图（点击选区）', '青色虚线为 7×7 视野，橙框为中心 3×3 窗口。')}` +
+        `${figure('min-out', '3×3 最小值滤波结果', '盐噪声被彻底滤除；留意黑色引脚变粗一圈、白色圆焊盘缩窄一圈。')}` +
+      `</div>` +
+      `<div class="matrix-area" style="margin-top:12px;align-items:flex-start">` +
+        `<div class="matrix-block">` +
+          `<div class="matrix-caption" id="min-fov-cap">原图 7×7 局部视野（中心橙框 3×3 取最小值）</div>` +
+          `<div class="fov-stage-grid" id="min-fov-wrap"><div id="min-fov-grid"></div><div class="fov-win-frame"></div></div>` +
+        `</div>` +
+        `<div class="matrix-block" style="flex:1;min-width:280px;max-width:440px;text-align:left">` +
+          `<div class="matrix-caption">中心 3×3 窗口排序取队首（最小值）</div>` +
+          `<div class="calc" id="min-calc" aria-live="polite"></div>` +
+        `</div>` +
+      `</div>` +
+      `<div class="result-strip" id="min-info"></div>`
+    );
+
+    const cvIn = g(root, 'min-in'), cvOut = g(root, 'min-out');
+    cvIn.classList.add('clickable');
+    cvOut.classList.add('clickable');
+
+    function render() {
+      g(root, 'min-btn-noise').classList.toggle('primary', activePreset === 'noise');
+      g(root, 'min-btn-edge').classList.toggle('primary', activePreset === 'edge');
+      paint(cvIn, im.gray, w, h);
+      paint(cvOut, outMin, w, h);
+      drawFovOverlay(cvIn, w, h, px, py);
+      drawFovOverlay(cvOut, w, h, px, py);
+
+      const {html, win3} = renderFov7x7(im.gray, w, h, px, py);
+      g(root, 'min-fov-cap').textContent = `原图 7×7 局部视野（中心：行 ${py}，列 ${px}；橙框为 3×3 窗口）`;
+      const wrap = g(root, 'min-fov-wrap');
+      g(root, 'min-fov-grid').innerHTML = html;
+      requestAnimationFrame(() => positionFovFrame(wrap));
+
+      const origV = Math.round(im.gray[py * w + px]);
+      const sorted = win3.slice().sort((a, b) => a - b);
+      const minV = sorted[0];
+      const rankedStr = sorted.map((v, i) => i === 0 ? `【${v}】` : String(v)).join(', ');
+
+      g(root, 'min-calc').innerHTML =
+        `<div><strong>中心像素原值：</strong>${origV}</div>` +
+        `<div style="margin-top:6px"><strong>3×3 窗口 9 数升序排列（取第 1 名最小值）：</strong><br>[${rankedStr}] → 输出 <strong>${minV}</strong></div>`;
+
+      g(root, 'min-info').textContent =
+        activePreset === 'noise'
+          ? `盐噪声点处（行 ${py}，列 ${px}）：中心盐噪声点 255 被排到队尾，3×3 最小值直接取回周围灰度 ${minV}，盐噪声被干净抹除。请点击上方“📍 跳转到被扩大的暗引脚边缘”观察几何效应！`
+          : activePreset === 'edge'
+            ? `暗引脚边缘处（行 ${py}，列 ${px}）：该像素原本属于亮背景（灰度 ${origV}），只因 3×3 窗口右侧碰到了黑色引脚（灰度 ${minV}），取最小值后亮背景像素直接被拉黑为 ${minV}——导致暗色区域向外扩张一圈、亮色物体向内收缩一圈！`
+            : `当前位置（行 ${py}，列 ${px}）：原灰度 ${origV} → 3×3 邻域最小值输出 ${minV}。凡窗口触及暗区的边缘像素均会被最小值拉暗，使暗区扩大、亮区缩小。`;
+
+      $$('[data-fov-dx]', wrap).forEach(btn => {
+        btn.onclick = () => {
+          px = C.clamp(px + Number(btn.dataset.fovDx), 0, w - 1);
+          py = C.clamp(py + Number(btn.dataset.fovDy), 0, h - 1);
+          activePreset = '';
+          render();
+        };
+      });
+      root.dataset.ready = 'true';
+    }
+
+    [cvIn, cvOut].forEach(cv => pixelClick(cv, im, (x, y) => { px = x; py = y; activePreset = ''; render(); }));
+    g(root, 'min-btn-noise').onclick = () => { px = NOISE_PT.x; py = NOISE_PT.y; activePreset = 'noise'; render(); };
+    g(root, 'min-btn-edge').onclick = () => { px = EDGE_PT.x; py = EDGE_PT.y; activePreset = 'edge'; render(); };
+    render();
+  };
+
+  // 3-2.4 实验 3（独立）：最大值滤波处理椒噪声电路板 + 两个跳转按钮（椒噪声点处 vs. 被扩大的亮焊盘边缘）
+  initializers['max-filter-lab'] = async section => {
+    const im = await imageData('ch3-2-circuit-pepper', 420);
+    const w = im.w, h = im.h;
+    const outMax = C.smooth(im.gray, w, h, 'max', 3);
+    const NOISE_PT = {x: 182, y: 60};
+    const EDGE_PT  = {x: 52,  y: 99};
+    let px = NOISE_PT.x, py = NOISE_PT.y, activePreset = 'noise';
+
+    const root = mount(section,
+      `<div class="step-controls" style="justify-content:flex-start;margin:0 0 14px">` +
+        `<button type="button" id="max-btn-noise" class="primary">📍 跳转到椒噪声点处</button>` +
+        `<button type="button" id="max-btn-edge">📍 跳转到被扩大的亮焊盘边缘</button>` +
+        `<span style="font-size:11.5px;color:#5f7068">（也可直接点击图像或下方 7×7 矩阵任意像素）</span>` +
+      `</div>` +
+      `<div class="image-pair">` +
+        `${figure('max-in', '含“椒噪声”的电路板原图（点击选区）', '青色虚线为 7×7 视野，橙框为中心 3×3 窗口。')}` +
+        `${figure('max-out', '3×3 最大值滤波结果', '椒噪声被彻底滤除；留意白色圆形焊盘向外胖了一圈、黑色细引脚变细一圈。')}` +
+      `</div>` +
+      `<div class="matrix-area" style="margin-top:12px;align-items:flex-start">` +
+        `<div class="matrix-block">` +
+          `<div class="matrix-caption" id="max-fov-cap">原图 7×7 局部视野（中心橙框 3×3 取最大值）</div>` +
+          `<div class="fov-stage-grid" id="max-fov-wrap"><div id="max-fov-grid"></div><div class="fov-win-frame"></div></div>` +
+        `</div>` +
+        `<div class="matrix-block" style="flex:1;min-width:280px;max-width:440px;text-align:left">` +
+          `<div class="matrix-caption">中心 3×3 窗口排序取队尾（最大值）</div>` +
+          `<div class="calc" id="max-calc" aria-live="polite"></div>` +
+        `</div>` +
+      `</div>` +
+      `<div class="result-strip" id="max-info"></div>`
+    );
+
+    const cvIn = g(root, 'max-in'), cvOut = g(root, 'max-out');
+    cvIn.classList.add('clickable');
+    cvOut.classList.add('clickable');
+
+    function render() {
+      g(root, 'max-btn-noise').classList.toggle('primary', activePreset === 'noise');
+      g(root, 'max-btn-edge').classList.toggle('primary', activePreset === 'edge');
+      paint(cvIn, im.gray, w, h);
+      paint(cvOut, outMax, w, h);
+      drawFovOverlay(cvIn, w, h, px, py);
+      drawFovOverlay(cvOut, w, h, px, py);
+
+      const {html, win3} = renderFov7x7(im.gray, w, h, px, py);
+      g(root, 'max-fov-cap').textContent = `原图 7×7 局部视野（中心：行 ${py}，列 ${px}；橙框为 3×3 窗口）`;
+      const wrap = g(root, 'max-fov-wrap');
+      g(root, 'max-fov-grid').innerHTML = html;
+      requestAnimationFrame(() => positionFovFrame(wrap));
+
+      const origV = Math.round(im.gray[py * w + px]);
+      const sorted = win3.slice().sort((a, b) => a - b);
+      const maxV = sorted[8];
+      const rankedStr = sorted.map((v, i) => i === 8 ? `【${v}】` : String(v)).join(', ');
+
+      g(root, 'max-calc').innerHTML =
+        `<div><strong>中心像素原值：</strong>${origV}</div>` +
+        `<div style="margin-top:6px"><strong>3×3 窗口 9 数升序排列（取第 9 名最大值）：</strong><br>[${rankedStr}] → 输出 <strong>${maxV}</strong></div>`;
+
+      g(root, 'max-info').textContent =
+        activePreset === 'noise'
+          ? `椒噪声点处（行 ${py}，列 ${px}）：中心椒噪声点 0 被排到队首，3×3 最大值直接取回周围灰度 ${maxV}，椒噪声被干净抹除。请点击上方“📍 跳转到被扩大的亮焊盘边缘”观察几何效应！`
+          : activePreset === 'edge'
+            ? `亮焊盘外缘处（行 ${py}，列 ${px}）：该像素原本是灰暗基板（灰度 ${origV}），只因 3×3 窗口右下角碰到了亮白色圆焊盘（灰度 ${maxV}），取最大值后直接被拉亮为 ${maxV}——导致亮色区域向外扩张一圈、暗色引脚向内收缩变细一圈！`
+            : `当前位置（行 ${py}，列 ${px}）：原灰度 ${origV} → 3×3 邻域最大值输出 ${maxV}。凡窗口触及亮区的边缘像素均会被最大值拉亮，使亮区扩大、暗区缩小。`;
+
+      $$('[data-fov-dx]', wrap).forEach(btn => {
+        btn.onclick = () => {
+          px = C.clamp(px + Number(btn.dataset.fovDx), 0, w - 1);
+          py = C.clamp(py + Number(btn.dataset.fovDy), 0, h - 1);
+          activePreset = '';
+          render();
+        };
+      });
+      root.dataset.ready = 'true';
+    }
+
+    [cvIn, cvOut].forEach(cv => pixelClick(cv, im, (x, y) => { px = x; py = y; activePreset = ''; render(); }));
+    g(root, 'max-btn-noise').onclick = () => { px = NOISE_PT.x; py = NOISE_PT.y; activePreset = 'noise'; render(); };
+    g(root, 'max-btn-edge').onclick = () => { px = EDGE_PT.x; py = EDGE_PT.y; activePreset = 'edge'; render(); };
+    render();
+  };
+
+  // --- 3-2.5 观察拉普拉斯实验 A：月球四邻域拉普拉斯响应与局部邻域三维曲面地形（含 z = 0 半透明水平基准面开关） ---
+  function drawRoiBox(cv, px, py, r) {
+    const ctx = cv.getContext('2d');
+    ctx.save();
+    ctx.strokeStyle = '#ff7a2f';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(px - r, py - r, r * 2 + 1, r * 2 + 1);
+    ctx.restore();
+  }
+
+  function renderSignedLaplacian3D(canvas, grid, gw, gh, {az = -38, el = 30, zBound = 120, showZeroPlane = true} = {}) {
+    const W = 620, H = 356;
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#f6f8f6';
+    ctx.fillRect(0, 0, W, H);
+
+    const azR = az * Math.PI / 180, elR = el * Math.PI / 180;
+    const cosA = Math.cos(azR), sinA = Math.sin(azR), cosE = Math.cos(elR), sinE = Math.sin(elR);
+    const zMin = -zBound, zMax = zBound, spanZ = Math.max(1e-6, zMax - zMin);
+    const scaleXY = Math.min(W, H) * 0.66;
+    const scaleZ  = Math.min(W, H) * 0.38;
+    const cyScreen = H * 0.53;
+
+    function proj(gx, gy, gz) {
+      const nx = gx / Math.max(1, gw - 1) - 0.5;
+      const ny = gy / Math.max(1, gh - 1) - 0.5;
+      const nz = (gz - zMin) / spanZ - 0.5; // z = 0 sits cleanly at nz = 0
+      const rx = nx * cosA - ny * sinA;
+      const ry = nx * sinA + ny * cosA;
+      const sx = W * 0.5 + rx * scaleXY;
+      const sy = cyScreen + ry * sinE * scaleXY - nz * cosE * scaleZ;
+      const depth = ry * cosE + nz * sinE;
+      return [sx, sy, depth];
+    }
+
+    // 底部外包参考框
+    const baseCorners = [[0, 0], [gw - 1, 0], [gw - 1, gh - 1], [0, gh - 1]].map(([x, y]) => proj(x, y, zMin));
+    ctx.strokeStyle = '#d8e1db';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    baseCorners.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
+    ctx.closePath();
+    ctx.stroke();
+
+    const P = new Array(gw * gh);
+    const PZ = showZeroPlane ? new Array(gw * gh) : null;
+    for (let y = 0; y < gh; y++) {
+      for (let x = 0; x < gw; x++) {
+        const idx = y * gw + x;
+        P[idx] = proj(x, y, C.clamp(grid[idx], zMin, zMax));
+        if (PZ) PZ[idx] = proj(x, y, 0);
+      }
+    }
+
+    function bipolarColor(z, shade) {
+      const u = C.clamp(z / zBound, -1, 1);
+      let r, g, b;
+      if (u >= 0) {
+        const t = Math.pow(u, 0.8);
+        r = 178 + 72 * t;
+        g = 186 - 52 * t;
+        b = 182 - 110 * t;
+      } else {
+        const t = Math.pow(-u, 0.8);
+        r = 178 - 138 * t;
+        g = 186 - 78 * t;
+        b = 182 - 12 * t;
+      }
+      const s = 0.76 + 0.30 * shade;
+      return `rgb(${C.byte(r * s)},${C.byte(g * s)},${C.byte(b * s)})`;
+    }
+
+    // 将曲面面片与 z = 0 半透明水平面面片统一按深度由远及近排序绘制，实现正峰穿出水平面、负谷沉入水平面下方的真实遮挡关系
+    const items = [];
+    for (let y = 0; y < gh - 1; y++) {
+      for (let x = 0; x < gw - 1; x++) {
+        const i00 = y * gw + x, i10 = i00 + 1, i11 = i00 + gw + 1, i01 = i00 + gw;
+        const dSurf = (P[i00][2] + P[i10][2] + P[i11][2] + P[i01][2]) * 0.25;
+        items.push({depth: dSurf, kind: 'surf', i00, i10, i11, i01});
+        if (PZ) {
+          const dZero = (PZ[i00][2] + PZ[i10][2] + PZ[i11][2] + PZ[i01][2]) * 0.25;
+          items.push({depth: dZero, kind: 'zero', i00, i10, i11, i01});
+        }
+      }
+    }
+    items.sort((a, b) => a.depth - b.depth);
+
+    for (let k = 0; k < items.length; k++) {
+      const it = items[k];
+      if (it.kind === 'surf') {
+        const z00 = grid[it.i00], z10 = grid[it.i10], z11 = grid[it.i11], z01 = grid[it.i01];
+        const avgZ = (z00 + z10 + z11 + z01) * 0.25;
+        const dzdx = ((z10 - z00) + (z11 - z01)) * 0.5 / spanZ * 10;
+        const dzdy = ((z01 - z00) + (z11 - z10)) * 0.5 / spanZ * 10;
+        const shade = C.clamp(0.54 + (-dzdx * 0.45 - dzdy * 0.35), 0, 1);
+        const p0 = P[it.i00], p1 = P[it.i10], p2 = P[it.i11], p3 = P[it.i01];
+        ctx.fillStyle = bipolarColor(avgZ, shade);
+        ctx.strokeStyle = 'rgba(28, 46, 40, 0.22)';
+        ctx.lineWidth = 0.45;
+        ctx.beginPath();
+        ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); ctx.lineTo(p3[0], p3[1]);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        const q0 = PZ[it.i00], q1 = PZ[it.i10], q2 = PZ[it.i11], q3 = PZ[it.i01];
+        ctx.fillStyle = 'rgba(23, 165, 152, 0.24)';
+        ctx.strokeStyle = 'rgba(23, 118, 108, 0.14)';
+        ctx.lineWidth = 0.4;
+        ctx.beginPath();
+        ctx.moveTo(q0[0], q0[1]); ctx.lineTo(q1[0], q1[1]); ctx.lineTo(q2[0], q2[1]); ctx.lineTo(q3[0], q3[1]);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    if (PZ) {
+      const zeroRim = [PZ[0], PZ[gw - 1], PZ[gw * gh - 1], PZ[(gh - 1) * gw]];
+      ctx.strokeStyle = 'rgba(18, 128, 116, 0.78)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      zeroRim.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
+      ctx.closePath();
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = '#4f625a';
+    ctx.font = '11px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.fillText('按住鼠标拖拽可自由旋转三维视角｜暖橙凸峰：正响应（暗侧）｜冷青凹谷：负响应（亮侧）', 12, H - 11);
+  }
+
+  initializers['laplacian-terrain-lab'] = async section => {
+    const im = await imageData('moon');
+    const w = im.w, h = im.h;
+    const lap4 = C.sharpen(im.gray, w, h, false, 1).response;
+    let minL = 0, maxL = 0;
+    for (let i = 0; i < lap4.length; i++) {
+      if (lap4[i] < minL) minL = lap4[i];
+      if (lap4[i] > maxL) maxL = lap4[i];
+    }
+    const spanL = Math.max(1e-6, maxL - minL);
+    const lapVis01 = Float64Array.from(lap4, v => (v - minL) / spanL * 255);
+
+    const PATCH_R = 13, GW = PATCH_R * 2 + 1; // 27×27 局部邻域
+    let px = Math.min(72, w - PATCH_R - 1), py = Math.min(300, h - PATCH_R - 1);
+    let view = {az: -38, el: 30};
+
+    const root = mount(section,
+      `<div class="step-controls" style="justify-content:space-between;margin:0 0 14px">` +
+        `<label style="display:inline-flex;align-items:center;gap:8px;font-weight:600;color:#1c3039;cursor:pointer">` +
+          `<input type="checkbox" id="lt-zero-chk" checked style="width:16px;height:16px;accent-color:#176d67">` +
+          `渲染 0 值半透明水平基准面（z = 0）` +
+        `</label>` +
+        `<span style="font-size:11.5px;color:#5f7068">点击左/右图像任意位置选择 27×27 邻域，拖拽下方曲面可旋转视角</span>` +
+      `</div>` +
+      `<div class="image-pair">` +
+        `${figure('lt-moon', '月球北极原图 f（点击选择观察点）', '橙框标出当前送入下方三维地形的 27×27 邻域。')}` +
+        `${figure('lt-lap', '拉普拉斯响应（点击亦可移动选区）', '平缓太空与月海响应为 0，边缘两侧紧挨着正峰与负谷。')}` +
+      `</div>` +
+      `<div style="margin-top:14px">` +
+        `<figure class="figure-stage" style="max-width:680px;margin:0 auto">` +
+          `<span class="figure-label" id="lt-3d-lbl">选中邻域的拉普拉斯三维曲面地形</span>` +
+          `<canvas id="lt-3d" aria-label="局部邻域拉普拉斯三维曲面地形图" role="img" style="max-height:360px;cursor:grab"></canvas>` +
+        `</figure>` +
+      `</div>` +
+      `<div class="result-strip" id="lt-info" aria-live="polite"></div>`
+    );
+
+    const cvMoon = g(root, 'lt-moon'), cvLap = g(root, 'lt-lap'), cv3d = g(root, 'lt-3d'), chk = g(root, 'lt-zero-chk');
+    cvMoon.classList.add('clickable');
+    cvLap.classList.add('clickable');
+
+    function extractPatch() {
+      const sub = new Float64Array(GW * GW);
+      let lo = Infinity, hi = -Infinity;
+      for (let dy = -PATCH_R; dy <= PATCH_R; dy++) {
+        for (let dx = -PATCH_R; dx <= PATCH_R; dx++) {
+          const sx = C.clamp(px + dx, 0, w - 1), sy = C.clamp(py + dy, 0, h - 1);
+          const v = lap4[sy * w + sx];
+          sub[(dy + PATCH_R) * GW + (dx + PATCH_R)] = v;
+          if (v < lo) lo = v;
+          if (v > hi) hi = v;
+        }
+      }
+      return {sub, lo, hi};
+    }
+
+    function render3DOnly() {
+      const {sub, lo, hi} = extractPatch();
+      const zBound = Math.max(35, Math.abs(lo), Math.abs(hi));
+      renderSignedLaplacian3D(cv3d, sub, GW, GW, {
+        az: view.az, el: view.el, zBound, showZeroPlane: chk.checked
+      });
+      const cVal = lap4[py * w + px];
+      g(root, 'lt-3d-lbl').textContent =
+        `局部 27×27 拉普拉斯曲面地形（中心：行 ${py}，列 ${px}；邻域响应范围 [${fmt(lo, 0)}, +${fmt(Math.max(0, hi), 0)}]）`;
+      g(root, 'lt-info').textContent =
+        `当前选中点（行 ${py}，列 ${px}）：原灰度 f = ${im.gray[py * w + px]}，拉普拉斯响应 = ${fmt(cVal, 0)}。` +
+        (chk.checked ? '半透明青色平面标示 z = 0 基准面：高于平面的暖色山脊为正响应，沉在平面下方的冷色深沟为负响应，两者交界穿平面处即边缘零交叉线。' : '已隐藏 z = 0 基准平面，勾选上方复选框可直观区分高于 0 的正响应峰与低于 0 的负响应谷。');
+    }
+
+    function renderAll() {
+      paint(cvMoon, im.gray, w, h);
+      paint(cvLap, lapVis01, w, h);
+      drawRoiBox(cvMoon, px, py, PATCH_R);
+      drawRoiBox(cvLap, px, py, PATCH_R);
+      render3DOnly();
+      root.dataset.ready = 'true';
+    }
+
+    [cvMoon, cvLap].forEach(cv => {
+      pixelClick(cv, im, (x, y) => {
+        px = C.clamp(x, PATCH_R, w - PATCH_R - 1);
+        py = C.clamp(y, PATCH_R, h - PATCH_R - 1);
+        renderAll();
+      });
+    });
+
+    chk.onchange = render3DOnly;
+
+    let dragging = false, sx = 0, sy = 0, saz = 0, sel = 0;
+    cv3d.addEventListener('pointerdown', e => {
+      dragging = true; sx = e.clientX; sy = e.clientY; saz = view.az; sel = view.el;
+      cv3d.setPointerCapture(e.pointerId);
+      cv3d.style.cursor = 'grabbing';
+    });
+    cv3d.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      view = {
+        az: saz - (e.clientX - sx) * 0.55,
+        el: C.clamp(sel + (e.clientY - sy) * 0.42, 10, 78)
+      };
+      render3DOnly();
+    });
+    const stopDrag = () => { dragging = false; cv3d.style.cursor = 'grab'; };
+    cv3d.addEventListener('pointerup', stopDrag);
+    cv3d.addEventListener('pointercancel', stopDrag);
+
+    renderAll();
+  };
+
+  // --- 3-2.5 观察拉普拉斯实验 B（独立）：原图、0–1 归一化、非负截断归一化、绝对值后归一化对比 + 上方局部放大观察 ---
+  initializers['laplacian-vis-lab'] = async section => {
+    const im = await imageData('moon');
+    const w = im.w, h = im.h;
+    const lap4 = C.sharpen(im.gray, w, h, false, 1).response;
+    let minL = 0, maxL = 0, maxAbs = 1;
+    for (let i = 0; i < lap4.length; i++) {
+      const v = lap4[i];
+      if (v < minL) minL = v;
+      if (v > maxL) maxL = v;
+      if (Math.abs(v) > maxAbs) maxAbs = Math.abs(v);
+    }
+    const span01 = Math.max(1e-6, maxL - minL);
+    const posMax = Math.max(1e-6, maxL);
+
+    const imgOrig = im.gray;
+    const img01   = Float64Array.from(lap4, v => (v - minL) / span01 * 255);
+    const imgPos  = Float64Array.from(lap4, v => Math.max(0, v) / posMax * 255);
+    const imgAbs  = Float64Array.from(lap4, v => Math.abs(v) / maxAbs * 255);
+    const maps = [imgOrig, img01, imgPos, imgAbs];
+
+    const ZOOM_R = 16, ZW = ZOOM_R * 2 + 1, SCALE = 6;
+    let px = Math.min(72, w - ZOOM_R - 1), py = Math.min(300, h - ZOOM_R - 1);
+
+    const root = mount(section,
+      `<div class="edge-op-stage-title" style="margin-top:0">上方局部放大观察（33×33 邻域像素级放大，中心十字对准当前点击位置）</div>` +
+      `<div class="image-quad">` +
+        `${figure('lv-z0', '原图（局部放大）', '原始明暗边缘过渡')}` +
+        `${figure('lv-z1', '0–1 归一化（局部放大）', '0 呈中灰，正白负黑紧贴成双边')}` +
+        `${figure('lv-z2', '非负截断归一化（局部放大）', '负值归黑 0，仅剩正响应亮边')}` +
+        `${figure('lv-z3', '绝对值后归一化（局部放大）', '正峰与负谷同变亮，呈双亮线轮廓')}` +
+      `</div>` +
+      `<div class="edge-op-stage-title" style="margin-top:16px">下方全图灰度显示（点击任意一幅图像的任意位置，即可移动上方放大窗口）</div>` +
+      `<div class="image-quad">` +
+        `${figure('lv-f0', '(a) 月球北极原图', '点击选择放大位置')}` +
+        `${figure('lv-f1', '(b) 0–1 归一化', '(L − min) / (max − min)')}` +
+        `${figure('lv-f2', '(c) 非负截断归一化', 'max(L, 0) / max')}` +
+        `${figure('lv-f3', '(d) 绝对值后归一化', '|L| / max(|L|)')}` +
+      `</div>` +
+      `<div class="source-credit" id="lv-credit"></div>` +
+      `<div class="result-strip" id="lv-info" aria-live="polite"></div>`
+    );
+
+    g(root, 'lv-credit').textContent = credit(im);
+    const fullCvs = [0, 1, 2, 3].map(i => g(root, `lv-f${i}`));
+    const zoomCvs = [0, 1, 2, 3].map(i => g(root, `lv-z${i}`));
+    fullCvs.forEach(cv => cv.classList.add('clickable'));
+
+    function paintZoom(cv, arr) {
+      cv.width = ZW * SCALE;
+      cv.height = ZW * SCALE;
+      const ctx = cv.getContext('2d');
+      for (let dy = -ZOOM_R; dy <= ZOOM_R; dy++) {
+        for (let dx = -ZOOM_R; dx <= ZOOM_R; dx++) {
+          const sx = C.clamp(px + dx, 0, w - 1), sy = C.clamp(py + dy, 0, h - 1);
+          const v = C.byte(arr[sy * w + sx]);
+          ctx.fillStyle = `rgb(${v},${v},${v})`;
+          ctx.fillRect((dx + ZOOM_R) * SCALE, (dy + ZOOM_R) * SCALE, SCALE, SCALE);
+        }
+      }
+      const c0 = ZOOM_R * SCALE;
+      ctx.strokeStyle = '#ff7a2f';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(c0 + 0.5, c0 + 0.5, SCALE - 1, SCALE - 1);
+    }
+
+    function render() {
+      for (let i = 0; i < 4; i++) {
+        paint(fullCvs[i], maps[i], w, h);
+        drawRoiBox(fullCvs[i], px, py, ZOOM_R);
+        paintZoom(zoomCvs[i], maps[i]);
+      }
+      const idx = py * w + px;
+      const rawL = lap4[idx];
+      g(root, 'lv-info').textContent =
+        `当前点击位置（行 ${py}，列 ${px}）：原灰度 f = ${imgOrig[idx]}，真实拉普拉斯值 L₄*f = ${fmt(rawL, 0)}（全图范围 [${fmt(minL, 0)}, +${fmt(maxL, 0)}]）｜` +
+        `三种显示灰度分别为：0–1 归一化 ${C.byte(img01[idx])}、非负截断归一化 ${C.byte(imgPos[idx])}、绝对值后归一化 ${C.byte(imgAbs[idx])}。`;
+      root.dataset.ready = 'true';
+    }
+
+    fullCvs.forEach(cv => {
+      pixelClick(cv, im, (x, y) => {
+        px = C.clamp(x, ZOOM_R, w - ZOOM_R - 1);
+        py = C.clamp(y, ZOOM_R, h - ZOOM_R - 1);
+        render();
+      });
+    });
+
+    render();
+  };
+
   initializers['smoothing-lab'] = async section => {
     const root = mount(section, `<div class="controls">${select('smooth-image','测试图像',[['cat','含噪小猫图像'],['board','含椒盐噪声电路板'],['test','综合分辨率测试图']],'cat')}${select('smooth-mode','滤波方法（从简到繁）',[['mean','均值 / 盒式'],['gaussian','高斯'],['median','中值'],['min','最小值'],['max','最大值'],['bilateral','双边〔拓展〕']],'mean')}${select('smooth-size','窗口大小',[['3','3×3'],['5','5×5'],['7','7×7'],['9','9×9']],'3')}</div><div class="controls">${range('smooth-sigma','空间 σ',.4,4,.1,1)}${range('smooth-range','灰度 σ（0–255单位）',5,100,1,30)}</div><div class="image-pair">${figure('smooth-in','输入图像','点击图像，可查看该像素的局部计算。')}${figure('smooth-out','实时滤波结果','默认对称扩展（重复端点）。')}</div><div class="source-credit" id="smooth-credit"></div><div class="result-strip" id="smooth-info" aria-live="polite"></div><div class="calc" id="smooth-local"></div>`);
     let im, point, serial = 0;
@@ -1241,20 +2000,29 @@ root.registerSpatialLabs = function ({
   };
 
   initializers['sharpening-lab'] = async section => {
-    const root = mount(section, `<div class="controls">${select('sharp-kernel','拉普拉斯核',[['four','4邻域 · 中心−4'],['eight','8邻域 · 中心−8']],'four')}${range('sharp-alpha','锐化强度 α',0,3,.1,1)}${select('sharp-display','仅改变响应图显示',[['signed','零中心：负暗正亮'],['absolute','绝对值显示'],['clip','截断负值显示']],'signed')}</div><div class="image-triple">${figure('sharp-in','月球北极原图')}${figure('sharp-response','拉普拉斯响应（显示图）')}${figure('sharp-out','实时锐化结果')}</div><div class="source-credit" id="sharp-credit"></div><div class="result-strip" id="sharp-info" aria-live="polite"></div><div class="calc" id="sharp-range"></div>`);
+    const root = mount(section,
+      `<div class="controls">${range('sharp-alpha','锐化强度 α',0,3,.1,1)}</div>` +
+      `<div class="image-triple">` +
+        `${figure('sharp-in', '(a) 月球北极原图 f', '原始环形山与明暗边界')}` +
+        `${figure('sharp-out4', '(b) 4 邻域拉普拉斯锐化', 'g₄ = f − α(L₄ * f)')}` +
+        `${figure('sharp-out8', '(c) 8 邻域拉普拉斯锐化', 'g₈ = f − α(L₈ * f)，纳入对角差分，锐化更强')}` +
+      `</div>` +
+      `<div class="source-credit" id="sharp-credit"></div>` +
+      `<div class="result-strip" id="sharp-info" aria-live="polite"></div>`
+    );
     const im = await imageData('moon');
     function update() {
-      const alpha = num(root, 'sharp-alpha'), eight = value(root, 'sharp-kernel') === 'eight', display = value(root, 'sharp-display'), r = C.sharpen(im.gray, im.w, im.h, eight, alpha);
-      let max = 1, min = 0, hi = 0;
-      for (const v of r.response) { max = Math.max(max, Math.abs(v)); min = Math.min(min, v); hi = Math.max(hi, v); }
-      const vis = Float64Array.from(r.response, v => display === 'signed' ? 128 + 127 * v / max : display === 'absolute' ? 255 * Math.abs(v) / max : 255 * Math.max(0, v) / max);
+      const alpha = num(root, 'sharp-alpha');
+      const r4 = C.sharpen(im.gray, im.w, im.h, false, alpha);
+      const r8 = C.sharpen(im.gray, im.w, im.h, true, alpha);
       paint(g(root, 'sharp-in'), im.gray, im.w, im.h);
-      paint(g(root, 'sharp-response'), vis, im.w, im.h);
-      paint(g(root, 'sharp-out'), r.values, im.w, im.h);
+      paint(g(root, 'sharp-out4'), r4.values, im.w, im.h);
+      paint(g(root, 'sharp-out8'), r8.values, im.w, im.h);
       g(root, 'sharp-credit').textContent = credit(im);
-      g(root, 'sharp-info').textContent = `${eight?'8':'4'}邻域核，α=${alpha}。g=f−α×响应；${r.values.reduce((n,v)=>n+(v<0||v>255),0)} 个像素超出 0–255，最终显示时截断。改变中间图的显示方式，不改变右侧锐化计算。`;
-      g(root, 'sharp-range').textContent = `真实响应范围 [${min}, ${hi}]。${display==='signed'?`零中心显示：0→128，±${max} 对应显示两端。`:display==='absolute'?`绝对值显示：|响应|/${max}×255。`:`截断显示：max(响应,0)/${max}×255。`} 锐化始终使用完整的带符号响应。`;
-      root.dataset.outputSignature = String(r.values.reduce((s, v, i) => s + v * (i % 11 + 1), 0));
+      const clip4 = r4.values.reduce((n, v) => n + (v < 0 || v > 255), 0);
+      const clip8 = r8.values.reduce((n, v) => n + (v < 0 || v > 255), 0);
+      g(root, 'sharp-info').textContent = `当前锐化强度 α = ${alpha}（全程代入带正负号的原始拉普拉斯响应计算）：4 邻域锐化有 ${clip4} 个像素超出 [0, 255] 显示截断，8 邻域因一并纳入四个对角方向差分，边缘反差更强烈（${clip8} 个像素截断）。`;
+      root.dataset.outputSignature = String(r4.values.reduce((s, v, i) => s + v * (i % 11 + 1), 0) + r8.values.reduce((s, v, i) => s + v * (i % 7 + 1), 0));
       root.dataset.ready = 'true';
     }
     onControls(root, update);
