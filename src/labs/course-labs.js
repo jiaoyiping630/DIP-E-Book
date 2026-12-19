@@ -25,18 +25,322 @@ initializers['dft-lab']=async section=>{
  g(r,'dft-show-answer').onclick=()=>{g(r,'dft-answer').hidden=false;g(r,'dft-show-answer').disabled=true;update();};update();};
 
 const frequencyLab=async(section,fixedPass=null)=>{
- const passControl=fixedPass?'<span class="lab-fixed-control">频带：'+(fixedPass==='high'?'高通':'低通')+'</span>':select('freq-pass','频带',[['low','低通'],['high','高通']],'low');
+ const passControl=fixedPass?'':select('freq-pass','频带',[['low','低通'],['high','高通']],'low');
  const r=mount(section,`<div class="controls">${select('freq-source','测试图像',[['C4-2-061-01','字符频率测试图'],['C4-2-026-01','现代建筑灰度图'],['C4-2-025-01','极光灰度图']],'C4-2-061-01')}${select('freq-kind','传递函数',[['ideal','理想'],['butterworth','巴特沃斯'],['gaussian','高斯']],'ideal')}${passControl}${range('freq-cut','D₀（周期/像素）',.01,.45,.01,.08)}${range('freq-order','巴特沃斯阶数',1,8,1,2)}</div><div class="image-pair">${figure('freq-in','输入原图')}${figure('freq-out',fixedPass==='high'?'高通反变换结果':'低通反变换结果')}</div><div class="image-triple">${figure('freq-spectrum','输入幅度谱（移位 / 对数）')}${figure('freq-h','传递函数 H（黑0，白1）')}${figure('freq-filtered','滤波后幅度谱（对数）')}</div><div class="source-credit" id="freq-credit"></div><div class="result-strip" id="freq-info"></div>`);let serial=0,im,s;
  async function update(){const run=++serial,loaded=await imageData(value(r,'freq-source'),128);if(run!==serial)return;if(im!==loaded){im=loaded;s=X.spectrum(im.gray,im.w,im.h,true);}const high=fixedPass?fixedPass==='high':value(r,'freq-pass')==='high',res=X.frequency(s,{kind:value(r,'freq-kind'),cut:num(r,'freq-cut'),order:num(r,'freq-order'),high});paint(g(r,'freq-in'),im.gray,im.w,im.h);paint(g(r,'freq-out'),high?signed(res.values):res.values,im.w,im.h);paint(g(r,'freq-spectrum'),X.spectrumView(s),s.n,s.n);paint(g(r,'freq-h'),res.transfer,s.n,s.n);paint(g(r,'freq-filtered'),X.spectrumView(res.filtered),s.n,s.n);g(r,'freq-credit').textContent=credit(im);g(r,'freq-info').textContent=`补零至 ${s.n}×${s.n} 后计算 FFT，输出裁剪回 ${im.w}×${im.h}。D₀=${num(r,'freq-cut')} 周期/像素；最大虚部残差 ${res.residue.toExponential(1)}。${high?'高通图按零中心显示，128 为零响应。':'低通图按 0–255 显示。'} 两幅频谱分别对数拉伸，亮度不可直接作绝对幅值比较。`;r.querySelector('[data-control="freq-order"]').hidden=value(r,'freq-kind')!=='butterworth';finish(r,res.values);}onControls(r,update);await update();};
  initializers['frequency-lab']=section=>frequencyLab(section,null);
  initializers['frequency-lowpass-lab']=section=>frequencyLab(section,'low');
  initializers['frequency-highpass-lab']=section=>frequencyLab(section,'high');
 
+ initializers['lowpass-transfer-3d-lab']=section=>{
+  const cell=(id,lbl,extra='')=>`<figure class="figure-stage"><span class="figure-label">${lbl}</span><canvas id="${id}" aria-label="${lbl}" role="img"${extra}></canvas></figure>`;
+  const r=mount(section,
+   `<div class="controls">${range('tf3d-d0','截止频率 D₀',.08,.34,.01,.16)}${range('tf3d-n','巴特沃斯阶数 n',1,8,1,2)}<button id="tf3d-reset" type="button">重置三维视角</button></div>`+
+   `<p class="note" style="margin:-8px 0 12px;color:#4f685e">提示：按住第一行任意一幅三维地形图拖拽即可自由旋转视角（三图同步联动，右上角嵌有对应的二维俯视传递函数图）。</p>`+
+   `<div class="image-triple">${cell('tf3d-ilpf-3d','理想低通 ILPF · 三维地形 H(u,v)',' style="cursor:grab;touch-action:none"')}${cell('tf3d-blpf-3d','巴特沃斯低通 BLPF · 三维地形 H(u,v)',' style="cursor:grab;touch-action:none"')}${cell('tf3d-glpf-3d','高斯低通 GLPF · 三维地形 H(u,v)',' style="cursor:grab;touch-action:none"')}</div>`+
+   `<div class="image-triple" style="margin-top:14px">${cell('tf3d-ilpf-1d','理想低通 ILPF · 一维径向剖面 H(D)')}${cell('tf3d-blpf-1d','巴特沃斯低通 BLPF · 一维径向剖面 H(D)')}${cell('tf3d-glpf-1d','高斯低通 GLPF · 一维径向剖面 H(D)')}</div>`+
+   `<div class="result-strip" id="tf3d-info"></div>`
+  );
+  let view={az:-34,el:28};
+  const G=39,HALF=.5;
+  const evalFn=(kind,d,d0,n)=>kind==='ilpf'?(d<=d0?1:0):kind==='blpf'?1/(1+(d/d0)**(2*n)):Math.exp(-(d*d)/(2*d0*d0));
+
+  function makeProjector(W,H){
+   const azR=view.az*Math.PI/180,elR=view.el*Math.PI/180;
+   const cosA=Math.cos(azR),sinA=Math.sin(azR),cosE=Math.cos(elR),sinE=Math.sin(elR);
+   const scaleXY=Math.min(W,H)*.66,scaleZ=Math.min(W,H)*.38,cy=H*.64;
+   return {cosA,sinA,cosE,sinE,proj(u,v,z){
+    const rx=u*cosA-v*sinA,ry=u*sinA+v*cosA;
+    return [W*.48+rx*scaleXY, cy+ry*sinE*scaleXY-z*cosE*scaleZ, ry];
+   }};
+  }
+
+  function drawAxesAndInset(ctx,P,W,H,kind,d0,n){
+   // u, v, H(u,v) axis arrows matching PPT style
+   ctx.strokeStyle='#5d7269';ctx.fillStyle='#3b5249';ctx.lineWidth=1.2;ctx.font='italic 12px Georgia, serif';
+   const drawArrow=(x0,y0,x1,y1,lbl,dx,dy)=>{
+    ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();
+    const ang=Math.atan2(y1-y0,x1-x0),hl=6;
+    ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x1-hl*Math.cos(ang-.45),y1-hl*Math.sin(ang-.45));ctx.lineTo(x1-hl*Math.cos(ang+.45),y1-hl*Math.sin(ang+.45));ctx.closePath();ctx.fill();
+    ctx.fillText(lbl,x1+dx,y1+dy);
+   };
+   const oTop=P.proj(0,0,1.0),aTop=P.proj(0,0,1.18);
+   drawArrow(oTop[0],oTop[1],aTop[0],aTop[1],'H(u,v)',-18,-5);
+   const u0=P.proj(HALF,0,0),u1=P.proj(HALF+.11,0,0);
+   drawArrow(u0[0],u0[1],u1[0],u1[1],'u',4,4);
+   const v0=P.proj(0,HALF,0),v1=P.proj(0,HALF+.11,0);
+   drawArrow(v0[0],v0[1],v1[0],v1[1],'v',4,4);
+
+   // Top-right 2D top-down grayscale disc inset (matching Slide 61 middle column)
+   const S=56,ix=W-S-10,iy=10,im=ctx.createImageData(S,S);
+   for(let py=0;py<S;py++)for(let px=0;px<S;px++){
+    const uu=(px/(S-1)-.5),vv=(py/(S-1)-.5),dd=Math.hypot(uu,vv);
+    const val=Math.round(255*evalFn(kind,dd,d0,n)),k=(py*S+px)*4;
+    im.data[k]=im.data[k+1]=im.data[k+2]=val;im.data[k+3]=255;
+   }
+   const tmp=document.createElement('canvas');tmp.width=tmp.height=S;
+   tmp.getContext('2d').putImageData(im,0,0);
+   ctx.drawImage(tmp,ix,iy);
+   ctx.strokeStyle='#aebdb5';ctx.lineWidth=1;ctx.strokeRect(ix-.5,iy-.5,S+1,S+1);
+   ctx.font='10px "Microsoft YaHei", sans-serif';ctx.fillStyle='#5c7067';
+   ctx.fillText('二维俯视',ix+7,iy+S+12);
+  }
+
+  function drawSmooth3D(canvas,kind,d0,n){
+   const W=380,H=270;canvas.width=W;canvas.height=H;
+   const ctx=canvas.getContext('2d');
+   ctx.fillStyle='#f9fbf9';ctx.fillRect(0,0,W,H);
+   const P=makeProjector(W,H);
+   const pts=new Array(G*G),zs=new Float64Array(G*G);
+   for(let j=0;j<G;j++)for(let i=0;i<G;i++){
+    const u=(i/(G-1)-.5),v=(j/(G-1)-.5),z=evalFn(kind,Math.hypot(u,v),d0,n);
+    zs[j*G+i]=z;pts[j*G+i]=P.proj(u,v,z);
+   }
+   const iStart=P.sinA>=0?0:G-2,iEnd=P.sinA>=0?G-1:-1,iStep=P.sinA>=0?1:-1;
+   const jStart=P.cosA>=0?0:G-2,jEnd=P.cosA>=0?G-1:-1,jStep=P.cosA>=0?1:-1;
+   ctx.lineWidth=.65;
+   for(let j=jStart;j!==jEnd;j+=jStep){
+    for(let i=iStart;i!==iEnd;i+=iStep){
+     const i00=j*G+i,i10=i00+1,i11=i00+G+1,i01=i00+G;
+     const zm=(zs[i00]+zs[i10]+zs[i11]+zs[i01])*.25;
+     const rCol=Math.round(186+66*zm),gCol=Math.round(216+36*zm),bCol=Math.round(234+19*zm);
+     ctx.fillStyle=`rgb(${rCol},${gCol},${bCol})`;
+     ctx.strokeStyle=`rgba(33,108,158,${(.42+.35*zm).toFixed(2)})`;
+     ctx.beginPath();
+     ctx.moveTo(pts[i00][0],pts[i00][1]);ctx.lineTo(pts[i10][0],pts[i10][1]);
+     ctx.lineTo(pts[i11][0],pts[i11][1]);ctx.lineTo(pts[i01][0],pts[i01][1]);
+     ctx.closePath();ctx.fill();ctx.stroke();
+    }
+   }
+   // Highlight D = D0 cutoff ring on surface
+   const zCut=evalFn(kind,d0,d0,n);
+   ctx.strokeStyle='#d96b27';ctx.lineWidth=1.8;ctx.setLineDash([4,3]);
+   ctx.beginPath();
+   for(let k=0;k<=72;k++){
+    const th=2*Math.PI*k/72,p=P.proj(d0*Math.cos(th),d0*Math.sin(th),zCut);
+    k?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]);
+   }
+   ctx.stroke();ctx.setLineDash([]);
+   drawAxesAndInset(ctx,P,W,H,kind,d0,n);
+  }
+
+  function drawCylinder3D(canvas,d0,n){
+   const W=380,H=270;canvas.width=W;canvas.height=H;
+   const ctx=canvas.getContext('2d');
+   ctx.fillStyle='#f9fbf9';ctx.fillRect(0,0,W,H);
+   const P=makeProjector(W,H);
+   // 1. Flat z = 0 Cartesian base mesh
+   const pts=new Array(G*G);
+   for(let j=0;j<G;j++)for(let i=0;i<G;i++){
+    const u=(i/(G-1)-.5),v=(j/(G-1)-.5);pts[j*G+i]=P.proj(u,v,0);
+   }
+   ctx.fillStyle='rgb(186,216,234)';ctx.strokeStyle='rgba(33,108,158,0.42)';ctx.lineWidth=.65;
+   for(let j=0;j<G-1;j++)for(let i=0;i<G-1;i++){
+    const i00=j*G+i,i10=i00+1,i11=i00+G+1,i01=i00+G;
+    ctx.beginPath();
+    ctx.moveTo(pts[i00][0],pts[i00][1]);ctx.lineTo(pts[i10][0],pts[i10][1]);
+    ctx.lineTo(pts[i11][0],pts[i11][1]);ctx.lineTo(pts[i01][0],pts[i01][1]);
+    ctx.closePath();ctx.fill();ctx.stroke();
+   }
+   // 2. Crisp geometric cylinder wall (72 facets sorted back-to-front)
+   const SEG=72,facets=[];
+   for(let k=0;k<SEG;k++){
+    const t0=2*Math.PI*k/SEG,t1=2*Math.PI*(k+1)/SEG,tm=(t0+t1)*.5;
+    const u0=d0*Math.cos(t0),v0=d0*Math.sin(t0),u1=d0*Math.cos(t1),v1=d0*Math.sin(t1);
+    const b0=P.proj(u0,v0,0),b1=P.proj(u1,v1,0),c0=P.proj(u0,v0,1),c1=P.proj(u1,v1,1);
+    const depth=d0*(Math.cos(tm)*P.sinA+Math.sin(tm)*P.cosA);
+    const light=.5+.5*Math.cos(tm-Math.atan2(P.cosA,P.sinA)+.6);
+    facets.push({depth,b0,b1,c0,c1,light});
+   }
+   facets.sort((a,b)=>a.depth-b.depth);
+   ctx.lineWidth=.75;
+   for(const f of facets){
+    const rc=Math.round(205+45*f.light),gc=Math.round(228+24*f.light),bc=Math.round(240+13*f.light);
+    ctx.fillStyle=`rgb(${rc},${gc},${bc})`;
+    ctx.strokeStyle='rgba(33,108,158,0.62)';
+    ctx.beginPath();
+    ctx.moveTo(f.b0[0],f.b0[1]);ctx.lineTo(f.b1[0],f.b1[1]);
+    ctx.lineTo(f.c1[0],f.c1[1]);ctx.lineTo(f.c0[0],f.c0[1]);
+    ctx.closePath();ctx.fill();ctx.stroke();
+   }
+   // 3. Flat z = 1 circular top cap + orange cutoff rim
+   ctx.fillStyle='rgb(245,250,253)';
+   ctx.beginPath();
+   for(let k=0;k<=SEG;k++){
+    const th=2*Math.PI*k/SEG,p=P.proj(d0*Math.cos(th),d0*Math.sin(th),1);
+    k?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]);
+   }
+   ctx.closePath();ctx.fill();
+   // Subtle inner rings/spokes on top cap
+   ctx.strokeStyle='rgba(33,108,158,0.35)';ctx.lineWidth=.65;
+   for(const rFrac of [.35,.7]){
+    ctx.beginPath();
+    for(let k=0;k<=48;k++){
+     const th=2*Math.PI*k/48,p=P.proj(d0*rFrac*Math.cos(th),d0*rFrac*Math.sin(th),1);
+     k?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]);
+    }
+    ctx.stroke();
+   }
+   ctx.strokeStyle='#d96b27';ctx.lineWidth=1.8;
+   ctx.beginPath();
+   for(let k=0;k<=SEG;k++){
+    const th=2*Math.PI*k/SEG,p=P.proj(d0*Math.cos(th),d0*Math.sin(th),1);
+    k?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]);
+   }
+   ctx.stroke();
+   drawAxesAndInset(ctx,P,W,H,'ilpf',d0,n);
+  }
+
+  function drawProfile1D(canvas,kind,d0,n){
+   const W=380,H=225,L=44,R=26,T=22,B=32,aw=W-L-R,ah=H-T-B;
+   canvas.width=W;canvas.height=H;
+   const ctx=canvas.getContext('2d');
+   ctx.fillStyle='#fbfcfa';ctx.fillRect(0,0,W,H);
+   const DMAX=.5,xOf=d=>L+aw*(d/DMAX),yOf=h=>T+ah*(1-h);
+
+   // Axes
+   ctx.strokeStyle='#5a6f66';ctx.fillStyle='#455a51';ctx.lineWidth=1.2;
+   ctx.beginPath();ctx.moveTo(L,T-6);ctx.lineTo(L,T+ah);ctx.lineTo(L+aw+6,T+ah);ctx.stroke();
+   ctx.font='italic 11.5px Georgia, serif';
+   ctx.fillText('H(D)',L-14,T-9);
+   ctx.fillText('D(u,v)',L+aw-24,H-6);
+   ctx.font='10.5px "Segoe UI", sans-serif';
+   ctx.fillText('1.0',L-24,yOf(1)+4);
+   ctx.fillText('0',L-14,yOf(0)+4);
+
+   // Reference family curves matching Slide 61
+   if(kind==='blpf'){
+    for(const refN of [1,2,3,4]){
+     if(refN===n)continue;
+     ctx.strokeStyle='rgba(38,123,112,0.24)';ctx.lineWidth=1.2;ctx.beginPath();
+     for(let s=0;s<=140;s++){const d=DMAX*s/140,x=xOf(d),y=yOf(evalFn('blpf',d,d0,refN));s?ctx.lineTo(x,y):ctx.moveTo(x,y);}
+     ctx.stroke();
+    }
+    ctx.fillStyle='#60736b';ctx.font='10px "Segoe UI", sans-serif';
+    ctx.fillText('浅线: n=1..4',L+aw-68,T+12);
+   }else if(kind==='glpf'){
+    for(const refD of [.09,.16,.24,.32]){
+     if(Math.abs(refD-d0)<.015)continue;
+     ctx.strokeStyle='rgba(38,123,112,0.22)';ctx.lineWidth=1.2;ctx.beginPath();
+     for(let s=0;s<=140;s++){const d=DMAX*s/140,x=xOf(d),y=yOf(evalFn('glpf',d,refD,n));s?ctx.lineTo(x,y):ctx.moveTo(x,y);}
+     ctx.stroke();
+    }
+    ctx.fillStyle='#60736b';ctx.font='10px "Segoe UI", sans-serif';
+    ctx.fillText('浅线: 不同 D₀',L+aw-72,T+12);
+   }
+
+   // Cutoff dashed guide & special value at D = D0
+   const xCut=xOf(d0),hCut=kind==='ilpf'?1:evalFn(kind,d0,d0,n),yCut=yOf(hCut);
+   ctx.strokeStyle='#d96b27';ctx.lineWidth=1.1;ctx.setLineDash([4,3]);
+   ctx.beginPath();
+   ctx.moveTo(xCut,yOf(0));ctx.lineTo(xCut,yCut);
+   if(kind!=='ilpf'){ctx.moveTo(L,yCut);ctx.lineTo(xCut,yCut);}
+   ctx.stroke();ctx.setLineDash([]);
+   ctx.fillStyle='#c45719';ctx.font='10.5px "Segoe UI", sans-serif';
+   ctx.fillText('D₀',xCut-6,T+ah+14);
+   if(kind==='blpf'){
+    ctx.fillText('0.5',L-24,yCut+4);
+   }else if(kind==='glpf'){
+    ctx.fillText('0.607',L-36,yCut+4);
+   }
+
+   // Main active profile curve
+   ctx.strokeStyle='#186a8c';ctx.lineWidth=2.3;ctx.beginPath();
+   if(kind==='ilpf'){
+    ctx.moveTo(xOf(0),yOf(1));ctx.lineTo(xCut,yOf(1));ctx.lineTo(xCut,yOf(0));ctx.lineTo(xOf(DMAX),yOf(0));
+   }else{
+    for(let s=0;s<=160;s++){const d=DMAX*s/160,x=xOf(d),y=yOf(evalFn(kind,d,d0,n));s?ctx.lineTo(x,y):ctx.moveTo(x,y);}
+   }
+   ctx.stroke();
+   if(kind!=='ilpf'){
+    ctx.fillStyle='#d96b27';ctx.beginPath();ctx.arc(xCut,yCut,3.5,0,2*Math.PI);ctx.fill();
+   }
+  }
+
+  function render3DOnly(){
+   const d0=num(r,'tf3d-d0'),n=num(r,'tf3d-n');
+   drawCylinder3D(g(r,'tf3d-ilpf-3d'),d0,n);
+   drawSmooth3D(g(r,'tf3d-blpf-3d'),'blpf',d0,n);
+   drawSmooth3D(g(r,'tf3d-glpf-3d'),'glpf',d0,n);
+  }
+
+  function update(){
+   const d0=num(r,'tf3d-d0'),n=num(r,'tf3d-n');
+   render3DOnly();
+   drawProfile1D(g(r,'tf3d-ilpf-1d'),'ilpf',d0,n);
+   drawProfile1D(g(r,'tf3d-blpf-1d'),'blpf',d0,n);
+   drawProfile1D(g(r,'tf3d-glpf-1d'),'glpf',d0,n);
+   g(r,'tf3d-info').textContent=`当前截止频率 D₀ = ${d0.toFixed(2)}，巴特沃斯阶数 n = ${n}，三维视角（方位角 ${Math.round(view.az)}°，仰角 ${Math.round(view.el)}°）｜在 D = D₀ 处：理想低通从 1 垂直跳变到 0；巴特沃斯低通恒过半功率点 H(D₀) = 0.5（n 越大过渡越陡峭，逼近理想圆柱台）；高斯低通平滑衰减至 H(D₀) = e⁻⁰·⁵ ≈ 0.607。`;
+   finish(r,[d0,n,view.az,view.el]);
+  }
+
+  for(const id of ['tf3d-ilpf-3d','tf3d-blpf-3d','tf3d-glpf-3d']){
+   const cv=g(r,id);let drag=false,sx=0,sy=0,saz=0,sel=0;
+   cv.addEventListener('pointerdown',e=>{drag=true;sx=e.clientX;sy=e.clientY;saz=view.az;sel=view.el;cv.style.cursor='grabbing';try{cv.setPointerCapture(e.pointerId);}catch{}});
+   cv.addEventListener('pointermove',e=>{if(!drag)return;view={az:saz-(e.clientX-sx)*.55,el:Math.max(8,Math.min(82,sel+(e.clientY-sy)*.45))};render3DOnly();g(r,'tf3d-info').textContent=g(r,'tf3d-info').textContent.replace(/三维视角（[^）]+）/,`三维视角（方位角 ${Math.round(view.az)}°，仰角 ${Math.round(view.el)}°）`);});
+   const stop=()=>{drag=false;cv.style.cursor='grab';};
+   cv.addEventListener('pointerup',stop);cv.addEventListener('pointercancel',stop);
+  }
+  g(r,'tf3d-reset').onclick=()=>{view={az:-34,el:28};update();};
+  onControls(r,update);update();
+ };
+
  initializers['ringing-kernel-lab']=section=>{
-  const r=mount(section,`<div class="controls">${select('ring-kind','频率域滤波器',[['ideal','理想低通'],['gaussian','高斯低通']],'ideal')}${range('ring-cut','截止频率 D₀',.03,.35,.01,.12)}</div><div class="plots"><div><div class="plot-title">一维频率域响应</div><canvas class="plot" id="ring-1d-frequency" role="img" aria-label="一维频率域响应"></canvas></div><div><div class="plot-title">二维频率域响应</div><canvas class="plot" id="ring-2d-frequency" role="img" aria-label="二维频率域响应"></canvas></div><div><div class="plot-title">一维滤波器的空间域形式</div><canvas class="plot" id="ring-1d" role="img" aria-label="一维滤波器的空间域形式"></canvas></div><div><div class="plot-title">二维滤波器的空间域形式</div><canvas class="plot" id="ring-2d" role="img" aria-label="二维滤波器的空间域形式"></canvas></div></div><div class="result-strip" id="ring-info"></div>`);
-  const N=128, freq=(i,n)=>i<n/2?i/n:(i-n)/n;
-  function line(canvas,a,xLabel){const w=600,h=220,l=42,rgt=16,t=16,b=28,aw=w-l-rgt,ah=h-t-b,ctx=canvas.getContext('2d');canvas.width=w;canvas.height=h;ctx.fillStyle='#fbfcfa';ctx.fillRect(0,0,w,h);let m=0;for(const v of a)m=Math.max(m,Math.abs(v));m=m||1;const y=v=>t+ah*(.5-v/(2*m)),x=i=>l+aw*i/(a.length-1);ctx.strokeStyle='#cfdad1';ctx.beginPath();ctx.moveTo(l,y(0));ctx.lineTo(w-rgt,y(0));ctx.stroke();ctx.strokeStyle='#267b70';ctx.lineWidth=2;ctx.beginPath();a.forEach((v,i)=>i?ctx.lineTo(x(i),y(v)):ctx.moveTo(x(i),y(v)));ctx.stroke();ctx.fillStyle='#65756d';ctx.font='11px Segoe UI';ctx.fillText(xLabel,w/2-24,h-8);ctx.fillText(m.toPrecision(3),4,t+4);ctx.fillText((-m).toPrecision(3),2,h-b);}
-  function update(){const kind=value(r,'ring-kind'),cut=num(r,'ring-cut'),h1=new Float64Array(N);for(let k=0;k<N;k++){const d=Math.abs(freq(k,N));h1[k]=kind==='ideal'?Number(d<=cut):Math.exp(-d*d/(2*cut*cut));}const centeredFreq1=Float64Array.from({length:N},(_,i)=>h1[(i+N/2)%N]);const k1=X.dft(h1,null,true).re,centered1=Float64Array.from({length:N},(_,i)=>k1[(i+N/2)%N]);line(g(r,'ring-1d-frequency'),centeredFreq1,'频率');line(g(r,'ring-1d'),centered1,'空间位置');const re=new Float64Array(N*N),im=new Float64Array(N*N);for(let y=0;y<N;y++)for(let x=0;x<N;x++){const d=Math.hypot(freq(x,N),freq(y,N));re[y*N+x]=kind==='ideal'?Number(d<=cut):Math.exp(-d*d/(2*cut*cut));}const h2=Float64Array.from(re),centeredFreq2=new Float64Array(N*N);for(let y=0;y<N;y++)for(let x=0;x<N;x++)centeredFreq2[y*N+x]=h2[((y+N/2)%N)*N+(x+N/2)%N]*255;paint(g(r,'ring-2d-frequency'),centeredFreq2,N,N);X.fft2(re,im,N,true);const centered2=new Float64Array(N*N);for(let y=0;y<N;y++)for(let x=0;x<N;x++)centered2[y*N+x]=re[((y+N/2)%N)*N+(x+N/2)%N];paint(g(r,'ring-2d'),signed(centered2),N,N);const side=Array.from(centered1).slice(0,20).map(v=>Math.abs(v)).reduce((s,v)=>s+v,0);g(r,'ring-info').textContent=`${kind==='ideal'?'理想低通':'高斯低通'}：频率域截止/衰减参数 D₀=${cut.toFixed(2)}。空间域中心核值 ${centered1[N/2].toPrecision(4)}；两侧前 20 个采样点的旁瓣绝对值和 ${side.toPrecision(4)}。理想低通的频率响应有突变，因此空间核出现明显旁瓣；高斯低通过渡平滑，旁瓣明显减弱。`;finish(r,centered2);}
+  const qCell=(id,lbl)=>`<figure class="figure-stage"><span class="figure-label">${lbl}</span><canvas id="${id}" aria-label="${lbl}" role="img"></canvas></figure>`;
+  const r=mount(section,
+   `<div class="controls">${range('ring-cut','截止频率 D₀',.03,.35,.01,.12)}</div>`+
+   `<div class="image-quad">${qCell('ring-ilpf-1df','理想低通：一维频域 H(u)')}${qCell('ring-ilpf-2df','理想低通：二维频域 H(u,v)')}${qCell('ring-ilpf-1ds','理想低通：一维空间核 h(x)')}${qCell('ring-ilpf-2ds','理想低通：二维空间核 h(x,y)')}</div>`+
+   `<div class="image-quad" style="margin-top:14px">${qCell('ring-glpf-1df','高斯低通：一维频域 H(u)')}${qCell('ring-glpf-2df','高斯低通：二维频域 H(u,v)')}${qCell('ring-glpf-1ds','高斯低通：一维空间核 h(x)')}${qCell('ring-glpf-2ds','高斯低通：二维空间核 h(x,y)')}</div>`+
+   `<div class="result-strip" id="ring-info"></div>`
+  );
+  const N=128,freq=(i,n)=>i<n/2?i/n:(i-n)/n;
+  function draw1D(canvas,a,xLabel,isFreq){
+   const w=320,h=240,l=36,rgt=12,t=16,b=26,aw=w-l-rgt,ah=h-t-b,ctx=canvas.getContext('2d');
+   canvas.width=w;canvas.height=h;ctx.fillStyle='#fbfcfa';ctx.fillRect(0,0,w,h);
+   let m=0;for(const v of a)m=Math.max(m,Math.abs(v));m=m||1;
+   const y=isFreq?v=>t+ah*(1-v/1.05):v=>t+ah*(.32-v/(1.55*m));
+   const x=i=>l+aw*i/(a.length-1),y0=y(0);
+   // Fill positive/negative lobes on spatial kernel to make negative sinc sidelobes obvious
+   if(!isFreq){
+    for(let i=0;i<a.length-1;i++){
+     const v=(a[i]+a[i+1])*.5;
+     ctx.fillStyle=v>=0?'rgba(38,123,112,0.16)':'rgba(217,107,39,0.28)';
+     ctx.beginPath();ctx.moveTo(x(i),y0);ctx.lineTo(x(i),y(a[i]));ctx.lineTo(x(i+1),y(a[i+1]));ctx.lineTo(x(i+1),y0);ctx.closePath();ctx.fill();
+    }
+   }
+   ctx.strokeStyle='#c5d3ca';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(l,y0);ctx.lineTo(w-rgt,y0);ctx.stroke();
+   ctx.strokeStyle='#267b70';ctx.lineWidth=2;ctx.beginPath();a.forEach((v,i)=>i?ctx.lineTo(x(i),y(v)):ctx.moveTo(x(i),y(v)));ctx.stroke();
+   ctx.fillStyle='#65756d';ctx.font='10.5px "Segoe UI", sans-serif';
+   ctx.fillText(xLabel,w/2-20,h-7);
+   ctx.fillText(isFreq?'1.0':m.toPrecision(2),3,t+6);
+   ctx.fillText('0',14,y0+4);
+  }
+  function renderRow(kind,prefix,cut){
+   const h1=new Float64Array(N);
+   for(let k=0;k<N;k++){const d=Math.abs(freq(k,N));h1[k]=kind==='ideal'?Number(d<=cut):Math.exp(-d*d/(2*cut*cut));}
+   const cFreq1=Float64Array.from({length:N},(_,i)=>h1[(i+N/2)%N]);
+   const k1=X.dft(h1,null,true).re,cSpace1=Float64Array.from({length:N},(_,i)=>k1[(i+N/2)%N]);
+   draw1D(g(r,`${prefix}-1df`),cFreq1,'频率 u',true);
+   draw1D(g(r,`${prefix}-1ds`),cSpace1,'空间 x',false);
+   const re=new Float64Array(N*N),im=new Float64Array(N*N);
+   for(let y=0;y<N;y++)for(let x=0;x<N;x++){const d=Math.hypot(freq(x,N),freq(y,N));re[y*N+x]=kind==='ideal'?Number(d<=cut):Math.exp(-d*d/(2*cut*cut));}
+   const h2=Float64Array.from(re),cFreq2=new Float64Array(N*N);
+   for(let y=0;y<N;y++)for(let x=0;x<N;x++)cFreq2[y*N+x]=h2[((y+N/2)%N)*N+(x+N/2)%N]*255;
+   paint(g(r,`${prefix}-2df`),cFreq2,N,N);
+   X.fft2(re,im,N,true);
+   const cSpace2=new Float64Array(N*N);
+   for(let y=0;y<N;y++)for(let x=0;x<N;x++)cSpace2[y*N+x]=re[((y+N/2)%N)*N+(x+N/2)%N];
+   paint(g(r,`${prefix}-2ds`),signed(cSpace2),N,N);
+   const minVal=Math.min(...cSpace1);
+   return {cSpace2,minVal,peak:cSpace1[N/2]};
+  }
+  function update(){
+   const cut=num(r,'ring-cut');
+   const ilpf=renderRow('ideal','ring-ilpf',cut);
+   const glpf=renderRow('gaussian','ring-glpf',cut);
+   g(r,'ring-info').textContent=`截止频率 D₀ = ${cut.toFixed(2)}｜上行理想低通：一维空间核出现显著负旁瓣（橙色区域最低达 ${ilpf.minVal.toPrecision(3)}），二维空间核呈明暗交替的同心波纹环（以中灰 128 表示 0）；下行高斯低通：空间核全程非负（最低值 ≥ 0），二维空间核为干净平滑的单峰亮斑，因此不产生振铃。`;
+   finish(r,ilpf.cSpace2);
+  }
   onControls(r,update);update();
  };
 

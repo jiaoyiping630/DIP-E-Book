@@ -162,7 +162,7 @@ plt.show()`
 cp('4-2','2','frequency-padding','卷积定理与补零','二维卷积定理 · 循环交叠伪影 · 最小补零尺寸与核中心对齐',reading(H`
 <p data-block-id="b-44ec4d38a38e4b2e">费力气把图像变换到频率域，真正的重头戏现在开场——<strong>二维卷积定理（2D Convolution Theorem）</strong>告诉我们：空间域里繁琐的二维滑动窗口卷积 $f * h$，变换到频率域后居然变成了极其简单的<strong>同位置逐元素相乘 $F \cdot H$</strong>！</p>
 ${formula('b-2deb076bd99c48d4',H`(f*h)[x,y]\quad\Longleftrightarrow\quad F[u,v]\cdot H[u,v]`)}
-<h2 data-block-id="b-circular-convolution-heading">1. 为什么直接 <code>ifft2(fft2(f) .* fft2(h))</code> 会在图像边缘“串色”？</h2>
+<h2 data-block-id="b-circular-convolution-heading">1. 周期性中隐藏的交叠错误</h2>
 <p data-block-id="b-c9cae826a4f74737">初学频域滤波时几乎人人都会踩一个坑：既然卷积等于频域相乘，那把 $M\times N$ 的图像和填充到 $M\times N$ 的高斯核直接做 <code>fft2</code>、相乘、再 <code>ifft2</code> 不就大功告成了吗？</p>
 <p data-block-id="b-circular-convolution-intro">回忆 4-1.1 节末尾埋下的伏笔——<strong>DFT 在数学上默认输入信号是按周期无限循环平铺的！</strong>因此在有限网格上直接把 $F[u,v]$ 和 $H[u,v]$ 相乘再逆变换，算出来的并不是普通线性卷积，而是<strong>循环卷积（Circular Convolution）</strong>。对照下面的一维卷积动图一眼就能看明白：当周期只有 $T=400$ 时，紧挨在旁边的“隔壁周期副本”靠得太近，卷积滑窗在边界处把隔壁周期的尾巴也卷了进来，造成<strong>交叠错误（Wraparound Error）</strong>；而在原信号后面<strong>补上一截零（Zero Padding）</strong>把周期撑大到 $800$，就把隔壁周期远远推开了，有效区间内算出的结果便与纯净的线性卷积完全一致！</p>
 <div class="image-pair"><figure class="reading-figure" data-block-id="b-circular-convolution-gif"><img data-asset="conv-overlap" alt="一维卷积循环重叠动图"><figcaption>未补零（周期 400）：相邻周期靠得太近，卷积尾巴互相侵入产生交叠错误</figcaption></figure><figure class="reading-figure" data-block-id="b-zero-padding-convolution-gif"><img data-asset="conv-padding" alt="一维卷积补零动图"><figcaption>补零撑大周期（800）：相邻周期被隔开，观测区间内完全消除串扰</figcaption></figure></div>
@@ -172,103 +172,100 @@ ${lab('padding-overlap-lab','二维频域滤波的循环串色与补零消除实
 <p data-block-id="rev-20261108-padding-size">从数学上严格计算：长度为 $A$ 的序列与长度为 $C$ 的有限滤波核做线性卷积，非零结果总长度为 $A+C-1$。因此对于 $A\times B$ 的图像与 $C\times D$ 的空间滤波核，只需将两者都在右下侧补零扩展到至少：</p>
 ${formula('b-padding-min-formula',H`P \ge A + C - 1,\qquad Q \ge B + D - 1`)}
 <p data-block-id="b-double-padding-note">例如用 $7\times 7$ 高斯核在频域滤 $512\times 512$ 图像，至少需补零到 $518\times 518$（此时频域核 $H(u,v)$ 的尺寸同样是 $518\times 518$！）。而下一节我们直接在频率域用公式写出理想、巴特沃斯或高斯传递函数 $H(u,v)$ 时，对应的空间响应往往遍布整个画布，工程上统一采用<strong>双倍尺寸补零（$P=2M,\; Q=2N$）</strong>，滤波完成后再把左上角 $M\times N$ 的原图区域裁剪出来，就能干净地抑制周期边界串扰。</p>
-<h3 data-block-id="b-574a9beb304748e1">编程实战细节：空间核转频域时的中心原点对齐</h3>
-<p data-block-id="b-67813b0910644040">如果把一个 $15\times 15$ 的空间高斯核放到大画布左上角后直接做二维 FFT，核的正中心其实偏离了 DFT 认定的零位移原点（MATLAB 1 起算下中心在 <code>(8, 8)</code> 而原点在 <code>(1, 1)</code>；Python 0 起算下中心在 <code>(7, 7)</code> 而原点在 <code>(0, 0)</code>），滤出来的图像就会整体向右下偏移 7 个像素。如下方代码所示，先用循环移位把核中心对齐到零位移原点（MATLAB 调用 <code>circshift(kernel_pad, [-7, -7])</code> 或 <code>psf2otf</code>，Python 调用 <code>np.roll(kernel_pad, (-7, -7), axis=(0, 1))</code>），空域卷积与频域相乘的结果就能逐像素精确对齐：</p>
+${disclosure('编程实战细节：复现红绿方块交叠实验与空间核中心对齐',H`
+<p data-block-id="b-67813b0910644040">若用代码复现上方红绿方块的频域高斯平滑，把 $15\times 15$ 的空间高斯核放到画布左上角后直接做二维 FFT，核中心会偏离 DFT 零位移原点（MATLAB 中为 <code>(8, 8)</code> 偏离 <code>(1, 1)</code>，Python 中为 <code>(7, 7)</code> 偏离 <code>(0, 0)</code>），导致输出整体向右下偏移 7 个像素。先将核循环左/上移 7 格把核中心对齐到原点（MATLAB 用 <code>circshift(h_pad, [-7, -7])</code>，Python 用 <code>np.roll(h_pad, (-7, -7), axis=(0, 1))</code>），频域相乘结果就能与空域线性卷积逐像素精确对齐：</p>
 ${codeExample('b-padding-kernel-wrong-code', {
-  title: '复现白色矩形边界交叠与核中心对齐',
+  title: '复现红绿方块边界交叠与空间核中心对齐',
   matlab: {
-    filename: 'padding_kernel_wrong_code_demo.m',
+    filename: 'padding_rgb_blocks_align.m',
     key: H`P = 142; Q = 142;                              % P >= A + C - 1 (128 + 15 - 1)
-f_pad = zeros(P, Q); f_pad(1:128, 1:128) = image;
-h_pad = zeros(P, Q); h_pad(1:15, 1:15) = kernel;
+f_pad = zeros(P, Q, 3); f_pad(1:128, 1:128, :) = img;
+h_pad = zeros(P, Q);    h_pad(1:15, 1:15) = kernel;
 h_pad = circshift(h_pad, [-7, -7]);            % 将 15×15 核中心 (8,8) 对齐至原点 (1,1)
-g = real(ifft2(fft2(f_pad) .* fft2(h_pad)));   % 频域相乘逆变换，再取 g(1:128, 1:128)`,
+g = real(ifft2(fft2(f_pad) .* fft2(h_pad)));   % 三通道频域相乘逆变换，再取 g(1:128,1:128,:)`,
     full: H`clear; close all;
 
-% 1. 构造 128×128 双白块测试图（紧贴左右边界）
-image = zeros(128, 128);
-image(48:96, 1:20) = 1;
-image(64:100, 100:128) = 1;
+% 1. 构造 128×128 左红右绿方块彩色测试图（紧贴左右边界）
+img = zeros(128, 128, 3);
+img(44:85, 7:24, 1)   = 236/255; img(44:85, 7:24, 2)   = 55/255;  img(44:85, 7:24, 3)   = 65/255;
+img(44:85, 105:122, 1)= 55/255;  img(44:85, 105:122, 2)= 210/255; img(44:85, 105:122, 3)= 105/255;
 
-% 2. 生成 15×15 空间高斯核并做空域卷积参照
-kernel = gaussian_kernel(5, 15);
-image_spatial = conv2(image, kernel, 'same');
+% 2. 生成 15×15 空间高斯核
+[x, y] = meshgrid(-7:7, -7:7);
+kernel = exp(-(x.^2 + y.^2) / (2 * 5^2));
+kernel = kernel / sum(kernel, 'all');
 
-% 3. 未补零直接做 128×128 频域滤波（观察左右边缘互相渗亮的循环交叠！）
-kernel_pad = zeros(size(image));
-kernel_pad(1:15, 1:15) = kernel;
-kernel_pad = circshift(kernel_pad, [-7, -7]); % 将核中心 (8,8) 移至 DFT 原点 (1,1)
-image_circ = real(ifft2(fft2(image) .* fft2(kernel_pad)));
+% 3. 未补零直接做 128×128 频域滤波（左右边界出现红绿跨界串色！）
+h_no_pad = zeros(128, 128);
+h_no_pad(1:15, 1:15) = kernel;
+h_no_pad = circshift(h_no_pad, [-7, -7]);      % 将核中心 (8,8) 对齐至 DFT 原点 (1,1)
+img_circ = real(ifft2(fft2(img) .* fft2(h_no_pad)));
 
-% 4. 补零至 P = 128+15-1 = 142 后做频域滤波并裁回 128×128（完全消除交叠！）
+% 4. 补零至 P = 128+15-1 = 142 后做频域滤波并裁回 128×128（彻底消除串色！）
 P = 142; Q = 142;
-f_pad = zeros(P, Q); f_pad(1:128, 1:128) = image;
-h_pad = zeros(P, Q); h_pad(1:15, 1:15) = kernel;
+f_pad = zeros(P, Q, 3); f_pad(1:128, 1:128, :) = img;
+h_pad = zeros(P, Q);    h_pad(1:15, 1:15) = kernel;
 h_pad = circshift(h_pad, [-7, -7]);
 g_pad = real(ifft2(fft2(f_pad) .* fft2(h_pad)));
-image_padded_freq = g_pad(1:128, 1:128);
+img_padded = g_pad(1:128, 1:128, :);
 
 figure;
-subplot(1,3,1); imshow(image_spatial, []); title('空域线性卷积');
-subplot(1,3,2); imshow(image_circ, []);    title('未补零频域（注意左边缘串扰）');
-subplot(1,3,3); imshow(image_padded_freq, []); title('补零频域滤波（精确一致）');
-
-function kernel = gaussian_kernel(sigma, kernel_size)
-    r = (kernel_size - 1) / 2;
-    [x, y] = meshgrid(-r:r, -r:r);
-    kernel = exp(-(x.^2 + y.^2) / (2 * sigma^2));
-    kernel = kernel / sum(kernel, 'all');
-end`,
-    note: '对比第二幅与第三幅子图左侧边缘，可以直观看到未补零时右侧白块渗过来的灰影是如何被补零彻底消除的。'
+subplot(1,3,1); imshow(img);        title('原图：左红右绿方块');
+subplot(1,3,2); imshow(img_circ);   title('未补零频域（左右边缘异色串扰）');
+subplot(1,3,3); imshow(img_padded); title('补零频域滤波（消除交叠错误）');`,
+    note: '对比第 2 与第 3 幅子图左右边缘，可清楚看到未补零时跨过周期边界渗入的异色光晕是如何被补零彻底隔绝的。'
   },
   python: {
-    filename: 'padding_kernel_align_demo.py',
-    env: '依赖 numpy, scipy, matplotlib：pip install numpy scipy matplotlib',
+    filename: 'padding_rgb_blocks_align.py',
+    env: '仅依赖 numpy, matplotlib：pip install numpy matplotlib',
     key: H`P, Q = 142, 142                                    # P >= A + C - 1 (128 + 15 - 1)
-f_pad = np.zeros((P, Q)); f_pad[:128, :128] = image
-h_pad = np.zeros((P, Q)); h_pad[:15, :15] = kernel
+f_pad = np.zeros((P, Q, 3)); f_pad[:128, :128] = img
+h_pad = np.zeros((P, Q));    h_pad[:15, :15] = kernel
 h_pad = np.roll(h_pad, (-7, -7), axis=(0, 1))      # 将 15×15 核中心 (7,7) 对齐至原点 (0,0)
-g = np.fft.ifft2(np.fft.fft2(f_pad) * np.fft.fft2(h_pad)).real[:128, :128]`,
+G = np.fft.fft2(f_pad, axes=(0, 1)) * np.fft.fft2(h_pad)[..., None]
+g = np.fft.ifft2(G, axes=(0, 1)).real[:128, :128]`,
     full: H`import numpy as np
-from scipy.signal import convolve2d
 import matplotlib.pyplot as plt
 
 plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
 plt.rcParams['axes.unicode_minus'] = False
 
-image = np.zeros((128, 128), dtype=float)
-image[47:96, 0:20] = 1.0
-image[63:100, 99:128] = 1.0
+img = np.zeros((128, 128, 3), dtype=float)
+img[43:85, 6:24]    = [236/255, 55/255, 65/255]    # 左侧红块
+img[43:85, 104:122] = [55/255, 210/255, 105/255]   # 右侧绿块
 
 ax = np.arange(-7, 8, dtype=float)
 xx, yy = np.meshgrid(ax, ax)
 kernel = np.exp(-(xx**2 + yy**2) / (2 * 5.0**2))
 kernel /= kernel.sum()
 
-image_spatial = convolve2d(image, kernel, mode='same', boundary='fill', fillvalue=0)
-
-k_no_pad = np.zeros_like(image)
-k_no_pad[:15, :15] = kernel
-k_no_pad = np.roll(k_no_pad, (-7, -7), axis=(0, 1))
-image_circ = np.fft.ifft2(np.fft.fft2(image) * np.fft.fft2(k_no_pad)).real
+h_no_pad = np.zeros((128, 128))
+h_no_pad[:15, :15] = kernel
+h_no_pad = np.roll(h_no_pad, (-7, -7), axis=(0, 1))
+img_circ = np.clip(np.fft.ifft2(
+    np.fft.fft2(img, axes=(0, 1)) * np.fft.fft2(h_no_pad)[..., None], axes=(0, 1)
+).real, 0, 1)
 
 P, Q = 142, 142
-f_pad = np.zeros((P, Q)); f_pad[:128, :128] = image
-h_pad = np.zeros((P, Q)); h_pad[:15, :15] = kernel
+f_pad = np.zeros((P, Q, 3)); f_pad[:128, :128] = img
+h_pad = np.zeros((P, Q));    h_pad[:15, :15] = kernel
 h_pad = np.roll(h_pad, (-7, -7), axis=(0, 1))
-image_padded_freq = np.fft.ifft2(np.fft.fft2(f_pad) * np.fft.fft2(h_pad)).real[:128, :128]
+img_padded = np.clip(np.fft.ifft2(
+    np.fft.fft2(f_pad, axes=(0, 1)) * np.fft.fft2(h_pad)[..., None], axes=(0, 1)
+).real[:128, :128], 0, 1)
 
 fig, axes = plt.subplots(1, 3, figsize=(11, 3.7))
-for ax_i, im, ttl in zip(axes, [image_spatial, image_circ, image_padded_freq],
-                         ['空域线性卷积', '未补零频域（左边缘循环串扰）', '补零频域滤波（精确一致）']):
-    ax_i.imshow(im, cmap='gray')
+for ax_i, im, ttl in zip(axes, [img, img_circ, img_padded],
+                         ['原图：左红右绿方块', '未补零频域（左右边缘异色串扰）', '补零频域滤波（消除交叠错误）']):
+    ax_i.imshow(im)
     ax_i.set_title(ttl)
     ax_i.axis('off')
 plt.tight_layout()
 plt.show()`,
-    note: 'Python 索引从 0 起算，15×15 核的几何中心位于 (7, 7)，因此沿两轴分别循环左/上移 7 格即可对齐到 (0, 0) 原点。'
+    note: 'Python 索引从 0 起算，15×15 核的几何中心位于 (7, 7)，沿两轴分别循环左/上移 7 格即可对齐到 (0, 0) 原点。'
   }
 })}
+`,'b-574a9beb304748e1')}
 `));
 
 cp('4-2','3','frequency-filters','图像的频率域滤波','六步频域滤波流程 · 理想/巴特沃斯/高斯低通与高通 · 振铃效应溯源',reading(H`
@@ -276,6 +273,8 @@ cp('4-2','3','frequency-filters','图像的频率域滤波','六步频域滤波�
 <p data-block-id="b-frequency-intro">先做一个直观的热身测试：对于下面的舞蹈图像，如果我们只保留全图幅值最大的前 10% 频点（几乎全聚在中心低频区）、把其余 90% 较弱的高频统统置零，反变换回来的图像依然完整保留了人物姿态与柔和光影，只是衣褶和发丝边缘稍微变柔了一点：</p>
 <div class="image-triple" data-block-id="b-frequency-intro-ppt"><figure class="reading-figure"><img data-asset="sp-dance" alt="舞蹈原图"><figcaption>舞蹈原图</figcaption></figure><figure class="reading-figure"><img data-asset="sp-dance-top10-spectrum" alt="保留幅度最大的10%频率系数后的频谱"><figcaption>仅保留前 10% 大幅值频点的频谱</figcaption></figure><figure class="reading-figure"><img data-asset="sp-dance-top10" alt="舞蹈图保留幅度最大的10%频率系数后的结果"><figcaption>逆变换还原图像（主体清晰，边缘略柔）</figcaption></figure></div>
 <p data-block-id="b-4154ef721c744b91">上面这个例子是按“当前图像谁的幅值大留谁”来筛选；而在通用的<strong>频率域滤波</strong>中，我们不再依赖具体某张图的幅值高低，而是直接<strong>根据频点 $(u,v)$ 离中心零频率的距离远近</strong>，预先构造一张与频谱同尺寸的实值中心对称传递函数矩阵 $H(u,v)$，在每个频点上执行逐元素相乘 $G(u,v) = H(u,v)F(u,v)$（本课程暂不讨论复数传递函数）。</p>
+<p data-block-id="b-frequency-ilpf-explain">例如对应于上方的舞蹈图像，我们改用一张固定半径的圆形掩膜作为滤波器 $H(u,v)$（正中央圆盘内取 $1$、圆外统统取 $0$，即下文将讲到的<strong>理想低通滤波器</strong>）：与中心化频谱逐点相乘后，只有中央特定半径内的低频成分被完整保留下来，外围高频一概归零；再反变换回空间域，主体轮廓与明暗层次依然保持，而发丝、衣褶等灰度突变细节则明显平滑变柔：</p>
+<div class="image-quad" data-block-id="b-frequency-ilpf-demo"><figure class="reading-figure"><img data-asset="sp-dance" alt="舞蹈原图"><figcaption>舞蹈原图</figcaption></figure><figure class="reading-figure"><img data-asset="ch4-2-dance-ilpf-mask" alt="中央圆形低通滤波器 H(u,v)"><figcaption>圆形低通滤波器 H(u,v)</figcaption></figure><figure class="reading-figure"><img data-asset="ch4-2-dance-ilpf-spec" alt="滤波后保留中央圆盘的频谱"><figcaption>滤波后频谱 G = H · F</figcaption></figure><figure class="reading-figure"><img data-asset="ch4-2-dance-ilpf-out" alt="反变换回空间域的结果"><figcaption>反变换回空间域图像</figcaption></figure></div>
 <p data-block-id="rev-20261108-filter-complex-example">因为 $H(u,v)$ 是非负实数，相乘的意义极其透明：比如某频点原本是 $F=3+4j$（模长为 $5$），乘上 $H=1$ 就原封不动保留；乘上 $H=0.5$ 就变成 $1.5+2j$（模长减半，相位角完全不变！）；乘上 $H=0$ 就彻底剔除该频率分量。结合上一节的补零要求，<strong>频率域滤波的标准六步流程</strong>归纳如下：</p>
 <div data-block-id="b-frequency-six-steps" class="frequency-steps"><ol>
 <li><strong>补零扩展</strong>：将 $M\times N$ 输入图像补零（或镜像/复制扩展）至 $P\times Q$（通常取 $P=2M, Q=2N$），隔绝循环卷积边界串扰；</li>
@@ -287,11 +286,24 @@ cp('4-2','3','frequency-filters','图像的频率域滤波','六步频域滤波�
 </ol></div>
 <div class="image-triple"><figure class="reading-figure" data-block-id="b-frequency-process-p64"><img data-asset="sp-filter-process-p64" alt="第1步补零后的图像"><figcaption>步骤 1：图像补零至 2M×2N</figcaption></figure><figure class="reading-figure" data-block-id="b-frequency-process-p65"><img data-asset="sp-filter-process-p65" alt="第2步中心化后的频谱"><figcaption>步骤 2：FFT 并中心化频谱 F</figcaption></figure><figure class="reading-figure" data-block-id="b-frequency-process-p66"><img data-asset="sp-filter-process-p66" alt="第3步高斯低通传递函数"><figcaption>步骤 3：中心对称低通函数 H</figcaption></figure></div>
 <div class="image-triple"><figure class="reading-figure" data-block-id="b-frequency-process-p67"><img data-asset="sp-filter-process-p67" alt="第4步频域逐点相乘结果"><figcaption>步骤 4：逐点相乘 G = H .* F</figcaption></figure><figure class="reading-figure" data-block-id="b-frequency-process-p68"><img data-asset="sp-filter-process-p68" alt="第5步逆变换后的补零图"><figcaption>步骤 5：逆变换回 2M×2N 空域</figcaption></figure><figure class="reading-figure" data-block-id="b-frequency-process-p69"><img data-asset="sp-filter-process-p69" alt="第6步裁剪回原尺寸结果"><figcaption>步骤 6：裁剪左上角还原 M×N</figcaption></figure></div>
+${disclosure('扩展阅读：为什么本章的传递函数 $H(u,v)$ 都是实数？复数传递函数有什么用？',H`
+<p data-block-id="b-complex-tf-p1"><strong>1. 为什么本章统一采用实值传递函数（零相移滤波）？</strong><br>由傅里叶变换的对称性可知：<strong>空间实滤波核中心偶对称（$h(-x,-y)=h(x,y)$）$\Longleftrightarrow$ 频率域传递函数 $H(u,v)$ 为纯实数</strong>。本章做平滑去噪或同向锐化时，只希望按比例缩放各频率条纹的振幅，而不希望不同频率的波形发生相对位移（否则图像边缘会分裂错位、产生物体位置漂移），因此采用的都是非负实值的<strong>零相移滤波器（Zero-Phase-Shift Filter）</strong>。但只要空间操作打破偶对称，$H(u,v)$ 就必然变成复数——而且它在课程内外都有极其精彩的应用：</p>
+<ul data-block-id="b-complex-tf-list1">
+<li><strong>一阶微分与方向边缘算子（纯虚数传递函数，$\pm 90^\circ$ 相移）</strong>：二阶拉普拉斯算子中心偶对称，传递函数是实数 $-4\pi^2(u^2+v^2)$；但一阶偏导 $\frac{\partial f}{\partial x}\Longleftrightarrow j2\pi u\,F(u,v)$（以及第 3-2 章、第 10 章奇对称的 Sobel、Prewitt 核 $h(-x,-y)=-h(x,y)$），其传递函数其实是<strong>纯虚数</strong>！从波动视角看，$\cos$ 求导变成 $-\sin$ 正是把所有正弦波统一相移 $90^\circ$——恰好将平坦亮区中心的“波峰”移成零点（变暗），而将灰度剧烈爬坡处的“过零斜坡”移成波峰（凸显亮边缘）。进一步将偶对称实核与奇对称虚核组合成复数 Gabor 小波或二维希尔伯特变换（$H=H_{\mathrm{even}}+jH_{\mathrm{odd}}$），还能导出视觉计算中著名的<strong>相位一致性（Phase Congruency）</strong>边缘检测理论。</li>
+<li><strong>第 5 章运动模糊复原与亚像素配准（线性复相位 $e^{-j\phi}$）</strong>：快门开启期间相机或物体沿 $(a,b)$ 匀速移动时，曝光轨迹偏向一侧（不再中心对称），第 5 章推导出的运动退化传递函数 $H(u,v)=\frac{T}{\pi(ua+vb)}\sin[\pi(ua+vb)]\,e^{-j\pi(ua+vb)}$ 天然携带复指数相移项；做维纳滤波复原时，必须依靠共轭复数 $H^*(u,v)$ 才能把这半段运动位移“倒拨”回原位。同理，在频域乘上模长恒为 $1$ 的纯相位全通函数 $H(u,v)=e^{-j2\pi(u\Delta x/N+v\Delta y/M)}$，就能突破离散像素网格限制，实现 $0.01$ 像素精度的无损<strong>亚像素平移配准</strong>（广泛用于遥感多光谱对齐与超分辨率重建）。</li>
+</ul>
+<p data-block-id="b-complex-tf-p2"><strong>2. 通向波动光学与计算成像的深层桥梁</strong></p>
+<ul data-block-id="b-complex-tf-list2">
+<li><strong>相衬显微镜（1953 年诺贝尔物理学奖）</strong>：在傅里叶光学中，凸透镜的后焦面在物理上就是光波场的二维傅里叶频谱面——挡光光圈改变实振幅 $|H(u,v)|$，而透明介质的厚度差（光程差）直接实现复相位因子 $e^{j\phi(u,v)}$。活体细胞几乎完全透明（不吸收光强，只改变穿过光线的相位），在普通显微镜下难以看清，染色又会杀死细胞。荷兰物理学家泽尔尼克（F. Zernike）在透镜后焦面的频谱中心点了一小片透明相移薄膜，<strong>仅将零频直流分量 $F(0,0)$ 的相位推迟 $\pi/2$</strong>（相当于复传递函数在原点取 $j$、其余频点取 $1$），逆变换回像面后，微弱的细胞厚度相位差与移相背景发生干涉，瞬间转化为肉眼清晰可见的明暗对比度！</li>
+<li><strong>数字全息“先拍照后调焦”与天文自适应光学</strong>：光波在空气中自由传播距离 $z$（离焦衍射），在频域等价于乘上纯相位角谱传递函数 $H(u,v;z)=\exp\!\left(j2\pi z\sqrt{\lambda^{-2}-u^2-v^2}\right)$——也就是说空气本身就是一个纯相位复数滤波器，离焦并未抹掉高频能量（$|H|=1$），只是搅乱了各频率相位；数字全息显微镜据此可在拍下失焦全息图后，在计算机里乘上共轭复传递函数实现任意深度重聚焦。现代巨型天文望远镜（如韦伯太空望远镜 JWST）的自适应光学同样是通过实时测算光瞳复传递函数 $P(u,v)=A(u,v)e^{jW(u,v)}$ 中的波前相位畸变 $W(u,v)$，驱动可变形镜施加共轭复相位补偿，从而消除大气湍流闪烁、逼近物理衍射极限。</li>
+</ul>
+`,'b-complex-transfer-disclosure')}
 
 <h2 data-block-id="b-low-pass-heading">2. 三种经典径向低通滤波器（ILPF、BLPF、GLPF）</h2>
 <p data-block-id="b-bcf2ee18147f4077">因为图像里的平缓色块集中在中心低频，尖锐边缘和噪点分布在四周高频，所以<strong>保留中心低频、衰减外围高频的低通滤波器（Lowpass Filter）</strong>就能起到平滑去噪的作用。设频点 $(u,v)$ 到频谱中心的距离为 $D(u,v)$，以截止频率 $D_0$ 控制通带半径，最常用的三种低通滤波器（理想、巴特沃斯、高斯）响应都只取决于半径 $D$ 而与角度无关，因此统称为<strong>径向滤波器</strong>。其中理想低通的形式最简单、最容易理解——你可以把它想象成平面上的矩形门函数绕着纵轴旋转一周扫出来的圆柱台；而巴特沃斯（由阶数 $n$ 控制陡峭度）和高斯低通则是边缘平滑滑落的钟形曲面：</p>
 ${formula('b-ed84970a8edb40e0',H`H_{\mathrm{ILPF}}(D)=\begin{cases}1,&D\le D_0\\0,&D > D_0\end{cases},\qquad H_{\mathrm{BLPF}}(D)=\frac{1}{1+(D/D_0)^{2n}},\qquad H_{\mathrm{GLPF}}(D)=e^{-D^2/(2D_0^2)}`)}
-<p data-block-id="b-d9798c7e41954d13">注意在恰好等于截止半径 $D=D_0$ 的圆周上：理想低通从 $1$ 垂直断崖跳到 $0$；巴特沃斯低通不论阶数 $n$ 取多少，响应恒为半功率点 $0.5$；高斯低通则平滑衰减至 $e^{-0.5}\approx 0.607$。把上式的高斯低通函数 $H_{\mathrm{GLPF}}(D)$ 代入第 1 小节的标准六步流程，即可写出完整的频率域低通滤波代码骨架，随后在下方交互实验中对比这三种低通滤波器处理字符测试图时的奇特差异：</p>
+<p data-block-id="b-d9798c7e41954d13">注意在恰好等于截止半径 $D=D_0$ 的圆周上：理想低通从 $1$ 垂直断崖跳到 $0$；巴特沃斯低通不论阶数 $n$ 取多少，响应恒为半功率点 $0.5$；高斯低通则平滑衰减至 $e^{-0.5}\approx 0.607$。先通过下方三维可旋转视图直观对比三者的二维曲面地形 $H(u,v)$ 与一维径向剖面 $H(D)$，再把高斯低通代入标准六步流程写出代码骨架，并在图像滤波实验中观察三者处理字符测试图时的奇特差异：</p>
+${lab('lowpass-transfer-3d-lab','三种径向低通传递函数的三维地形与一维剖面','按住第一行任意三维地形图拖拽即可旋转变换视角（三图同步联动），调节截止频率 D₀ 与巴特沃斯阶数 n，对照观察理想圆柱台（ILPF）与平滑钟形曲面（BLPF、GLPF）的截断过渡特性。')}
 ${codeExample('b-code-frequency-filter-core', {
   title: '标准六步频率域滤波骨架（以高斯低通 GLPF 为例）',
   matlab: {
@@ -378,13 +390,13 @@ ${lab('frequency-lowpass-lab','频域低通滤波对比：理想、巴特沃斯�
 <h2 data-block-id="b-dc83ec98d7ba4eb6">3. 破案“振铃效应（Ringing）”：为什么一刀切的理想低通反而画蛇添足？</h2>
 <p data-block-id="b-c0121b24794049a3">刚才的实验里，理想低通滤出来的字母周围像投石入水一样荡开了一圈圈明暗相间的重影波纹，这就是著名的<strong>振铃效应（Ringing Effect）</strong>！为什么看似最干脆的“一刀切”会产生这种伪影，而高斯低通却干干净净？</p>
 <p data-block-id="b-ringing-space-intro">用卷积定理反推回空间域，答案一目了然：频域里乘上矩形门函数 $H_{\mathrm{ILPF}}$，等价于在空间域拿它的傅里叶逆变换——也就是<strong>带有无穷多正负交替旁瓣的 $\operatorname{sinc}$ 函数（二维为贝塞尔型同心波纹环）</strong>去和图像做卷积！当这个布满正负水波纹的核滑过黑白分明的字母边缘时，一正一负的旁瓣自然就在边缘两侧印出了一道道明暗涟漪。而高斯函数的傅里叶逆变换依然是一条纯正无负值的高斯曲线，没有任何负旁瓣，因此<strong>高斯低通在理论上永远不会产生振铃</strong>；巴特沃斯则在低阶（$n=1, 2$）时平滑无振铃，阶数 $n$ 调得越高越逼近理想截断，振铃也就随之浮现：</p>
-${lab('ringing-kernel-lab','从空间域等效卷积核看懂“振铃效应”的根源','来回切换“理想低通”与“高斯低通”，对比下方对应的空间域卷积核曲线与二维波纹环：理想低通两侧起伏的正负旁瓣正是制造边缘波纹的元凶。')}
+${lab('ringing-kernel-lab','从空间域等效卷积核看懂“振铃效应”的根源','拖动截止频率 D₀，上下两行同步对比“理想低通”与“高斯低通”在频域和空域的一维剖面与二维形态：上行理想低通空间核两侧起伏的橙色负旁瓣正是制造边缘波纹的元凶，而下行高斯空间核全程非负平滑。')}
 
 <h2 data-block-id="b-high-pass-heading">4. 频率域高通滤波器：反转保留与抑制的频带</h2>
 <p data-block-id="b-high-pass-complement">理解了低通平滑，<strong>高通滤波器（Highpass Filter）</strong>不费吹灰之力就能写出——对应于前文介绍的三种低通滤波器，只需<strong>反转需要抑制和保留的频率部分</strong>（把中心的 $1$ 变成 $0$ 抹掉平缓背景和直流均值，把外围的 $0$ 变成 $1$ 保留急剧跳变的边缘和细节），即得理想（IHPF）、巴特沃斯（BHPF）与高斯高通滤波器（GHPF）：</p>
 ${formula('b-high-pass-complement-formula',H`H_{\mathrm{HP}}(u,v)=1-H_{\mathrm{LP}}(u,v)`)}
-${lab('frequency-highpass-lab','频域高通滤波与边缘提取实验','切换三种高通滤波器并调节截止频率 D₀，观察中心直流被挖空后的滤波频谱，以及反变换图像中凸显出的边缘轮廓（留意理想高通同样伴随边缘振铃）。')}
-<p data-block-id="b-f5eb70c7b39f43bf">注意，由于高通滤波器在原点处 $H_{\mathrm{HP}}(0,0)=0$，整幅图像的平均亮度被清零，反变换结果既有正值也有负值。为了便于可视化，高通滤波实验部分我们采用零中心显示，即数值 $0$ 可视化为 $128$ 级别的灰（正值偏亮、负值偏暗）；这与 3-2.5 节显示拉普拉斯响应的做法完全一致（实际上，拉普拉斯算子搬到频域正是简洁的抛物面高通 $H(u,v)=-4\pi^2 D^2(u,v)$！）。</p>
+${lab('frequency-highpass-lab','频域高通滤波对比：理想、巴特沃斯与高斯','切换三种高通滤波器并调节截止频率 D₀，观察中心低频被挖空后的滤波频谱，以及反变换图像中平缓区域变暗、灰度突变细节被保留的效果（留意理想高通同样伴随振铃现象）。')}
+<p data-block-id="b-f5eb70c7b39f43bf">注意，由于高通滤波器在原点处 $H_{\mathrm{HP}}(0,0)=0$，整幅图像的平均亮度被清零，反变换结果既有正值也有负值。为了便于可视化，高通滤波实验部分<strong>我们采用零中心显示，即数值 $0$ 可视化为 $128$ 级别的灰（正值偏亮、负值偏暗）</strong>；这与 3-2.5 节显示拉普拉斯响应的做法完全一致（实际上，拉普拉斯算子搬到频域正是简洁的抛物面高通 $H(u,v)=-4\pi^2 D^2(u,v)$！）。</p>
 ${quiz('frequency-constant','一幅所有像素值全相等的非零常量灰度图，在理想周期边界下通过 H(0,0) = 0 的纯高通滤波器，输出图像是什么？',['仍然是原来的常量灰度图','全零图像（所有像素值均为 0）','亮度翻倍的常量图'],1,'常量图像没有任何空间起伏，它的全部能量 100% 集中在零频直流项 F(0,0) 上，其余频率全为 0；高通滤波器令 H(0,0) = 0 把唯一的直流项也抹掉了，因此逆变换结果恒为 0。')}
 ${exercise('ch4-ilpf-workflow', {
   badge: '综合简答与编程题',

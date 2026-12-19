@@ -579,9 +579,9 @@
     "id": "sp-filter-process-p64",
     "file": "sp-filter-process-p64.png",
     "mime": "image/png",
-    "label": "频率域滤波原图",
-    "sha256": "e945579a69c4a4e8e5fb8d935bb25fd443126e46327b0d72aa4492e38865f335",
-    "bytes": 1223340
+    "label": "补零至 2M×2N 后的输入图像",
+    "sha256": "e63854cec6bbe7c69124f03ea560d2d0b978dd6e4685b7bcf121238e1dc52c0d",
+    "bytes": 375104
   },
   {
     "id": "sp-filter-process-p65",
@@ -1464,5 +1464,29 @@
     "label": "利用二维 DFT 频谱周期性，沿横纵方向各平移图像尺寸的一半 (u₀ = N/2, v₀ = M/2) 即可将四角低频汇聚至画面正中央的动态示意",
     "sha256": "958427dc4015f6892aa5a1721f0c27f46ad412be8073dd7036a8b693a562cc29",
     "bytes": 1336883
+  },
+  {
+    "id": "ch4-2-dance-ilpf-mask",
+    "file": "ch4-2-dance-ilpf-mask.png",
+    "mime": "image/png",
+    "label": "中央圆形低通滤波器 H(u,v)",
+    "sha256": "a34a997671f5436f8f1061899ae6882ee73d46a3be8d3f1afd1f350dbf2e7acc",
+    "bytes": 768
+  },
+  {
+    "id": "ch4-2-dance-ilpf-spec",
+    "file": "ch4-2-dance-ilpf-spec.png",
+    "mime": "image/png",
+    "label": "仅保留中央圆形半径内频率成分的频谱",
+    "sha256": "3cd902a3ffe2159484386b3973654109ed7e9aec618b4afe5f153bb2cf7a55c4",
+    "bytes": 4110
+  },
+  {
+    "id": "ch4-2-dance-ilpf-out",
+    "file": "ch4-2-dance-ilpf-out.png",
+    "mime": "image/png",
+    "label": "中央圆形低通逆变换还原图像",
+    "sha256": "0aa6886b2eee7974e3ca7dc36e889642486746f888aa04cfb302acd3baab44ac",
+    "bytes": 40639
   }
 ]
