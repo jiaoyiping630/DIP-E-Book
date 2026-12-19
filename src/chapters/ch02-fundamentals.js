@@ -60,7 +60,7 @@ cp('2','0','ch2-intro','数字图像基础导读','离散网格建模 · 采样�
   <li><strong>灰度级范围与内存容量公式</strong>：$b$ 位无符号整型可表示 $L=2^b$ 种灰度级（取值 $0\sim 2^b-1$，如 8-bit 为 $0\sim 255$，12-bit 为 $0\sim 4095$）；未压缩像素数据占用内存为 $H \times W \times C \times (b/8)$ 字节（例：$100\times 200$ 三通道 <code>uint8</code> 图占 $60000\text{ B}$）。<a class="qp-ref" href="#sampling">2.1 节</a><a class="qp-ref" href="#image-data">2.3 节</a></li>
   <li><strong>清晰度与空间尺度的常见误区</strong>：像素数增多并不必然更清晰（成像清晰度还受光学衍射极限、像差、对焦与运动模糊制约，插值放大无法凭空恢复细节）；透视小孔成像中放大率随景深 $Z$ 变化，同一幅图中像素距离并不恒正比于真实物理距离。<a class="qp-ref" href="#sampling">2.1 节</a><a class="qp-ref" href="#pixel-relations">2.2 节</a></li>
   <li><strong>三种像素距离与度量公理</strong>：欧氏 $D_e=\sqrt{\Delta x^2+\Delta y^2}$、街区 $D_4=|\Delta x|+|\Delta y|$、棋盘 $D_8=\max(|\Delta x|,|\Delta y|)$ 恒满足 $D_8 \le D_e \le D_4$；三者均为合法度量，严格满足非负性、对称性 $D(p,q)=D(q,p)$ 与<strong>三角不等式</strong> $D(p,s) \le D(p,q)+D(q,s)$（切勿把不等号写反）。<a class="qp-ref" href="#pixel-relations">2.2 节</a></li>
-  <li><strong>像素图、数组维度与编程细节</strong>：课程主要研究规则网格采样的像素图（区别于 SVG 等矢量图）；<code>.jpg</code> 与 <code>.jpeg</code> 仅扩展名写法不同，编码方式一致；MATLAB/Python 读入常见 8 位彩色图数组维度为 $H \times W \times 3$、类型多为 <code>uint8</code>；求全图平均亮度应先展平并转浮点（如 <code>mean(double(I(:)))</code>），运算前务必转浮点以防 <code>uint8</code> 截断。<a class="qp-ref" href="#image-data">2.3 节</a></li>
+  <li><strong>图像表示类型与整数运算截断</strong>：课程主要研究规则网格采样的<strong>像素图</strong>（区别于以几何参数描述路径与色块的 SVG 等矢量图）；常见 8 位彩色图在程序中表示为 $H \times W \times 3$ 的 <code>uint8</code> 数组，执行算术或滤波运算前须先转为浮点型，避免 <code>uint8</code> 越界截断与整除舍入。<a class="qp-ref" href="#image-data">2.3 节</a></li>
 </ul>
 ${callout('b-ch2-intro-conv','全书坐标与数组下标约定','在程序矩阵中，图像按“先行后列”索引，原点位于左上角，行号向下递增（对应几何纵轴 y），列号向右递增（对应几何横轴 x）。注意 MATLAB 数组下标从 1 起算，而 Python（NumPy）与多数数学推导公式下标从 0 起算。')}
 `));
@@ -555,7 +555,7 @@ ${table('b-8bafd566880047fc',['常见图像类型','单像素典型位深与含�
   <li><strong>中图 <code>imshow(X, [])</code></strong>（等价于 <code>imshow(X, [min(X(:)), max(X(:))])</code>）：自动将数组的最小值 <code>82</code> 映射为纯黑 <code>0</code>、最大值 <code>158</code> 映射为纯白 <code>255</code>，骨骼与肺部纹理瞬间拉开反差，而矩阵 <code>X</code> 本身的数值丝毫未改；</li>
   <li><strong>右图 <code>imshow(X_norm, jet(256))</code></strong>：进一步把归一化到 <code>0~255</code> 的灰度值当作行号去查 256 行的伪彩色表（如经典的 <code>jet</code> 色表：低值呈深蓝、中值呈青绿黄、高值呈深红），让人眼对细微的强度梯度更加敏感——这实质上就是<a href="#pseudocolor">彩色图像处理章节</a>的<strong>伪彩色</strong>。</li>
 </ul>
-<p data-block-id="b-ch2-cmap-lut-explain">这里提到的参数 <code>cmap</code> 是<strong>颜色映射表（Colormap）</strong>的缩写，在图像处理与显示硬件中也常称为<strong>颜色查找表（Look-Up Table，简称 LUT）</strong>——它本质上是一张预存了 256 行 <code>[R, G, B]</code> 颜色配方的对照表（第 <code>0</code>～<code>255</code> 行各对应一种屏幕颜色），显示时无需改动图像矩阵的底层数值，只需把像素灰度当作行号“查表”换算为对应的 RGB 颜色即可。</p>
+<p data-block-id="b-ch2-cmap-lut-explain">在第三种显示语法 <code>imshow(X_norm, cmap)</code> 中，上面提到的 <code>jet(256)</code> 正是传给参数 <code>cmap</code> 的具体色表矩阵。<code>cmap</code> 是<strong>颜色映射表（Colormap）</strong>的缩写，在图像处理与显示硬件中也常称为<strong>颜色查找表（Look-Up Table，简称 LUT）</strong>——例如调用 <code>jet(256)</code> 会生成一张 $256\times 3$ 的 <code>[R, G, B]</code> 颜色配方表（第 <code>0</code>～<code>255</code> 行各对应一种屏幕颜色），显示时无需改动图像矩阵的底层数值，只需把像素灰度当作行号“查表”换算为对应的 RGB 颜色即可。</p>
 ${codeExample('b-ch2-imshow-code', {
   kind: 'library',
   title: '灰度图像的固定标尺显示、自动归一化显示与伪彩色映射',

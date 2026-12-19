@@ -1,8 +1,8 @@
 /* 第 3-2 章：空间滤波 */
 'use strict';
 
-cp('3-2','0','ch3-2-intro','空间滤波导读','滑动邻域卷积与可分离加速 · 平滑去噪 · 微分与拉普拉斯锐化',reading(H`
-<p data-block-id="b-ch3-2-intro-lead">第 3-1 章的灰度变换只看像素自己的取值，遇到一个致命局限：同样是灰度 <code>255</code> 的两个亮像素，一个孤零零地嵌在黑背景里（白盐噪点），另一个紧挨着一排亮像素组成物体边界——单点映射根本分不清谁该抹掉、谁该保留！要看懂局部空间结构，算子必须把视野扩大到像素周围的一小片滑动窗口，这就是<strong>空间滤波（Spatial Filtering）</strong>：</p>
+cp('3-2','0','ch3-2-intro','空间滤波导读','邻域相关与卷积 · 平滑去噪 · 微分与图像锐化',reading(H`
+<p data-block-id="b-ch3-2-intro-lead">第 3-1 章的灰度变换只看像素自己的取值，遇到一个致命局限：同样是灰度 <code>255</code> 的两个亮像素，一个孤零零地嵌在黑背景里（白盐噪点），另一个紧挨着一排亮像素组成物体边界——单点映射根本分不清谁该抹掉、谁该保留！要看懂局部空间结构，算子必须把视野扩大到像素周围的一小片邻域窗口，这就是<strong>空间滤波（Spatial Filtering）</strong>：</p>
 
 <figure data-block-id="b-ch3-2-intro-svg" data-block-kind="object" class="reading-figure">
 <svg viewBox="0 0 740 156" style="width:100%;max-width:730px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="第3-2章空间滤波三大模块脉络图">
@@ -18,41 +18,40 @@ cp('3-2','0','ch3-2-intro','空间滤波导读','滑动邻域卷积与可分离�
     <rect x="18" y="42" width="186" height="72" rx="7" fill="#ffffff" stroke="#b9c7bf" stroke-width="1.5"/>
     <text x="111" y="68" font-size="13" font-weight="700" fill="#1c3039">3-2.1–3-2.2 运算基石</text>
     <text x="111" y="88" font-size="11" fill="#4b5e57">相关与卷积（核旋转 180°）</text>
-    <text x="111" y="105" font-size="10.5" fill="#6b7c74">边界填充 · 秩 1 可分离加速</text>
+    <text x="111" y="105" font-size="10.5" fill="#6b7c74">越界处理 · 可分离核拆解加速</text>
 
     <path d="M204,64 L240,42 L268,42" fill="none" stroke="#176d67" stroke-width="1.9" marker-end="url(#ch32-arr)"/>
     <path d="M204,92 L240,114 L268,114" fill="none" stroke="#a8592e" stroke-width="1.9" marker-end="url(#ch32-arr-o)"/>
 
     <rect x="274" y="14" width="446" height="56" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.6"/>
-    <text x="497" y="36" font-size="12.5" font-weight="700" fill="#176d67">3-2.3 平滑与去噪（局部“积分/求和”或排序）</text>
+    <text x="497" y="36" font-size="12.5" font-weight="700" fill="#176d67">3-2.3 平滑与去噪（局部加权平均或排序）</text>
     <text x="497" y="56" font-size="11" fill="#35584f">线性：盒式均值 / 高斯加权（系数和为 1） ｜ 非线性：中值 / 极值 / 双边保边</text>
 
     <rect x="274" y="86" width="446" height="56" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.6"/>
-    <text x="497" y="108" font-size="12.5" font-weight="700" fill="#9c4c27">3-2.4–3-2.5 微分与锐化（局部“求导/差分”）</text>
-    <text x="497" y="128" font-size="11" fill="#5e4537">一阶斜率响应 vs. 二阶双峰零交叉 → 拉普拉斯锐化 g = f − α(L*f) 与单核合成</text>
+    <text x="497" y="108" font-size="12.5" font-weight="700" fill="#9c4c27">3-2.4–3-2.5 微分与锐化（负系数实现差分）</text>
+    <text x="497" y="128" font-size="11" fill="#5e4537">典型信号的一阶与二阶差分特征 → 二维拉普拉斯算子与图像锐化</text>
   </g>
 </svg>
-<figcaption>第 3-2 章知识结构：从滑动邻域卷积与可分离加速出发，分化为“平滑去噪”与“微分锐化”两大应用方向</figcaption>
+<figcaption>第 3-2 章知识结构：从邻域相关、卷积与可分离拆解出发，分化为“平滑去噪”与“微分锐化”两大应用方向</figcaption>
 </figure>
 
 <h2 data-block-id="b-ch3-2-intro-logic">全章五节的递进关系</h2>
-<p data-block-id="b-ch3-2-intro-p1">前两节打通<strong>滑窗计算的通用引擎</strong>：<a href="#convolution">3-2.1 节</a>讲清空间相关与卷积的乘加规则、核翻转 $180^\circ$ 的意义及四种边界填充（并解释零填充大核暗边的成因）；<a href="#separable">3-2.2 节</a>用矩阵秩 1 判据揭示可分离核如何把 $O(mn)$ 的二维卷积拆成两次 $O(m+n)$ 一维卷积实现成倍提速。</p>
-<p data-block-id="b-ch3-2-intro-p2">后三节兵分<strong>“积分平滑”与“微分锐化”</strong>两路：<a href="#smoothing">3-2.3 节</a>对比线性平滑（盒式均值、高斯滤波）与非线性排序滤波（中值、最小/最大值及双边保边），看清为什么对付椒盐脉冲必须靠排序中位数；<a href="#derivatives">3-2.4 节</a>通过一维扫描线剖面对比一阶与二阶有限差分在斜坡和阶跃边缘上的响应特征；<a href="#sharpening">3-2.5 节</a>顺理成章导出二维拉普拉斯算子与单核锐化滤波器，为第 10 章边缘检测埋下伏笔。</p>
+<p data-block-id="b-ch3-2-intro-p1">前两节打通<strong>邻域运算的基础规则与加速方法</strong>：<a href="#convolution">3-2.1 节</a>讲清空间相关与卷积的乘加规则、核翻转 $180^\circ$ 的意义及窗口超出图像边界的处理；<a href="#separable">3-2.2 节</a>讨论哪些二维滤波核可以拆成两次一维滤波依次执行，从而成倍降低计算量。</p>
+<p data-block-id="b-ch3-2-intro-p2">后三节兵分<strong>“平滑去噪”与“微分锐化”</strong>两路：<a href="#smoothing">3-2.3 节</a>对比线性平滑（盒式均值、高斯滤波）与非线性排序滤波（中值、最小/最大值及双边保边），看清为什么对付椒盐脉冲必须靠排序中位数；<a href="#derivatives">3-2.4 节</a>中，我们发现负系数可以实现差分，并讨论在典型信号模式中一阶、二阶差分的模样；<a href="#sharpening">3-2.5 节</a>顺理成章导出二维拉普拉斯算子与锐化滤波器，为第 10 章边缘检测埋下伏笔。</p>
 
 <h2 data-block-id="b-ch3-2-intro-goals">本章核心掌握目标</h2>
 <ul>
-  <li data-block-id="b-c85eebf0ae6e4371">掌握空间相关与卷积的滑动乘加规则，理解卷积核旋转 $180^\circ$ 的原因、四种边界填充特性以及秩 1 可分离核的分解加速原理。</li>
+  <li data-block-id="b-c85eebf0ae6e4371">掌握空间相关与卷积的邻域乘加规则，理解卷积核旋转 $180^\circ$ 的原因、窗口超出边界的处理方式以及可分离核的分解加速原理。</li>
   <li data-block-id="b-e05d6adc086d4ecc">熟悉盒式、高斯、中值与极值滤波的适用场景与线性/非线性界限，理解平滑核系数归一化为 $1$ 的物理意义。</li>
-  <li data-block-id="b-ch3-2-goal-3">能手算并绘制一维边缘剖面的一阶与二阶差分波形，掌握四/八邻域拉普拉斯核的符号约定、带符号响应可视化区别与单核锐化合成。</li>
+  <li data-block-id="b-ch3-2-goal-3">能手算并绘制一维边缘剖面的一阶与二阶差分波形，掌握四/八邻域拉普拉斯核的符号约定及拉普拉斯图像锐化公式。</li>
 </ul>
 
 <h2 data-block-id="b-ch3-2-qp-heading">要点速览</h2>
 <ul class="quick-points" data-block-id="b-ch3-2-qp-list">
-  <li><strong>相关、卷积与边界暗边</strong>：空间卷积等价于先将核旋转 $180^\circ$（<code>rot90(w, 2)</code>）再做相关，仅当核中心对称（如标准高斯核）时两者结果一致；平滑核保持平坦区平均亮度不变的充要条件是<strong>核系数总和为 1</strong>；零填充（Zero-padding）在边界引入额外 $0$ 值，大核平滑时会在四边产生明显暗边。<a class="qp-ref" href="#convolution">3-2.1 节</a></li>
-  <li><strong>可分离核判定与易错辨析</strong>：非零二维核可分离 $\iff$ 矩阵秩为 $1$（可写成列向量与行向量的外积，盒式核与轴对齐二维高斯核均属可分离线性核）；但<strong>可分离核不一定对称</strong>（旋转 $180^\circ$ 后未必相同），且<strong>两个可分离核的线性组合也不一定仍可分离</strong>。<a class="qp-ref" href="#separable">3-2.2 节</a></li>
-  <li><strong>线性平滑 vs. 非线性排序与直方图陷阱</strong>：盒式、高斯均属线性滤波（增大高斯 $\sigma$ 模糊增强，核宽已达 $\lceil 6\sigma\rceil$ 后继续扩窗效果几乎不变）；中值、最大值（除暗胡椒）、最小值（除白盐粒）属<strong>非线性统计排序滤波</strong>；<strong>对图像做空间平滑不一定会让灰度直方图变得更平滑</strong>（反例：含高斯噪声的二值图平滑后直方图双峰反而更尖锐）。<a class="qp-ref" href="#smoothing">3-2.3 节</a></li>
-  <li><strong>一二阶导数与拉普拉斯锐化</strong>：对上升斜坡边缘，一阶导数呈宽正单峰、二阶导数仅在起止拐点出现正负双峰并在边缘中心过零；采用中心为负的四/八邻域拉普拉斯核（系数和为 $0$）时，锐化公式为 $g=f-\alpha(L*f)$（单核合成后中心为 $5/9$、系数和为 $1$），计算时必须使用带正负号的原始浮点响应。<a class="qp-ref" href="#derivatives">3-2.4 节</a><a class="qp-ref" href="#sharpening">3-2.5 节</a></li>
-  <li><strong>实验编程高频避坑</strong>：矩阵逐元素逻辑与须用单符号 <code>&amp;</code> 而非短路 <code>&amp;&amp;</code>；实现局部中值滤波时须将二维邻域展平后再求中位数（<code>median(win(:))</code>，逐列求中位数再求中位数并不等价）；$k\times k$ 奇数核在 MATLAB（1 起算）中的中心下标为 $((k+1)/2,(k+1)/2)$。<a class="qp-ref" href="#convolution">3-2.1 节</a><a class="qp-ref" href="#smoothing">3-2.3 节</a></li>
+  <li><strong>相关、卷积与边界暗边</strong>：空间卷积等价于先将核旋转 $180^\circ$ 再做相关，仅当核中心对称（如标准高斯核）时两者结果一致；平滑核保持平坦区平均亮度不变的充要条件是<strong>核系数总和为 1</strong>；零填充（Zero-padding）在边界引入额外 $0$ 值，大核平滑时会在四边产生明显暗边。<a class="qp-ref" href="#convolution">3-2.1 节</a></li>
+  <li><strong>可分离核的判定与分解</strong>：非零二维核可分离 $\iff$ 矩阵秩为 $1$（各行互成比例），<strong>应能够判断给定二维核是否可分离，并将其分解为列向量与行向量的外积 $w = v\,h^T$</strong>（盒式核与轴对齐二维高斯核均属可分离线性核）。<a class="qp-ref" href="#separable">3-2.2 节</a></li>
+  <li><strong>线性平滑 vs. 非线性统计排序</strong>：盒式（核越大模糊越强）、高斯（增大高斯 $\sigma$ 模糊增强，核宽已达 $\lceil 6\sigma\rceil$ 后继续扩窗效果几乎不变）均属线性滤波；中值、最大值（除暗胡椒）、最小值（除白盐粒）属<strong>非线性统计排序滤波</strong>。<a class="qp-ref" href="#smoothing">3-2.3 节</a></li>
+  <li><strong>一二阶导数与拉普拉斯锐化</strong>：对上升斜坡边缘，一阶导数呈宽正单峰、二阶导数仅在起止拐点出现正负双峰并在边缘中心过零；采用中心为负的四/八邻域拉普拉斯核（系数和为 $0$）时，锐化公式为 $g=f-\alpha(L*f)$，计算时必须使用带正负号的原始浮点响应。<a class="qp-ref" href="#derivatives">3-2.4 节</a><a class="qp-ref" href="#sharpening">3-2.5 节</a></li>
 </ul>
 `));
 
@@ -71,7 +70,7 @@ cp('3-2','1','convolution','邻域、相关与卷积','滑动邻域窗口 · 核
  <h2 data-block-id="b-ba8c8873bcc74d34">2. 线性滤波 vs. 非线性滤波</h2>
  <p data-block-id="b-8b9c49072d05418c">固定权重的滑动乘加本质上是窗口内各像素的<strong>固定线性组合</strong>，因此称为线性空间滤波；而后面马上要学到的中值滤波、最大值滤波与最小值滤波虽然同样使用滑动窗口，但求取邻域的<strong>最大值、最小值或中位数</strong>都依赖数值排序比较，无法表示为一组像素的固定线性组合。因此这类排序统计滤波器属于<strong>非线性空间滤波</strong>，不能写成固定滤波核的卷积，也不能直接套用第四章的频域卷积定理。</p>
  <h2 data-block-id="b-000c496ae33f4368">3. 图像边缘不够放窗口怎么办？（边界填充 Padding）</h2>
- <p data-block-id="b-b6697243ffd44f29">当 $m\times n$ 窗口的中心滑到图像最外圈边缘时，窗口有一半悬在图像外面。为了让输出图像保持与原图相同的 $M\times N$ 尺寸，计算前需要先在图像四周向外扩展一圈虚拟像素（对 $3\times 3$ 核只需向外扩 $1$ 圈；一般地，纵向扩 $a=(m-1)/2$ 行，横向扩 $b=(n-1)/2$ 列）。工程上（如 MATLAB 的 <code>padarray</code>）最常用的边界填充策略有四种：</p>
+ <p data-block-id="b-b6697243ffd44f29">当 $m\times n$ 窗口的中心滑到图像最外圈边缘时，窗口有一半悬在图像外面。为了让输出图像保持与原图相同的 $M\times N$ 尺寸，计算前需要先在图像四周向外扩展一圈虚拟像素（对 $3\times 3$ 核只需向外扩 $1$ 圈；一般地，纵向扩 $a=(m-1)/2$ 行，横向扩 $b=(n-1)/2$ 列）。工程上（如 MATLAB 的 <code>padarray</code>、Python NumPy 的 <code>np.pad</code>）最常用的边界填充策略有四种：</p>
  <ul>
  <li data-block-id="b-pad-zero"><strong>补零填充（Zero padding）</strong>：图像外一律填 $0$。实现最简单，但若原图边缘较亮，平滑滤波后图像四周会因为混入了黑边而出现一圈暗框；</li>
  <li data-block-id="b-pad-sym"><strong>镜像对称填充（Symmetric）</strong>：以图像边界为镜面将内部像素向外翻转映射，边缘过渡最为柔和自然；</li>
@@ -192,7 +191,7 @@ cp('3-2','3','smoothing','平滑与排序统计滤波','盒式与高斯线性平
  <p data-block-id="b-0368d27334cb4797">〔拓展〕此外，在线性高斯平滑的基础上还能演化出一种兼顾“平滑平坦区”与“拒绝跨边缘模糊”的非线性工具——<strong>双边滤波（Bilateral Filter）</strong>。普通高斯滤波只看空间距离：哪怕邻居像素跨过了明暗悬殊的物体边界，只要离得近就照样给高权重，所以边缘一定会变糊。双边滤波在此基础上多乘了一项“灰度相似度高斯权重”：</p>
  ${formula('b-e0a82833d14d4167','g(p)=\\frac{\\sum_{q\\in S_p}w_s(\\|p-q\\|)\\,w_r(|f(p)-f(q)|)\\,f(q)}{\\sum_{q\\in S_p}w_s(\\|p-q\\|)\\,w_r(|f(p)-f(q)|)}')}
  <p data-block-id="b-bda09bdd92874327">只有“位置既近（$w_s$ 大）、灰度又差不多（$w_r$ 大）”的同类像素才会互相平均；一旦跨越边缘导致灰度差 $|f(p)-f(q)|$ 很大，$w_r$ 迅速衰减趋近于 $0$，自动切断跨边界混色，从而实现经典的“磨皮保边”效果。现在到下方的含噪小猫与电路板图像上亲自比一比这几类滤波器的表现：</p></div>
-${lab('smoothing-lab','平滑滤波与排序统计去噪对比','先在含椒盐噪声的电路板与小猫图像上对比“中值”与“均值/高斯”的去噪和保边差异，也可切换最小值、最大值与“双边〔拓展〕”；点击图像可查看选中像素邻域的具体排序或求和过程，并可展开底部“反复平滑与核归一化”探究实验。')}
+${lab('smoothing-lab','平滑滤波与排序统计去噪对比','默认选中最基础的“均值 / 盒式”滤波，随后可按从简到繁的顺序依次切换“高斯”“中值”“最小值”“最大值”与“双边〔拓展〕”，在含噪小猫和椒盐噪声电路板上对比去噪与保边差异；点击图像可查看选中像素邻域的求和或排序过程。')}
  <div class="reading">
  ${disclosure('查看不同窗口尺寸下的盒式均值滤波模糊对照',assetFigure('b-59833f009c074b82','testReference','测试原图及 3×3、11×11、21×21 盒式均值滤波随窗口增大逐渐模糊的效果'))}
  ${quiz('median','用 3×3 中值滤波器处理含噪电路板图像时，它能否在去除孤立椒盐噪点的同时，保证绝对不损伤任何单像素宽的细导线？',['能保证','不能保证，窗口内占少数的细线像素同样可能在排序中被替换掉'],1,'3×3 窗口共 9 个像素，一条穿过中心的单像素细线只占 3 个像素（不足半数 5 个），中位数仍会落到背景灰度上，导致细线断裂或尖角变钝。')}</div>`);
@@ -424,12 +423,13 @@ cp('3-2','4','derivatives','差分与图像细节','一阶与二阶有限差分 
    `
  })}</div>`);
 
-cp('3-2','5','sharpening','拉普拉斯锐化','拉普拉斯二阶算子 · 带符号响应可视化 · 单核合成锐化',H`
+cp('3-2','5','sharpening','拉普拉斯锐化','拉普拉斯二阶算子 · 带符号响应可视化 · 合成锐化滤波核',H`
  <div class="reading"><p data-block-id="b-b9f25c0432df4285">把上一节的一维二阶差分沿横向 $x$ 和纵向 $y$ 直接相加，就得到了二维图像中最简洁的各向同性（旋转不变）二阶微分算子——<strong>拉普拉斯算子（Laplacian）</strong>：</p>
  ${formula('b-lap-def-formula','\\nabla^2 f(x,y)=\\frac{\\partial^2 f}{\\partial x^2}+\\frac{\\partial^2 f}{\\partial y^2}=\\big[f(x+1,y)+f(x-1,y)+f(x,y+1)+f(x,y-1)\\big]-4f(x,y)')}
  <p data-block-id="b-6bff1ed5d22d417d">写成 $3\times 3$ 空间滤波核，就是上下左右为 $1$、中心为 $-4$ 的四邻域核 $L_4$（若把四个对角邻居也一并纳入，中心则改为 $-8$，得到八邻域核 $L_8$，核内所有权重之和始终等于 $0$）。</p>
  <h2 data-block-id="b-why-subtract-lap">1. 锐化公式里到底是“加”还是“减”拉普拉斯？</h2>
- <div data-block-id="b-ch3-1d-sharpen-fig" data-block-kind="object" class="reading-figure">
+ <p data-block-id="rev-20261108-sharp-example">很多同学背公式时总记混正负号，其实根本不用死记，拿一个四点阶跃边缘 <code>[50, 50, 100, 100]</code> 算一下就永远不会错：在暗侧边缘点 <code>50</code> 处，二阶差分算出 $100 + 50 - 2\times 50 = +50$；在亮侧边缘点 <code>100</code> 处，算出 $100 + 50 - 2\times 100 = -50$。我们想要“锐化”边缘，就是希望<strong>暗侧更暗、亮侧更亮</strong>，把交界处的反差撑大！于是自然应该用<strong>原图减去二阶差分</strong>：暗侧 $50 - (+50) = 0$（更暗了），亮侧 $100 - (-50) = 150$（更亮了），原本只有 $50$ 的明暗落差一下子跃升到了 $150$！对照下方一维斜坡边缘的波形与灰度条带图可以看到这一机理：</p>
+ <figure data-block-id="b-ch3-1d-sharpen-fig" data-block-kind="object" class="reading-figure">
 <svg viewBox="0 0 650 304" style="width:100%;max-width:650px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:6px" role="img" aria-label="一维模糊边缘减去二阶差分实现锐化的机理图">
  <defs>
   <linearGradient id="grad-blur-edge" x1="0" x2="1" y1="0" y2="0">
@@ -487,15 +487,14 @@ cp('3-2','5','sharpening','拉普拉斯锐化','拉普拉斯二阶算子 · 带�
   <text x="548" y="280" font-size="10.5" fill="#bb653e" font-weight="600" text-anchor="middle">锐化后条带（马赫带反差鲜明）</text>
  </g>
 </svg>
-<p class="note" style="margin-top:8px">一维斜坡边缘的二阶微分锐化机理（第三行灰色虚线为原模糊剖面对照）：减去 k·Δ²f 后，暗侧正峰被减去而向下凹出更黑的下冲谷，亮侧负谷被减去（负负得正）而向上拱出更白的上冲峰，交界过渡斜率显著变陡，右侧对应的灰度条带随之呈现出清晰锐利的边缘反差。</p>
-</div>
- <p data-block-id="rev-20261108-sharp-example">很多同学背公式时总记混正负号，其实根本不用死记，拿一个四点阶跃边缘 <code>[50, 50, 100, 100]</code> 算一下就永远不会错：在暗侧边缘点 <code>50</code> 处，二阶差分算出 $100 + 50 - 2\times 50 = +50$；在亮侧边缘点 <code>100</code> 处，算出 $100 + 50 - 2\times 100 = -50$。我们想要“锐化”边缘，就是希望<strong>暗侧更暗、亮侧更亮</strong>，把交界处的反差撑大！于是自然应该用<strong>原图减去二阶差分</strong>：暗侧 $50 - (+50) = 0$（更暗了），亮侧 $100 - (-50) = 150$（更亮了），原本只有 $50$ 的明暗落差一下子跃升到了 $150$！</p>
+<figcaption>一维斜坡边缘的二阶微分锐化机理（第三行灰色虚线为原模糊剖面对照）：减去 k·Δ²f 后，暗侧正峰被减去而向下凹出更黑的下冲谷，亮侧负谷被减去（负负得正）而向上拱出更白的上冲峰，交界过渡斜率显著变陡，右侧对应的灰度条带随之呈现出清晰锐利的边缘反差</figcaption>
+</figure>
  ${formula('b-43f346539b374aef','L_4=\\begin{bmatrix}0&1&0\\\\1&-4&1\\\\0&1&0\\end{bmatrix},\\quad L_8=\\begin{bmatrix}1&1&1\\\\1&-8&1\\\\1&1&1\\end{bmatrix},\\qquad g(x,y)=f(x,y)-\\alpha\\,(L*f)(x,y)','当核中心系数为负（−4 或 −8）时，锐化公式取减号（α ≥ 0 控制锐化强度）；若教科书或软件采用中心为 +4/+8 的相反核，公式相应改为加号即可。')}
  <h2 data-block-id="b-67ac59d2f0694bc6">2. 区分“看响应图”与“算锐化图”</h2>
  <p data-block-id="b-03542bd610114f27">在把拉普拉斯滤波结果单独画到屏幕上观察时，有一个极易混淆的关键细节：拉普拉斯本身的响应既有正数也有负数，平坦月海全为 $0$。单独把响应图渲染给人眼看时，由于显示器无法显示负亮度，我们常把 $0$ 平移到中灰色 <code>128</code>（<strong>零中心显示</strong>：负值偏黑、正值偏白），或者取<strong>绝对值显示</strong>、<strong>截断负值显示</strong>；但<strong>在代入 $g = f - \alpha(L*f)$ 合成锐化图像时，必须原封不动地使用带正负号的真实浮点响应</strong>——倘若先把负响应砍成 $0$ 或取了绝对值再去减，亮侧边缘非但不会变亮，反而全被减暗了！</p>
  <p data-block-id="b-moon-lab-intro">在下方经典的月球北极环形山图像上，先切换“仅改变响应图显示”观察中间拉普拉斯响应图在三种可视化方式下的外观差异，再调节锐化强度 $\alpha$ 验证右侧合成锐化图始终基于真实带符号响应计算：</p></div>
  ${lab('sharpening-lab','月球环形山拉普拉斯锐化实验','切换 4 邻域与 8 邻域核（8 邻域对斜向边缘响应更强），拖动 α 观察锐化强度变化；尝试切换“仅改变响应图显示”下拉框，验证它只改变中间面板的观察方式而不影响右侧真实锐化结果。')}
- <div class="reading"><h2 data-block-id="b-cbfa60589ce24b29">3. 合并成一步：单核锐化滤波器</h2>
+ <div class="reading"><h2 data-block-id="b-cbfa60589ce24b29">3. 合并成一步卷积的合成锐化核</h2>
  <p data-block-id="b-83e0c201ca014a2c">最后看一个很实用的合成技巧：既然原图本身等于和中心为 $1$ 的单位脉冲核 $\delta$ 做卷积，而卷积又满足线性分配律，那么“先算拉普拉斯、再从原图里减掉”这两步能不能直接合成<strong>一次空间卷积</strong>？当然可以！</p>
  ${formula('b-1b6c957b2cd344b9','g=f-\\alpha(L_4*f)=(\\delta-\\alpha L_4)*f,\\qquad \\text{当 }\\alpha=1\\text{ 时合成核为 }\\begin{bmatrix}0&-1&0\\\\-1&5&-1\\\\0&-1&0\\end{bmatrix}')}
  <p data-block-id="b-sharp-sum-one">看一眼合成核的系数之和：$5 - 1 - 1 - 1 - 1 = 1$！这与 3-2.3 节讲的“核系数之和等于 $1$ 保持平坦区平均亮度不变”完美呼应——平坦区域经过该核后毫发无损，而在明暗交界处则自动完成了“中心放大、四周抑制”的边缘锐化。</p>

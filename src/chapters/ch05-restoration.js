@@ -10,7 +10,7 @@ ${formula('b-ch5-intro-eq',H`g(x,y)=(h*f)(x,y)+\eta(x,y)\quad\Longleftrightarrow
 <p data-block-id="b-ch5-intro-r1">盯住上面这行核心方程里的两项干扰——<strong>退化核 $H$</strong> 与<strong>加性噪声 $N$</strong>，全章五节的排布逻辑就一目了然：</p>
 <p data-block-id="b-ch5-intro-r2"><strong>第一步：认识模型与噪声分布（<a href="#degradation">5.1 节</a>）</strong>。先弄清线性位置不变退化系统的结构，学习如何通过拍摄孤立亮点或截取图像中的平坦背景块，从局部直方图的形状识别高斯噪声、均匀噪声、瑞利噪声或椒盐脉冲噪声，并估出噪声均值与方差。</p>
 <p data-block-id="b-ch5-intro-r3"><strong>第二步：只有噪声、没有模糊核时（$H(u,v)=1$）的针对性去噪（<a href="#noise-filters">5.2</a>–<a href="#periodic-noise">5.3 节</a>）</strong>。此时 $g = f + \eta$，按噪声的空间规律兵分两路：对于随机散落的像素级噪声（5.2 节），在空间域系统比较算术/几何/谐波/反谐波均值、排序统计滤波以及能够“看菜下饭”保住边缘与高密度椒盐细节的<strong>局部方差自适应滤波与自适应中值滤波</strong>；对于铺满全图的规则周期条纹干扰（5.3 节），则切换到频率域，用成对中心对称的<strong>陷波滤波器（Notch Filter）</strong>精准剔除干扰尖峰。</p>
-<p data-block-id="b-ch5-intro-r4"><strong>第三步：既被模糊又含噪声时（$H \ne 1$ 且 $N \ne 0$）的反卷积与定量评价（<a href="#restoration">5.4</a>–<a href="#restoration-evaluation">5.5 节</a>）</strong>。这是本章的重头戏：5.4 节首先揭示为什么最天真的“直接除以 $H(u,v)$（直接逆滤波）”会在 $|H|\to 0$ 的高频处把微弱噪声放大成满屏雪花，进而推导出在分母加入噪信比安全垫 $K$ 的<strong>维纳滤波（最小均方误差复原）</strong>，以及利用拉普拉斯算子惩罚高频噪点起伏的<strong>约束最小二乘方滤波（CLSF）</strong>；最后在 5.5 节建立有参考真值时的客观评价指标（<strong>MSE 与 PSNR</strong>），并衔接现代基于参数拟合与深度学习的数据驱动复原思路。</p>
+<p data-block-id="b-ch5-intro-r4"><strong>第三步：既被模糊又含噪声时（$H \ne 1$ 且 $N \ne 0$）的反卷积与定量评价（<a href="#restoration">5.4</a>–<a href="#restoration-evaluation">5.5 节</a>）</strong>。这是本章的重头戏：5.4 节首先揭示为什么最朴素的“直接除以 $H(u,v)$（直接逆滤波）”会在 $|H|$ 接近零的高频处把微弱噪声放大成满屏雪花，进而推导出兼顾去模糊与抑噪的<strong>维纳滤波（最小均方误差复原）</strong>与<strong>约束最小二乘方滤波</strong>；最后在 5.5 节建立有参考真值时的客观评价指标（<strong>MSE 与 PSNR</strong>），并介绍现代复原方法的发展思路。</p>
 
 <div class="image-pair">${cf('b-ch5-intro-fig1','C5-023-01','仅受加性随机噪声污染的观测图像（对应 5.2 节空间域统计与自适应去噪）')}${cf('b-ch5-intro-fig2','C5-038-00','受周期性扫描条纹污染的月球影像（对应 5.3 节频率域共轭对称陷波复原）')}</div>
 
@@ -29,7 +29,7 @@ ${formula('b-ch5-intro-eq',H`g(x,y)=(h*f)(x,y)+\eta(x,y)\quad\Longleftrightarrow
   <li><strong>排序滤波与混合噪声手算</strong>：最大值除胡椒、最小值除盐粒、中值除中低密度双极椒盐；<strong>修正阿尔法均值（Alpha-Trimmed Mean）</strong>先排序对称掐掉首尾各 $d/2$ 个极值再对中间 $m-d$ 个样本求平均，专治“高斯 + 椒盐”混合噪声。<a class="qp-ref" href="#noise-filters">5.2 节</a></li>
   <li><strong>自适应局部降噪三情形</strong>：$\hat{f}=g-\min(1,\sigma_\eta^2/\sigma_L^2)(g-m_L)$——无噪声（$\sigma_\eta^2=0$）或强边缘/纹理区（$\sigma_L^2 \gg \sigma_\eta^2$）权重趋近 $0$、原样保留 $g$ 以保边；平坦背景区（$\sigma_L^2\approx\sigma_\eta^2$）权重趋近 $1$、输出局部均值 $m_L$ 全力降噪；高密度双极椒盐则选两阶段动态扩窗的自适应中值滤波。<a class="qp-ref" href="#noise-filters">5.2 节</a></li>
   <li><strong>周期噪声与陷波滤波</strong>：扫描条纹或摩尔纹在中心化频谱上表现为<strong>成对共轭对称尖峰</strong>（连线垂直于条纹走向），最优武器是<strong>频域陷波阻带滤波</strong>，而非会无差别损失高频细节的普通低通滤波。<a class="qp-ref" href="#periodic-noise">5.3 节</a></li>
-  <li><strong>逆滤波、维纳滤波与 CLSF 的关键辨析</strong>：直接全逆滤波 $\hat{F}=F+N/H$ 即使精确已知 $H$，在高频 $|H|\to 0$ 处仍会被微弱噪声或浮点舍入误差彻底摧毁，故常需配合<strong>低通截止</strong>（绝非高通）；维纳滤波 $\frac{H^*}{|H|^2+K}G$ 在 $K$ 极大时连直流增益 $1/(1+K)$ 也衰减，导致<strong>整图变暗</strong>；约束最小二乘方（CLSF）$\frac{H^*}{|H|^2+\gamma|P|^2}G$ 因拉普拉斯频谱 $P(0,0)=0$ 保持直流增益为 $1$，故 $\gamma$ 极大时<strong>不会显著变暗，而是被强力模糊平滑</strong>。<a class="qp-ref" href="#restoration">5.4 节</a></li>
+  <li><strong>逆滤波、维纳滤波、CLSF 与客观评价指标</strong>：直接全逆滤波 $\hat{F}=F+N/H$ 在高频 $|H|\to 0$ 处会急剧放大噪声，常需限制在低频半径内做受限逆滤波；维纳滤波 $\hat{F}=\frac{H^*}{|H|^2+K}G$ 在 $K$ 过大时连直流增益 $1/(1+K)$ 也一并衰减，使<strong>画面整体变暗</strong>；约束最小二乘方（CLSF）$\hat{F}=\frac{H^*}{|H|^2+\gamma|P|^2}G$ 因拉普拉斯核满足 $P(0,0)=0$ 保持直流增益为 $1$，$\gamma$ 过大时<strong>画面不显著变暗但趋于平滑模糊</strong>；复原质量常用均方误差 $\mathrm{MSE}$ 与峰值信噪比 $\mathrm{PSNR}=10\log_{10}(\mathrm{MAX}_I^2/\mathrm{MSE})$ 定量衡量。<a class="qp-ref" href="#restoration">5.4 节</a><a class="qp-ref" href="#restoration-evaluation">5.5 节</a></li>
 </ul>
 `));
 
@@ -69,7 +69,7 @@ cp('5','1','degradation','图像退化模型与噪声','退化与复原系统模
 <p data-block-id="b-degradation-lpi-intro">当退化算子满足<strong>线性、位置不变（Linear, Position-Invariant）</strong>假设且噪声为加性时，整个退化过程在空间域和频率域可以写成一对极其核心的对偶方程：</p>
 ${formula('b-419df58808a04983',H`g(x,y)=(h*f)(x,y)+\eta(x,y)\quad\Longleftrightarrow\quad G(u,v)=H(u,v)F(u,v)+N(u,v)`)}
 <p data-block-id="b-degradation-convolution-view">从空间域看，理想图像 $f$ 先与一个退化核 $h$ 作卷积（造成失焦或运动拖影模糊），再加上随机噪声 $\eta$；根据第四章卷积定理，从频率域看，原图频谱 $F$ 与退化核的频率响应 $H$ 变成了逐点相乘关系，再叠加上噪声频谱 $N$。</p>
-<p data-block-id="b-degradation-two-factors">这里，<strong>退化核 $h$</strong> 与<strong>噪声 $\eta$</strong> 是导致图像退化的两个关键因素，也自然划分出本章循序渐进的三条复原战线：① 若没有模糊（$h=\delta$）、只有纯加性随机噪声，直接在空间域做统计滤波去噪（5.2 节）；② 若混入的是周期条纹噪声，到频率域用陷波滤波器精准点杀（5.3 节）；③ 若模糊核 $h$ 与随机噪声 $\eta$ 同时在场，则联合退化函数 $H(u,v)$ 与噪声统计做维纳或约束最小二乘复原（5.4 节）。</p>
+<p data-block-id="b-degradation-two-factors">这里，<strong>退化核 $h$</strong> 与<strong>噪声 $\eta$</strong> 是导致图像退化的两个关键因素，也自然划分出本章循序渐进的三条复原战线：① 若没有模糊（$h=\delta$）、只有纯加性随机噪声，直接在空间域做统计滤波去噪（5.2 节）；② 若混入的是周期条纹噪声，到频率域用陷波滤波器精准滤除（5.3 节）；③ 若模糊核 $h$ 与随机噪声 $\eta$ 同时在场，则联合退化函数 $H(u,v)$ 与噪声统计做维纳或约束最小二乘复原（5.4 节）。</p>
 
 <h2 data-block-id="b-degradation-function-heading">1. 退化函数与点扩散函数（PSF）</h2>
 <p data-block-id="b-c30882647533407a">为什么镜头失焦或相机手抖可以用卷积 $h * f$ 来描述？想象漆黑夜空里只有一颗理想亮点（单位冲激）：如果相机稳稳对焦，拍出来仍是一个点；如果曝光瞬间手向右下抖了一小段距离，这颗亮点就会在底片上拖出一条细线段。这个“理想单点经过系统后扩散成的形状”就叫做<strong>点扩散函数（Point Spread Function, PSF）</strong>，也就是退化核 $h(x,y)$。由于整幅图像可以看作无数不同亮度的像素点拼成，在线性位置不变条件下，所有点各自拖出的小线段按位置叠加起来，恰好就是原图 $f$ 与运动核 $h$ 的卷积！</p>

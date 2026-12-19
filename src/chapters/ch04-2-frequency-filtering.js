@@ -50,9 +50,9 @@ cp('4-2','0','ch4-2-intro','图像的频率域滤波导读','二维频谱判读 
 </figure>
 
 <h2 data-block-id="b-ch4-2-intro-roadmap">全章三节如何打通二维频域滤波闭环？</h2>
-<p data-block-id="b-ch4-intro-p3"><strong>第一步：学会“看谱识图”（<a href="#spectrum">4-2.1 节</a>）</strong>。二维频谱上的每一个坐标 $(u,v)$ 都对应一幅特定疏密和朝向的<strong>二维平面条纹波</strong>。理解为什么直接画 $|F|$ 只见一颗白点而必须做 $\log(1+|F|)$ 对数拉伸，为什么要用 <code>fftshift</code> 或空域乘 $(-1)^{x+y}$ 把分散在四角的低频搬到画面正中央，以及为什么<strong>幅度谱只管每种条纹有多强、相位谱才决定物体的轮廓边缘出现在哪里</strong>。</p>
-<p data-block-id="b-ch4-intro-p4"><strong>第二步：掌握卷积定理与补零规范（<a href="#frequency-padding">4-2.2 节</a>）</strong>。揭示初学者最常踩的坑——DFT 默认图像周期循环平铺，不补零直接频域相乘会让左右上下边缘互相“串色”（循环卷积交叠误差），因此滤波前必须先补零隔开相邻周期。</p>
-<p data-block-id="b-ch4-2-intro-p3"><strong>第三步：走通六步频域滤波与高低通滤波器设计（<a href="#frequency-filters">4-2.3 节</a>）</strong>。总结标准的<strong>六步频域滤波骨架</strong>，系统对比理想、巴特沃斯与高斯低通/高通滤波器，并反推回空间域看清“一刀切”的理想滤波器为何会激发出明暗交替的<strong>振铃波纹（Ringing）</strong>。</p>
+<p data-block-id="b-ch4-intro-p3"><strong>第一步：学会“看谱识图”（<a href="#spectrum">4-2.1 节</a>）</strong>。二维频谱上的每一个点都对应一幅特定疏密和朝向的<strong>二维平面条纹波</strong>。本节带你理解为什么观察频谱图必须做对数显示与中心化平移，以及为什么<strong>幅度谱只管每种条纹有多强、相位谱才决定物体的轮廓边缘出现在哪里</strong>。</p>
+<p data-block-id="b-ch4-intro-p4"><strong>第二步：掌握卷积定理与补零处理（<a href="#frequency-padding">4-2.2 节</a>）</strong>。解释为什么直接在频率域相乘会让图像上下左右边界互相干扰，以及为什么进入频率域滤波前必须先在图像四周补零。</p>
+<p data-block-id="b-ch4-2-intro-p3"><strong>第三步：走通频域滤波流程与高低通滤波器（<a href="#frequency-filters">4-2.3 节</a>）</strong>。梳理规范的<strong>频率域滤波步骤</strong>，系统对比理想、巴特沃斯与高斯低通/高通滤波器的平滑与锐化效果，并解释“一刀切”的理想滤波器为何会在边缘周围激发出明暗交替的<strong>振铃波纹（Ringing）</strong>。</p>
 
 <h2 data-block-id="b-ch4-2-intro-goals">本章核心掌握目标</h2>
 <ul>
@@ -63,10 +63,10 @@ cp('4-2','0','ch4-2-intro','图像的频率域滤波导读','二维频谱判读 
 
 <h2 data-block-id="b-ch4-2-qp-heading">要点速览</h2>
 <ul class="quick-points" data-block-id="b-ch4-2-qp-list">
-  <li><strong>二维频谱核心性质</strong>：直流项 $F(0,0)=\sum\sum f(x,y)=MN\bar{f}$（常规非负图像在直流处幅值最大，而非在 $(N/2,N/2)$ 最高频处最大）；实值图像频谱具有<strong>共轭中心对称性</strong> $F(-u,-v)=F^*(u,v)$；空间旋转 $\theta_0$ 使频谱同向旋转 $\theta_0$；<strong>相位谱外观虽不直观，却承载物体位置与轮廓结构，至关重要</strong>。<a class="qp-ref" href="#spectrum">4-2.1 节</a></li>
-  <li><strong>中心化、对数显示与功率谱防坑</strong>：偶数尺寸图像空间乘 $(-1)^{x+y}=e^{j\pi(x+y)}$ 等价于频谱沿两维各移半周期（与 <code>fftshift</code> 互换四象限同效）；可视化幅度谱须用 $\log(1+|F|)$ 压缩动态范围；功率谱定义为 $|F|^2 = \mathrm{abs}(F)^2 = \Re(F)^2+\Im(F)^2 = F\cdot F^*$，<strong>切勿错写成复数平方 <code>F.^2</code></strong>。<a class="qp-ref" href="#spectrum">4-2.1 节</a></li>
-  <li><strong>卷积定理与补零（Zero-padding）的根本目的</strong>：空域卷积 $\leftrightarrow$ 频域相乘、空域相乘 $\leftrightarrow$ 频域卷积；频域滤波前把 $M\times N$ 图像补零扩至 $2M\times 2N$，核心目的是<strong>消除 DFT 循环卷积引起的交叠误差（Wraparound Error）</strong>，而非凑 2 的幂次；若由小空间核构造频域传递函数，须将其补零至与图像同尺寸再做 FFT。<a class="qp-ref" href="#frequency-padding">4-2.2 节</a></li>
-  <li><strong>六步频域滤波、高低通互补与振铃效应</strong>：补零 $\to$ 中心化 FFT $\to$ 构造实值中心对称传递函数 $H(u,v)$ $\to$ 逐点相乘 $G=H\cdot F$ $\to$ 去中心化 <code>ifftshift</code> 后 <code>real(ifft2)</code> $\to$ 裁剪回 $M\times N$；高通与低通互补 $H_{\mathrm{HP}}=1-H_{\mathrm{LP}}$；<strong>理想低通（ILPF）因频域断崖截断对应空域振荡 $\operatorname{sinc}$ 旁瓣，最易产生振铃效应</strong>，高斯低通（GLPF）无振铃，巴特沃斯（BLPF）阶数越高振铃越明显。<a class="qp-ref" href="#frequency-filters">4-2.3 节</a></li>
+  <li><strong>二维频谱核心性质</strong>：直流项 $F(0,0)=\sum\sum f(x,y)=MN\bar{f}$ 正比于全图平均灰度；实值图像频谱具有<strong>共轭中心对称性</strong> $F(-u,-v)=F^*(u,v)$；图像在空间域旋转 $\theta_0$ 时其频谱同向旋转 $\theta_0$；<strong>相位谱外观虽不直观，却承载物体位置与轮廓结构，至关重要</strong>。<a class="qp-ref" href="#spectrum">4-2.1 节</a></li>
+  <li><strong>频谱中心化、对数显示与功率谱</strong>：偶数尺寸图像在空间域乘 $(-1)^{x+y}$ 等价于将零频移至频谱中心（与频域四象限对调同效）；可视化幅度谱常借 $\log(1+|F|)$ 压缩动态范围，功率谱定义为 $P(u,v)=|F(u,v)|^2=\Re(F)^2+\Im(F)^2$。<a class="qp-ref" href="#spectrum">4-2.1 节</a></li>
+  <li><strong>二维卷积定理与补零目的</strong>：空域卷积 $\leftrightarrow$ 频域相乘、空域相乘 $\leftrightarrow$ 频域卷积；频率域滤波前将图像补零扩展（满足 $P \ge A+C-1,\; Q \ge B+D-1$，常取 $2M\times 2N$），根本目的是<strong>消除 DFT 隐含周期延拓导致的循环卷积交叠误差</strong>。<a class="qp-ref" href="#frequency-padding">4-2.2 节</a></li>
+  <li><strong>频域滤波流程、高低通互补与振铃效应</strong>：补零 $\to$ 中心化正变换 $\to$ 乘实值中心对称传递函数 $H(u,v)$ $\to$ 去中心化逆变换取实部 $\to$ 裁剪回原尺寸；高通与低通满足 $H_{\mathrm{HP}}=1-H_{\mathrm{LP}}$；<strong>理想低通（ILPF）因频域阶跃截断对应空域振荡 $\operatorname{sinc}$ 旁瓣而产生明显振铃效应</strong>，高斯低通（GLPF）无振铃，巴特沃斯（BLPF）阶数越高越接近理想滤波器、振铃越明显。<a class="qp-ref" href="#frequency-filters">4-2.3 节</a></li>
 </ul>
 ${callout('b-ch4-intro-note','编程与符号约定','本章讨论的频率域滤波器 H(u,v) 均为非负实值中心对称矩阵（只按比例缩放各频点模长，不改变相位）。编写 MATLAB / Python 代码时务必保持移位配对：正变换后用 fftshift 将零频移至中心与 H 相乘，逆变换 ifft2 前必须先调用 ifftshift 还原至四角，最后取 real 消除浮点舍入虚部并裁剪左上角 M×N 原图区域。')}
 `));
@@ -220,7 +220,7 @@ ${lab('padding-overlap-lab','二维频域滤波的循环串色与补零消除实
 ${formula('b-padding-min-formula',H`P \ge A + C - 1,\qquad Q \ge B + D - 1`)}
 <p data-block-id="b-double-padding-note">例如用 $7\times 7$ 高斯核在频域滤 $512\times 512$ 图像，至少需补零到 $518\times 518$（此时频域核 $H(u,v)$ 的尺寸同样是 $518\times 518$！）。而下一节我们直接在频率域用公式写出理想、巴特沃斯或高斯传递函数 $H(u,v)$ 时，对应的空间响应往往遍布整个画布，工程上统一采用<strong>双倍尺寸补零（$P=2M,\; Q=2N$）</strong>，滤波完成后再把左上角 $M\times N$ 的原图区域裁剪出来，就能干净地抑制周期边界串扰。</p>
 <h3 data-block-id="b-574a9beb304748e1">MATLAB 实战细节：空间核转频域时的中心原点对齐</h3>
-<p data-block-id="b-67813b0910644040">如果把一个 $15\times 15$ 的空间高斯核放到大画布左上角 <code>1:15, 1:15</code> 后直接 <code>fft2</code>，核的正中心其实落在 <code>(8, 8)</code> 而不是 DFT 认定的零位移原点 <code>(1, 1)</code>，滤出来的图像就会整体向右下偏移 7 个像素。如下方代码所示，用 <code>circshift(kernel_pad, [-7, -7])</code>（或直接调用 MATLAB 的 <code>psf2otf</code> 函数）把核中心平移对齐到 <code>(1, 1)</code>，空域卷积与频域相乘的结果就能逐像素精确对齐：</p>
+<p data-block-id="b-67813b0910644040">如果把一个 $15\times 15$ 的空间高斯核放到大画布左上角后直接做二维 FFT，核的正中心其实偏离了 DFT 认定的零位移原点（MATLAB 1 起算下中心在 <code>(8, 8)</code> 而原点在 <code>(1, 1)</code>；Python 0 起算下中心在 <code>(7, 7)</code> 而原点在 <code>(0, 0)</code>），滤出来的图像就会整体向右下偏移 7 个像素。如下方代码所示，先用循环移位把核中心对齐到零位移原点（MATLAB 调用 <code>circshift(kernel_pad, [-7, -7])</code> 或 <code>psf2otf</code>，Python 调用 <code>np.roll(kernel_pad, (-7, -7), axis=(0, 1))</code>），空域卷积与频域相乘的结果就能逐像素精确对齐：</p>
 ${codeExample('b-padding-kernel-wrong-code', {
   title: '复现白色矩形边界交叠与核中心对齐',
   matlab: {

@@ -375,7 +375,7 @@ window.registerTransformsCompressionLabs=function(A){
 
  // ==================== 7.5 小波软/硬阈值去噪实验 ====================
  initializers['wavelet-denoise-lab']=async section=>{
-  const root=mount(section,`<div class="controls">${select('wd-img','测试图像',[['moon','月球北极环形山'],['spine','脊柱 MRI 影像'],['building','现代建筑立面'],['cat','小猫肖像']],'moon')}${select('wd-mode','阈值收缩规则',[['soft','软阈值收缩（连续平滑）'],['hard','硬阈值截断（一刀切）']],'soft')}${range('wd-sigma','高斯白噪声标准差 σ',5,40,5,20)}${range('wd-tau','细节子带门限 τ',0,90,2,34)}</div><div class="image-pair">${figure('wd-noisy','含噪观测图像')}${figure('wd-clean','3 级 db2 小波阈值去噪结果')}</div><div class="result-strip" id="wd-info" aria-live="polite"></div>`);
+  const root=mount(section,`<div class="controls">${select('wd-img','测试图像',[['moon','月球北极环形山'],['spine','脊柱 MRI 影像'],['building','现代建筑立面']],'moon')}${select('wd-mode','阈值收缩规则',[['soft','软阈值收缩（连续平滑）'],['hard','硬阈值截断（一刀切）']],'soft')}${range('wd-sigma','高斯白噪声标准差 σ',5,40,5,20)}${range('wd-tau','细节子带门限 τ',0,90,2,34)}</div><div class="image-pair">${figure('wd-noisy','含噪观测图像')}${figure('wd-clean','3 级 db2 小波阈值去噪结果')}</div><div class="result-strip" id="wd-info" aria-live="polite"></div>`);
   let serial=0;
   async function update(){
    const id=++serial,im=await imageData(value(root,'wd-img'),320);if(id!==serial)return;

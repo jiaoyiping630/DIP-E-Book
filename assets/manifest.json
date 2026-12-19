@@ -1218,5 +1218,71 @@
     "label": "莫奈《日出·印象》以 128 为中心将灰度距离向外拉伸 2 倍前后的图像及灰度直方图对比",
     "sha256": "47a3bb58a1e3a117c98b793064352011a9d23368d1c4f86635a18ef51a376544",
     "bytes": 377374
+  },
+  {
+    "id": "ch3-arith-sub",
+    "file": "ch3-arith-sub.png",
+    "mime": "image/png",
+    "label": "图像相减示例：造影前背景掩膜图 A、注入造影剂后图像 B 与差值增强 |B − A| 凸显血管结构",
+    "sha256": "8b44fb85335e6e254b4403ceae2df99aed4e17d8ba7320228c252371ea6334bf",
+    "bytes": 274253
+  },
+  {
+    "id": "ch3-arith-multiply",
+    "file": "ch3-arith-multiply.png",
+    "mime": "image/png",
+    "label": "正片叠底（Multiply）应用示例：直接贴放白底苹果图、正片叠底 C = A·B / 255 自动隐去白底与精确抠图效果对比",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Honeycrisp-Apple.jpg",
+    "source_name": "Wikimedia Commons (CC0)",
+    "sha256": "d1165f2c4b9f3162062377866fa91931a3b9016578dac27a8161bc0699f08647",
+    "bytes": 182929
+  },
+  {
+    "id": "ch3-eq-failure-bg",
+    "file": "ch3-eq-failure-bg.png",
+    "mime": "image/png",
+    "label": "大片暗背景图像的全局直方图均衡化失效反例：占 88% 面积的暗背景抢走绝大部分动态范围，放大背景底噪并导致中央小目标严重过曝",
+    "sha256": "d3dc081c45bb03e65f81159422f6f8279f2f176b2740560f45f0c3d1477ef670",
+    "bytes": 938810
+  },
+  {
+    "id": "ch3-clahe-rescue",
+    "file": "ch3-clahe-rescue.png",
+    "mime": "image/png",
+    "label": "CLAHE 限幅裁剪平摊原理与大片暗背景表盘图像的全局均衡化 vs. CLAHE 增强效果对比",
+    "sha256": "a98d544aa2ad98a52208bf2459b82136ff0d4363478e36555b301bc578d05c76",
+    "bytes": 768853
+  },
+  {
+    "id": "ch3-arith-noisy-stream",
+    "file": "ch3-arith-noisy-stream.gif",
+    "mime": "image/gif",
+    "label": "连续采集的多帧独立含噪怀表原图序列（随机噪声逐帧闪烁，真实表盘结构保持静止）",
+    "sha256": "874288f21621bb7e89a0fd70c1ad76952ab658f9666ee86d411d3c14b2f5e149",
+    "bytes": 496646
+  },
+  {
+    "id": "ch3-arith-avg-k4",
+    "file": "ch3-arith-avg-k4.png",
+    "mime": "image/png",
+    "label": "K = 4 帧含噪图像相加求平均结果（随机噪声明显减弱）",
+    "sha256": "f4695f1c361f1398031cd2b169de5a5cc59a14bdff681aae6ef819c2686d9af0",
+    "bytes": 61236
+  },
+  {
+    "id": "ch3-arith-avg-k32",
+    "file": "ch3-arith-avg-k32.png",
+    "mime": "image/png",
+    "label": "K = 32 帧含噪图像相加求平均结果（随机正负噪声相互抵消，表盘细节清晰还原）",
+    "sha256": "37c9940aaad2688f67667da0de8f17964716a9eeb47c0096fdf9d94603477776",
+    "bytes": 52900
+  },
+  {
+    "id": "ch10-smooth-otsu",
+    "file": "ch10-smooth-otsu.png",
+    "mime": "image/png",
+    "bytes": 712422,
+    "sha256": "bba00a94258df17a84d77587dcfb4fa569ce83468a421553297baa59585932fc",
+    "label": "先平滑再做 Otsu 全局阈值分割：含强高斯噪声的两色色块图像（上排：直方图混叠为平滑宽单峰，直接 Otsu 失败）经 5×5 均值平滑后（下排：直方图反而裂变为尖锐双峰，Otsu 准确分割）"
   }
 ]

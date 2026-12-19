@@ -12,6 +12,7 @@ const uuid = () => (typeof crypto !== 'undefined' && typeof crypto.randomUUID ==
       return (ch === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
     });
 const now = () => new Date().toISOString();
+const ARCHIVE_ICON_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="2.2" width="13" height="3.1" rx="0.8"/><path d="M2.8 5.3v7.2a1 1 0 0 0 1 1h8.4a1 1 0 0 0 1-1V5.3"/><path d="M8 7.4v4.2M6.2 9.8 8 11.6l1.8-1.8"/></svg>';
 const labels = {open: '待处理', review: '待复核', resolved: '已解决'};
 
 let doc = null, backend = 'browser', storagePath = '', ready = false;
@@ -120,7 +121,7 @@ document.body.insertAdjacentHTML('beforeend', `
    <blockquote id="ann-quote"></blockquote><p id="ann-anchor-state"></p>
    <label for="ann-body">批注内容</label><textarea id="ann-body" placeholder="支持段落、列表、**粗体**、行内代码及 $公式$、$$独立公式$$。输入后自动保存。"></textarea>
    <div class="ann-preview" id="ann-preview" aria-label="批注预览"></div>
-   <div class="ann-edit-controls"><label for="ann-status">状态</label><select id="ann-status"><option value="open">待处理</option><option value="review">待复核</option><option value="resolved">已解决</option></select><button id="ann-locate" type="button">定位原文</button><button id="ann-reanchor" type="button">重新定位</button><button id="ann-archive" type="button" hidden>归档</button><button id="ann-delete" type="button">删除</button></div>
+   <div class="ann-edit-controls"><label for="ann-status">状态</label><select id="ann-status"><option value="open">待处理</option><option value="review">待复核</option><option value="resolved">已解决</option></select><button id="ann-locate" type="button">定位原文</button><button id="ann-reanchor" type="button">重新定位</button><button id="ann-archive" type="button" title="归档批注（不再显示）" aria-label="归档批注" hidden>${ARCHIVE_ICON_SVG}</button><button id="ann-delete" type="button">删除</button></div>
    <div id="ann-replies"></div><label for="ann-reply">备注 / 修订记录</label><textarea id="ann-reply" placeholder="记录修订说明或后续补充，支持公式。"></textarea><button id="ann-add-reply" type="button">添加记录</button>
    <details id="ann-history"><summary>原文定位历史</summary><div id="ann-history-body"></div></details>
   </section>
@@ -349,16 +350,17 @@ function list() {
     const missing = loc.status === 'missing';
     const statusClass = ['open', 'review', 'resolved'].includes(a.status) ? 'ann-status-' + a.status : 'ann-status-open';
     const warning = missing ? '<span class="ann-unlocated-warning" title="正文位置未重新定位" aria-label="正文位置未重新定位">!</span>' : '';
-    const archive = a.status === 'resolved' ? '<button type="button" data-card-archive="' + a.id + '" title="归档批注（不再显示）" aria-label="归档批注">归</button>' : '';
-    return '<article class="ann-card ' + statusClass + ' ' + (missing ? 'ann-needs-location' : '') + '" data-open-note="' + a.id + '" tabindex="0" role="button">' +
+    const canArchive = a.status === 'review' || a.status === 'resolved';
+    const archive = canArchive ? '<button type="button" class="ann-card-archive-top" data-card-archive="' + a.id + '" title="归档批注（不再显示）" aria-label="归档批注">' + ARCHIVE_ICON_SVG + '</button>' : '';
+    return '<article class="ann-card ' + statusClass + (canArchive ? ' ann-can-archive' : '') + ' ' + (missing ? 'ann-needs-location' : '') + '" data-open-note="' + a.id + '" tabindex="0" role="button">' +
       warning +
+      archive +
       '<span class="ann-card-meta">' + (labels[a.status] || '待处理') + ' · ' + esc(p ? (p.num ? p.num + ' ' + p.title : p.title) : a.target.page_id) + '</span>' +
       '<strong>' + esc(a.body.trim().slice(0, 95) || '尚未填写批注内容') + '</strong>' +
       '<span class="ann-card-quote">' + esc(a.target.segments.map(s => s.exact).join(' ').slice(0, 100)) + '</span>' +
       (missing ? '<small>待重新定位</small>' : '') +
       '<span class="ann-card-actions">' +
       '<button type="button" data-card-resolve="' + a.id + '" title="标记为已解决" aria-label="标记为已解决"' + (a.status === 'resolved' ? ' disabled' : '') + '>✓</button>' +
-      archive +
       '<button type="button" data-card-delete="' + a.id + '" title="删除批注" aria-label="删除批注">×</button>' +
       '</span></article>';
   }).join('') : '<p class="ann-empty">当前筛选范围内暂无批注。划选正文文字即可添加批注。</p>';
@@ -428,7 +430,7 @@ function fillEditor() {
   $('ann-anchor-state').textContent = stateLabel(a);
   $('ann-body').value = a.body;
   $('ann-status').value = a.status;
-  $('ann-archive').hidden = a.status !== 'resolved';
+  $('ann-archive').hidden = !['review', 'resolved'].includes(a.status);
   preview(a.body, $('ann-preview'));
   $('ann-reply').value = replyDrafts.get(a.id) || '';
   $('ann-replies').innerHTML = a.replies.map(r =>
@@ -592,9 +594,10 @@ function removeAnnotation(a) {
 }
 
 function archiveAnnotation(a) {
-  if (!doc || !a || a.status !== 'resolved' || a.archived_at) return false;
+  if (!doc || !a || !['review', 'resolved'].includes(a.status) || a.archived_at) return false;
   if (!confirm('归档后不再显示在列表中（仍保留在 JSON 文件底层）。是否继续？')) return false;
   const t = now();
+  if (a.status === 'review') a.status = 'resolved';
   a.archived_at = t;
   a.updated_at = t;
   if (selectedId === a.id) { selectedId = null; $('ann-editor').hidden = true; }
@@ -668,7 +671,7 @@ $('ann-status').onchange = e => {
   if (!a) return;
   a.status = e.target.value;
   a.updated_at = now();
-  $('ann-archive').hidden = a.status !== 'resolved';
+  $('ann-archive').hidden = !['review', 'resolved'].includes(a.status);
   changed();
   fillEditor();
   list();

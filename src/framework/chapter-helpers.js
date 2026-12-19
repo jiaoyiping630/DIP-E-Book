@@ -53,13 +53,13 @@ const svgFigure = (bid, svgHtml, caption = '') =>
 const formula = (bid, tex, note = '') =>
   `<div data-block-id="${bid}" data-block-kind="formula" class="formula">\\[${tex}\\]${note ? `<div class="equation-note">${note}</div>` : ''}</div>`;
 
-// 3. 三类语义提示/扩展框（callout 主线警示常显 / extBox 扩展知识常显 / disclosure 补充推导折叠）
+// 3. 两类标准提示/扩展框（callout 主线要点提示常显 / disclosure 补充扩展阅读默认折叠；extBox 兼容别名亦映射为折叠框）
 const callout = (bid, title, text) =>
   `<aside data-block-id="${bid}" class="callout"><strong>${title}</strong>${text}</aside>`;
-const extBox = (bid, title, text) =>
-  `<aside data-block-id="${bid}" class="ext-box"><div class="ext-box-head"><span class="ext-badge">扩展知识</span><strong>${title}</strong></div><div class="ext-box-body">${text}</div></aside>`;
 const disclosure = (title, body, bid = '') =>
   `<details${bid ? ` data-block-id="${bid}"` : ''}><summary>${title}</summary><div class="detail-body">${body}</div></details>`;
+const extBox = (bid, title, text) =>
+  disclosure(title, /^\s*</.test(text) ? text : `<p>${text}</p>`, bid);
 
 // 4. 标准数据与对比表格
 const table = (bid, heads, rows) =>

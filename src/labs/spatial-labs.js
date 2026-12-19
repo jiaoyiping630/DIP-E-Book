@@ -232,34 +232,206 @@ root.registerSpatialLabs = function ({
     update();
   };
 
-  // 3-1.2 新增：上传任意本地图片，实时灰度化并绘制灰度直方图
+  // 3-1.2 新增：上传任意本地图片，自动识别灰度图 / 彩色图并分层展示通道、灰度化结果与直方图
   initializers['hist-upload-lab'] = async section => {
     const presetOptions = [
-      ['building', '内置示例：建筑立面'],
-      ['monet-sunrise', '内置示例：《日出·印象》（低对比度）'],
-      ['bird', '内置示例：小鸟（偏暗）'],
-      ['landscape', '内置示例：薄雾山景'],
-      ['dance', '内置示例：低对比度舞者'],
+      ['iq-sky', '内置彩色图：河畔城镇与蓝天'],
+      ['histologyA', '内置彩色图：病理染色切片'],
+      ['building', '内置灰度图：建筑立面'],
+      ['monet-sunrise', '内置灰度图：《日出·印象》（低对比度）'],
+      ['bird', '内置灰度图：小鸟（偏暗）'],
     ];
-    const root = mount(section, `<div class="controls">${select('hu-preset','内置示例图像',presetOptions,'building')}${select('hu-mode','纵轴显示',[['counts','频数 h(rₖ)'],['prob','归一化概率 p(rₖ)']],'counts')}<div class="control" style="flex:0 0 auto;justify-content:flex-end"><label for="hu-file">使用自己的图片（仅本地浏览处理）</label><label style="display:inline-flex;align-items:center;justify-content:center;padding:7px 14px;border:1.5px solid #176d67;border-radius:6px;background:#edf6f3;color:#176d67;font-weight:600;font-size:13px;cursor:pointer;white-space:nowrap">上传本地图片…<input id="hu-file" type="file" accept="image/*" style="display:none"></label></div></div><div class="image-pair">${figure('hu-orig','输入原图','支持任意彩色或灰度照片，不上传至任何服务器。')}${figure('hu-gray','灰度化结果','按 0.299R + 0.587G + 0.114B 转为 8 位灰度图。')}</div><div style="margin-top:10px">${plot('hu-hist','实时灰度直方图（横轴灰度级 0 ~ 255）')}</div><div class="result-strip" id="hu-info" aria-live="polite"></div>`);
+    const root = mount(section, `<div class="controls">${select('hu-preset','内置示例图像',presetOptions,'iq-sky')}${select('hu-mode','直方图纵轴',[['counts','频数 h(rₖ)'],['prob','归一化概率 p(rₖ)']],'counts')}<div class="control" style="flex:0 0 auto;justify-content:flex-end"><label for="hu-file">使用自己的图片（仅本地浏览处理）</label><label style="display:inline-flex;align-items:center;justify-content:center;padding:7px 14px;border:1.5px solid #176d67;border-radius:6px;background:#edf6f3;color:#176d67;font-weight:600;font-size:13px;cursor:pointer;white-space:nowrap">上传本地图片…<input id="hu-file" type="file" accept="image/*" style="display:none"></label></div></div><div id="hu-row1" class="image-quad" style="align-items:stretch"><figure class="figure-stage" id="hu-orig-card"><span class="figure-label">彩色原图（RGB）</span><canvas id="hu-orig" aria-label="彩色原图" role="img"></canvas><figcaption>原始三通道彩色画面</figcaption></figure><figure class="figure-stage" id="hu-rgb-hist-card"><span class="figure-label">彩色直方图（RGB 叠加）</span><canvas id="hu-rgb-hist" aria-label="Photoshop 式 RGB 叠加彩色直方图" role="img"></canvas><figcaption>三通道直方图颜色混叠</figcaption></figure><figure class="figure-stage"><span class="figure-label" id="hu-gray-label">灰度化图像</span><canvas id="hu-gray" aria-label="灰度图像" role="img"></canvas><figcaption id="hu-gray-cap">0.299R + 0.587G + 0.114B</figcaption></figure><figure class="figure-stage"><span class="figure-label" id="hu-hist-label">灰度直方图</span><canvas id="hu-hist" aria-label="实时灰度直方图" role="img"></canvas><figcaption id="hu-hist-cap">灰度级 0 ~ 255 分布</figcaption></figure></div><div id="hu-row2" class="image-triple" style="margin-top:14px;align-items:stretch">${figure('hu-ch-r','R（红）通道灰度图','红色分量强度 (0~255)')}${figure('hu-ch-g','G（绿）通道灰度图','绿色分量强度 (0~255)')}${figure('hu-ch-b','B（蓝）通道灰度图','蓝色分量强度 (0~255)')}</div><div id="hu-row3" class="image-triple" style="margin-top:10px;align-items:stretch"><figure class="figure-stage"><span class="figure-label">R 通道直方图</span><canvas id="hu-hist-r" aria-label="R 通道灰度直方图" role="img"></canvas><figcaption>红色通道 0 ~ 255 分布</figcaption></figure><figure class="figure-stage"><span class="figure-label">G 通道直方图</span><canvas id="hu-hist-g" aria-label="G 通道灰度直方图" role="img"></canvas><figcaption>绿色通道 0 ~ 255 分布</figcaption></figure><figure class="figure-stage"><span class="figure-label">B 通道直方图</span><canvas id="hu-hist-b" aria-label="B 通道灰度直方图" role="img"></canvas><figcaption>蓝色通道 0 ~ 255 分布</figcaption></figure></div><div class="result-strip" id="hu-info" aria-live="polite"></div>`);
 
     let customImg = null;
     let serial = 0;
 
-    function renderImage(im, nameLabel) {
-      const counts = C.histogram(im.gray);
-      const N = im.gray.length;
-      const mode = value(root, 'hu-mode');
-      const vals = mode === 'prob' ? counts.map(c => c / N) : counts;
-      const peak = Math.max(mode === 'prob' ? 0.005 : 1, ...vals);
+    function detectColor(rgb, nPixels) {
+      let colorfulCount = 0;
+      const stride = Math.max(1, Math.floor(nPixels / 8000));
+      for (let i = 0; i < nPixels; i += stride) {
+        const o = i * 4;
+        const diff = Math.abs(rgb[o] - rgb[o + 1]) + Math.abs(rgb[o + 1] - rgb[o + 2]);
+        if (diff > 6) {
+          colorfulCount++;
+          if (colorfulCount >= 12) return true;
+        }
+      }
+      return false;
+    }
 
-      paint(g(root, 'hu-orig'), im.rgb, im.w, im.h, null, true);
+    function drawSingleHistogram(cv, vals, isProb, targetW, targetH, barColor = '#176d67', sharedMax = null) {
+      const cw = 460;
+      const ratio = C.clamp(targetH / Math.max(1, targetW), 0.56, 0.92);
+      const ch = Math.round(cw * ratio);
+      cv.width = cw;
+      cv.height = ch;
+      const ctx = cv.getContext('2d');
+      const left = 46, right = 14, top = 16, bottom = 28;
+      const W = cw - left - right, H = ch - top - bottom;
+      ctx.fillStyle = '#fbfcfa';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(left, top, W, H);
+      ctx.strokeStyle = '#d5ded8';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(left, top, W, H);
+
+      const hi = (sharedMax ?? Math.max(isProb ? 0.005 : 1, ...vals)) * 1.06;
+      const Y = v => top + H * (1 - Math.min(v, hi) / hi);
+
+      ctx.font = '10.5px Segoe UI, sans-serif';
+      ctx.fillStyle = '#6c7c74';
+      ctx.strokeStyle = '#edf2ee';
+      for (let j = 0; j <= 2; j++) {
+        const val = hi * j / 2;
+        const y = Y(val);
+        if (j === 1) {
+          ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(left + W, y); ctx.stroke();
+        }
+        const txt = isProb ? val.toFixed(3) : (val >= 10000 ? (val / 1000).toFixed(1) + 'k' : String(Math.round(val)));
+        ctx.textAlign = 'right';
+        ctx.fillText(txt, left - 5, y + 4);
+      }
+      ctx.textAlign = 'center';
+      for (const tick of [0, 128, 255]) {
+        const x = left + (tick / 255) * W;
+        ctx.fillText(String(tick), x, top + H + 15);
+      }
+
+      const bw = W / 256;
+      ctx.fillStyle = barColor;
+      for (let k = 0; k < 256; k++) {
+        const v = vals[k];
+        if (v <= 0) continue;
+        const y = Y(v), hBar = Math.max(0.8, top + H - y);
+        ctx.fillRect(left + k * bw, y, Math.max(1.05, bw * 0.96), hBar);
+      }
+    }
+
+    function drawPhotoshopRgbHistogram(cv, valsR, valsG, valsB, isProb, targetW, targetH, sharedMax) {
+      const cw = 460;
+      const ratio = C.clamp(targetH / Math.max(1, targetW), 0.56, 0.92);
+      const ch = Math.round(cw * ratio);
+      cv.width = cw;
+      cv.height = ch;
+      const ctx = cv.getContext('2d');
+      const left = 46, right = 14, top = 16, bottom = 28;
+      const W = cw - left - right, H = ch - top - bottom;
+
+      ctx.fillStyle = '#fbfcfa';
+      ctx.fillRect(0, 0, cw, ch);
+      // Dark Photoshop-style plot background so additive RGB screen blending produces true Yellow/Cyan/Magenta/White overlaps!
+      ctx.fillStyle = '#1b2327';
+      ctx.fillRect(left, top, W, H);
+
+      const hi = sharedMax * 1.06;
+      const Y = v => top + H * (1 - Math.min(v, hi) / hi);
+
+      ctx.strokeStyle = '#2d393f';
+      ctx.lineWidth = 1;
+      const yMid = Y(hi * 0.5);
+      ctx.beginPath(); ctx.moveTo(left, yMid); ctx.lineTo(left + W, yMid); ctx.stroke();
+
+      // Additive Screen blending across R, G, B histograms
+      const bw = W / 256;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(left, top, W, H);
+      ctx.clip();
+      ctx.globalCompositeOperation = 'screen';
+      const channels = [
+        [valsR, 'rgba(235, 58, 58, 0.90)'],
+        [valsG, 'rgba(42, 198, 94, 0.90)'],
+        [valsB, 'rgba(56, 130, 246, 0.92)'],
+      ];
+      for (const [arr, col] of channels) {
+        ctx.fillStyle = col;
+        for (let k = 0; k < 256; k++) {
+          const v = arr[k];
+          if (v <= 0) continue;
+          const y = Y(v), hBar = Math.max(0.8, top + H - y);
+          ctx.fillRect(left + k * bw, y, Math.max(1.15, bw * 1.02), hBar);
+        }
+      }
+      ctx.restore();
+
+      ctx.strokeStyle = '#c8d3cd';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(left, top, W, H);
+
+      ctx.font = '10.5px Segoe UI, sans-serif';
+      ctx.fillStyle = '#6c7c74';
+      for (let j = 0; j <= 2; j++) {
+        const val = hi * j / 2;
+        const y = Y(val);
+        const txt = isProb ? val.toFixed(3) : (val >= 10000 ? (val / 1000).toFixed(1) + 'k' : String(Math.round(val)));
+        ctx.textAlign = 'right';
+        ctx.fillText(txt, left - 5, y + 4);
+      }
+      ctx.textAlign = 'center';
+      for (const tick of [0, 128, 255]) {
+        const x = left + (tick / 255) * W;
+        ctx.fillText(String(tick), x, top + H + 15);
+      }
+    }
+
+    function renderImage(im, nameLabel) {
+      const N = im.gray.length;
+      const isColor = detectColor(im.rgb, N);
+      const isProb = value(root, 'hu-mode') === 'prob';
+
+      const row1 = g(root, 'hu-row1');
+      const origCard = g(root, 'hu-orig-card');
+      const rgbHistCard = g(root, 'hu-rgb-hist-card');
+      const row2 = g(root, 'hu-row2');
+      const row3 = g(root, 'hu-row3');
+
+      row1.className = isColor ? 'image-quad' : 'image-pair';
+      for (const el of [origCard, rgbHistCard, row2, row3]) {
+        el.hidden = !isColor;
+        el.style.display = isColor ? '' : 'none';
+      }
+
+      const grayCounts = C.histogram(im.gray);
+      const grayVals = isProb ? grayCounts.map(c => c / N) : grayCounts;
+
+      if (isColor) {
+        const chR = new Float64Array(N), chG = new Float64Array(N), chB = new Float64Array(N);
+        for (let i = 0; i < N; i++) {
+          chR[i] = im.rgb[i * 4];
+          chG[i] = im.rgb[i * 4 + 1];
+          chB[i] = im.rgb[i * 4 + 2];
+        }
+        const cR = C.histogram(chR), cG = C.histogram(chG), cB = C.histogram(chB);
+        const vR = isProb ? cR.map(c => c / N) : cR;
+        const vG = isProb ? cG.map(c => c / N) : cG;
+        const vB = isProb ? cB.map(c => c / N) : cB;
+        const sharedMax = Math.max(isProb ? 0.005 : 1, ...vR, ...vG, ...vB);
+
+        paint(g(root, 'hu-orig'), im.rgb, im.w, im.h, null, true);
+        drawPhotoshopRgbHistogram(g(root, 'hu-rgb-hist'), vR, vG, vB, isProb, im.w, im.h, sharedMax);
+        paint(g(root, 'hu-ch-r'), chR, im.w, im.h, null, false);
+        paint(g(root, 'hu-ch-g'), chG, im.w, im.h, null, false);
+        paint(g(root, 'hu-ch-b'), chB, im.w, im.h, null, false);
+        drawSingleHistogram(g(root, 'hu-hist-r'), vR, isProb, im.w, im.h, '#d64242', sharedMax);
+        drawSingleHistogram(g(root, 'hu-hist-g'), vG, isProb, im.w, im.h, '#249650', sharedMax);
+        drawSingleHistogram(g(root, 'hu-hist-b'), vB, isProb, im.w, im.h, '#2e6dc4', sharedMax);
+
+        g(root, 'hu-gray-label').textContent = '灰度化图像';
+        g(root, 'hu-gray-cap').textContent = '0.299R + 0.587G + 0.114B';
+        g(root, 'hu-hist-label').textContent = '灰度化图像的直方图';
+      } else {
+        g(root, 'hu-gray-label').textContent = '输入灰度图像';
+        g(root, 'hu-gray-cap').textContent = '图像本身即为单通道灰度图';
+        g(root, 'hu-hist-label').textContent = '灰度直方图';
+      }
+
       paint(g(root, 'hu-gray'), im.gray, im.w, im.h, null, false);
-      chart(
-        g(root, 'hu-hist'),
-        [{values: vals, label: mode === 'prob' ? '归一化概率 p(rₖ)' : '像素频数 h(rₖ)', color: '#176d67'}],
-        {bars: true, max: peak, xEnd: 255}
-      );
+      drawSingleHistogram(g(root, 'hu-hist'), grayVals, isProb, im.w, im.h, '#176d67');
+      g(root, 'hu-hist-cap').textContent = isProb
+        ? '纵轴：归一化概率 p(rₖ)'
+        : '纵轴：像素频数 h(rₖ)';
 
       let minV = 255, maxV = 0, sum = 0;
       for (let i = 0; i < N; i++) {
@@ -284,7 +456,7 @@ root.registerSpatialLabs = function ({
             : '明暗分布较宽广（对比度良好）';
 
       g(root, 'hu-info').textContent =
-        `当前图像：${nameLabel}（处理尺寸 ${im.w}×${im.h} = ${N} 像素）｜灰度范围 [${Math.round(minV)}, ${Math.round(maxV)}]，均值 μ = ${fmt(mean, 1)}，标准差 σ = ${fmt(std, 1)}｜直方图特征：${diag}。`;
+        `当前图像：${nameLabel}（识别为${isColor ? '彩色图，已分三行展示 RGB 混叠直方图、灰度化及 R/G/B 单通道分解' : '灰度图，直接展示原图与灰度直方图'}｜尺寸 ${im.w}×${im.h} = ${N} 像素）｜灰度范围 [${Math.round(minV)}, ${Math.round(maxV)}]，均值 μ = ${fmt(mean, 1)}，标准差 σ = ${fmt(std, 1)}（${diag}）。`;
       root.dataset.ready = 'true';
     }
 
@@ -578,21 +750,20 @@ root.registerSpatialLabs = function ({
   };
 
   initializers['arithmetic-lab'] = async section => {
-    const root = mount(section, `<div class="image-pair">${figure('blend-a','图像 A')}${figure('blend-b','图像 B')}</div><div class="controls">${select('blend-mode','混合方式',[['constant','常数权重'],['gradient','横向渐变遮罩'],['multiply','正片叠底']],'gradient')}${range('blend-weight','A 的权重 / 遮罩位置',0,1,.05,.5)}</div><div class="image-pair">${figure('blend-mask','遮罩 m（白色取 A，黑色取 B）')}${figure('blend-out','实时混合结果')}</div><div class="result-strip" id="blend-info"></div>`);
+    const root = mount(section, `<div class="image-pair">${figure('blend-a','图像 A')}${figure('blend-b','图像 B')}</div><div class="controls">${select('blend-mode','混合方式（从简到繁）',[['constant','常数权重'],['gradient','横向渐变遮罩']],'constant')}${range('blend-weight','A 的权重 / 遮罩位置',0,1,.05,.5)}</div><div class="image-pair">${figure('blend-mask','权重遮罩 m（白色 = 1 取 A，黑色 = 0 取 B）')}${figure('blend-out','实时线性混合结果')}</div><div class="result-strip" id="blend-info"></div>`);
     const [a, b] = await Promise.all([imageData('blendA'), imageData('blendB')]);
     paint(g(root, 'blend-a'), a.rgb, a.w, a.h, null, true);
     paint(g(root, 'blend-b'), b.rgb, b.w, b.h, null, true);
     function update() {
       const mode = value(root, 'blend-mode'), weight = num(root, 'blend-weight'), out = new Float64Array(a.rgb.length), mask = new Float64Array(a.gray.length);
-      $('[data-control]', root).hidden = mode === 'multiply';
       for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) {
-        let i = y * a.w + x, m = mode === 'gradient' ? C.clamp(1 - x / (a.w - 1) + 2 * (weight - .5), 0, 1) : weight;
-        mask[i] = mode === 'multiply' ? 255 : m * 255;
-        for (let c = 0; c < 3; c++) out[i * 4 + c] = mode === 'multiply' ? a.rgb[i * 4 + c] * b.rgb[i * 4 + c] / 255 : m * a.rgb[i * 4 + c] + (1 - m) * b.rgb[i * 4 + c];
+        const i = y * a.w + x, m = mode === 'gradient' ? C.clamp(1 - x / (a.w - 1) + 2 * (weight - .5), 0, 1) : weight;
+        mask[i] = m * 255;
+        for (let c = 0; c < 3; c++) out[i * 4 + c] = m * a.rgb[i * 4 + c] + (1 - m) * b.rgb[i * 4 + c];
       }
       paint(g(root, 'blend-mask'), mask, a.w, a.h);
       paint(g(root, 'blend-out'), out, a.w, a.h, null, true);
-      g(root, 'blend-info').textContent = `${mode==='multiply'?'逐通道正片叠底 C = AB/255，此模式不使用遮罩；白色遮罩仅作为全权重提示。':mode==='gradient'?'空间渐变混合 C = m(x)A + [1−m(x)]B；m(x) = clip(1−x/(W−1)+2(t−0.5), 0, 1)，当前 t = '+weight+'。':'常数权重线性混合 C = '+weight+'A + '+fmt(1-weight)+'B。'} 混合直接作用于两幅图像的 R、G、B 通道。`;
+      g(root, 'blend-info').textContent = `${mode==='gradient'?'空间渐变混合 C = m(x)A + [1−m(x)]B；m(x) = clip(1−x/(W−1)+2(t−0.5), 0, 1)，当前位置参数 t = '+weight+'。':'常数权重线性混合 C = '+weight+'A + '+fmt(1-weight)+'B。'} 混合直接逐像素作用于 R、G、B 三个通道。`;
       root.dataset.ready = 'true';
     }
     onControls(root, update);
@@ -682,7 +853,7 @@ root.registerSpatialLabs = function ({
   };
 
   initializers['smoothing-lab'] = async section => {
-    const root = mount(section, `<div class="controls">${select('smooth-image','测试图像',[['cat','含噪小猫图像'],['board','含椒盐噪声电路板'],['test','综合分辨率测试图']],'cat')}${select('smooth-mode','滤波方法',[['median','中值'],['mean','均值 / 盒式'],['gaussian','高斯'],['min','最小值'],['max','最大值'],['bilateral','双边〔拓展〕']],'median')}${select('smooth-size','窗口大小',[['3','3×3'],['5','5×5'],['7','7×7'],['9','9×9']],'3')}</div><div class="controls">${range('smooth-sigma','空间 σ',.4,4,.1,1)}${range('smooth-range','灰度 σ（0–255单位）',5,100,1,30)}</div><div class="image-pair">${figure('smooth-in','输入图像','点击图像，可查看该像素的局部计算。')}${figure('smooth-out','实时滤波结果','默认对称扩展（重复端点）。')}</div><div class="source-credit" id="smooth-credit"></div><div class="result-strip" id="smooth-info" aria-live="polite"></div><div class="calc" id="smooth-local"></div>`);
+    const root = mount(section, `<div class="controls">${select('smooth-image','测试图像',[['cat','含噪小猫图像'],['board','含椒盐噪声电路板'],['test','综合分辨率测试图']],'cat')}${select('smooth-mode','滤波方法（从简到繁）',[['mean','均值 / 盒式'],['gaussian','高斯'],['median','中值'],['min','最小值'],['max','最大值'],['bilateral','双边〔拓展〕']],'mean')}${select('smooth-size','窗口大小',[['3','3×3'],['5','5×5'],['7','7×7'],['9','9×9']],'3')}</div><div class="controls">${range('smooth-sigma','空间 σ',.4,4,.1,1)}${range('smooth-range','灰度 σ（0–255单位）',5,100,1,30)}</div><div class="image-pair">${figure('smooth-in','输入图像','点击图像，可查看该像素的局部计算。')}${figure('smooth-out','实时滤波结果','默认对称扩展（重复端点）。')}</div><div class="source-credit" id="smooth-credit"></div><div class="result-strip" id="smooth-info" aria-live="polite"></div><div class="calc" id="smooth-local"></div>`);
     let im, point, serial = 0;
     async function update() {
       const id = ++serial, loaded = await imageData(value(root, 'smooth-image'), 360);
