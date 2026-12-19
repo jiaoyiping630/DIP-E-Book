@@ -42,7 +42,7 @@ cp('10','0','ch10-intro','图像分割导读','从像素阵列到目标区域 ·
 </figure>
 
 <h2 data-block-id="b-ch10-intro-story">两条路线各自解决什么痛点？</h2>
-<p data-block-id="b-ch10-intro-p1"><strong>在“不连续性（边缘）”路线上</strong>，核心目标是<strong>“既要边缘定位准、线条细，又要抗噪声、不断裂”</strong>：<a href="#point-line">10.1 节</a>从灰度跳变的一二阶差分特征出发，给出孤立点与特定方向细线的检测模板；<a href="#edge-detectors">10.2 节</a>重点介绍一阶梯度边缘检测（Roberts、Prewitt、Sobel），看清为什么仅靠梯度加单一阈值难以兼顾细边缘与连续性，进而引出融合平滑降噪、边缘细化与高低双阈值连接的 <strong>Canny 边缘检测算法</strong>；<a href="#log-dog">10.3 节</a>补充先平滑再找二阶过零点的二阶边缘检测思路；当遮挡或噪声使检出的边缘断成零散点时，<a href="#hough">10.4 节</a>通过参数空间投票的 <strong>Hough 变换</strong>将共线边缘点重新连接为完整直线。</p>
+<p data-block-id="b-ch10-intro-p1"><strong>在“不连续性（边缘）”路线上</strong>，核心目标是<strong>“既要边缘定位准、线条细，又要抗噪声、不断裂”</strong>：<a href="#point-line">10.1 节</a>从灰度跳变的一二阶差分特征出发，给出孤立点与特定方向细线的检测核；<a href="#edge-detectors">10.2 节</a>重点介绍一阶梯度边缘检测（Roberts、Prewitt、Sobel），看清为什么仅靠梯度加单一阈值难以兼顾细边缘与连续性，进而引出融合平滑降噪、边缘细化与高低双阈值连接的 <strong>Canny 边缘检测算法</strong>；<a href="#log-dog">10.3 节</a>补充先平滑再找二阶过零点的二阶边缘检测思路；当遮挡或噪声使检出的边缘断成零散点时，<a href="#hough">10.4 节</a>通过参数空间投票的 <strong>Hough 变换</strong>将共线边缘点重新连接为完整直线。</p>
 <p data-block-id="b-ch10-intro-p2"><strong>在“相似性（区域）”路线上</strong>，核心矛盾是<strong>“非均匀光照与目标相互粘连”</strong>：如果背景照明均匀、直方图双峰分明，<a href="#thresholding">10.5 节</a>的<strong>Otsu 算法</strong>无需任何人工初值就能直接算出使类间方差最大（等价于类内方差最小）的最优全局阈值 $T^*$；一旦遇到浓重阴影文稿导致全局单阈值彻底失效，改用基于邻域均值的<strong>局部自适应阈值</strong>即可迎刃而解。更进一步，倘若二值化后前景虽然干净分离出来，但好几颗米粒或细胞紧紧挨擦连成了一整块怎么办？<a href="#watershed">10.6 节</a>引入<strong>负距离变换与标记控制分水岭</strong>，精准在颗粒颈部筑起单像素分水坝将粘连目标切开；<a href="#region-growing">10.7 节</a>最后介绍结合空间邻接约束的种子区域生长与四叉树分裂合并。</p>
 
 <h2 data-block-id="b-ch10-intro-goals">本章核心掌握目标</h2>
@@ -80,11 +80,11 @@ cp('10','1','point-line','孤立点与线检测','灰度不连续性 · 一二�
 </ul>
 
 <h2 data-block-id="b-8594bf007eb94424">孤立点检测与四方向线检测核</h2>
-<p data-block-id="b-2b3ef427dd324f93">检测<strong>孤立点</strong>直接使用第 3 章学过的各向同性二阶导数——拉普拉斯核（例如中心为 $-8$、周围 8 邻域全为 $1$ 的模板），并对响应绝对值设置门限 $|R(x,y)| \ge T$。在均匀背景中，模板系数之和为 $0$ 故输出为 $0$；唯有极小尺寸的突兀亮点或暗孔（如涡轮叶片 X 射线片中的微小气孔缺陷）会激发出远超门限的尖峰。</p>
+<p data-block-id="b-2b3ef427dd324f93">检测<strong>孤立点</strong>直接使用第 3-2 章学过的各向同性二阶导数——拉普拉斯核（例如中心为 $-8$、周围 8 邻域全为 $1$ 的滤波核），并对响应绝对值设置门限 $|R(x,y)| \ge T$。在均匀背景中，核内系数之和为 $0$ 故输出为 $0$；唯有极小尺寸的突兀亮点或暗孔（如涡轮叶片 X 射线片中的微小气孔缺陷）会激发出远超门限的尖峰。</p>
 ${cf('b-3c1b37e86597464c','C10-1-015-00','利用拉普拉斯响应与阈值检测涡轮叶片 X 射线图像中的孤立气孔缺陷')}
-<p data-block-id="b-267abf34aecb4d1a">若要检测特定朝向的单像素宽<strong>细线</strong>，则把二阶差分的思想做成各向异性模板：沿目标直线方向赋予正权重 $2$，在两侧平行邻居赋予负权重 $-1$（模板总和仍为 $0$）。工程上常用水平、$+45^\circ$、垂直、$-45^\circ$ 四组 $3 \times 3$ 线检测核。例如用水平核 $[-1,-1,-1;\; 2,2,2;\; -1,-1,-1]$ 扫过一条水平亮线（中间行灰度为 $5$、上下行为 $0$），乘加响应高达 $2\times(5+5+5) = 30$；若落到值为 $5$ 的均匀块上，正负抵消响应严格为 $0$。在下方实验中点击建筑图像的水平檐线、竖直窗框与平坦墙面，逐项核对九个位置的乘加贡献：</p>
-${formula('b-ch10-line-kernels',H`W_{\text{水平}} = \begin{bmatrix} -1 & -1 & -1 \\ 2 & 2 & 2 \\ -1 & -1 & -1 \end{bmatrix},\quad W_{+45^\circ} = \begin{bmatrix} -1 & -1 & 2 \\ -1 & 2 & -1 \\ 2 & -1 & -1 \end{bmatrix},\quad W_{\text{垂直}} = \begin{bmatrix} -1 & 2 & -1 \\ -1 & 2 & -1 \\ -1 & 2 & -1 \end{bmatrix},\quad W_{-45^\circ} = \begin{bmatrix} 2 & -1 & -1 \\ -1 & 2 & -1 \\ -1 & -1 & 2 \end{bmatrix}`,'四方向 3×3 线检测模板：每个核内所有系数之和均为 0，平坦区域响应恒为 0，仅在与正权重走向一致的单像素细线上产生强极值。')}
-${lab('line-response-lab','方向线核的九项乘加','在建筑图像上选取水平线、竖直线和均匀区域，切换四个方向模板核对响应来源。')}
+<p data-block-id="b-267abf34aecb4d1a">若要检测特定朝向的单像素宽<strong>细线</strong>，则把二阶差分的思想做成各向异性滤波核：沿目标直线方向赋予正权重 $2$，在两侧平行邻居赋予负权重 $-1$（核系数总和仍为 $0$）。工程上常用水平、$+45^\circ$、垂直、$-45^\circ$ 四组 $3 \times 3$ 线检测核。例如用水平核 $[-1,-1,-1;\; 2,2,2;\; -1,-1,-1]$ 扫过一条水平亮线（中间行灰度为 $5$、上下行为 $0$），乘加响应高达 $2\times(5+5+5) = 30$；若落到值为 $5$ 的均匀块上，正负抵消响应严格为 $0$。在下方实验中点击建筑图像的水平檐线、竖直窗框与平坦墙面，逐项核对九个位置的乘加贡献：</p>
+${formula('b-ch10-line-kernels',H`W_{\text{水平}} = \begin{bmatrix} -1 & -1 & -1 \\ 2 & 2 & 2 \\ -1 & -1 & -1 \end{bmatrix},\quad W_{+45^\circ} = \begin{bmatrix} -1 & -1 & 2 \\ -1 & 2 & -1 \\ 2 & -1 & -1 \end{bmatrix},\quad W_{\text{垂直}} = \begin{bmatrix} -1 & 2 & -1 \\ -1 & 2 & -1 \\ -1 & 2 & -1 \end{bmatrix},\quad W_{-45^\circ} = \begin{bmatrix} 2 & -1 & -1 \\ -1 & 2 & -1 \\ -1 & -1 & 2 \end{bmatrix}`,'四方向 3×3 线检测核：每个核内所有系数之和均为 0，平坦区域响应恒为 0，仅在与正权重走向一致的单像素细线上产生强极值。')}
+${lab('line-response-lab','方向线核的九项乘加','在建筑图像上选取水平线、竖直线和均匀区域，切换四个方向线检测核核对响应来源。')}
 ${codeExample('b-ch10-point-line-core', {
   title: 'MATLAB 中的孤立点与方向细线检测',
   matlab: {
@@ -104,13 +104,13 @@ cp('10','2','edge-detectors','一阶边缘检测与 Canny 算法','二维梯度�
 <p data-block-id="b-48933804ee624b83">在二维连续图像 $f(x,y)$ 中，描述灰度局部变化率与方向的主力工具是<strong>梯度向量（Gradient）</strong>：</p>
 ${formula('b-3fe0a68a161f4787',H`\nabla f = \begin{bmatrix} g_x \\ g_y \end{bmatrix} = \begin{bmatrix} \partial f / \partial x \\ \partial f / \partial y \end{bmatrix},\qquad M(x,y) = \sqrt{g_x^2 + g_y^2},\qquad \alpha(x,y) = \operatorname{atan2}(g_y, g_x)`)}
 <p data-block-id="ch10-1-grad-dir">这里有两个初学者最容易混淆但至关重要的几何事实：第一，梯度幅值 $M(x,y)$（工程上有时用 $|g_x| + |g_y|$ 近似以加速计算）反映边缘强弱，具有旋转不变性；第二，梯度角 $\alpha(x,y)$ 指向<strong>灰度增长最快的法线方向</strong>，它与边缘本身的切线走向<strong>互相垂直（相差 $90^\circ$）</strong>——例如一条竖直的左暗右亮边界，边缘走向是竖直的，而梯度向量水平向右（$g_x > 0, g_y = 0$）。</p>
-<p data-block-id="b-b88b96785e954cda">离散图像中近似计算 $(g_x, g_y)$ 的模板从简到繁可分为四组：最基础的<strong>水平/垂直简单差分</strong>直接取相邻两像素相减，完全没有跨行或跨列平均；<strong>Roberts 交叉算子</strong>采用 $2 \times 2$ 对角差分，对 $\pm 45^\circ$ 斜边灵敏但同样缺乏抗噪能力；<strong>Prewitt 算子</strong>采用 $3 \times 3$ 模板（一个方向做中心差分求导、正交方向以 $[1, 1, 1]^T$ 等权平均），把“求导”与“正交平滑”结合起来；<strong>Sobel 算子</strong>进一步将正交方向的平滑权重改为 $[1, 2, 1]^T$，赋予中心行/列更高权重以抑制局部噪声并改善方向响应一致性。当图像含有较强噪声或细密背景纹理（如屋顶瓦片、砖墙灰缝）时，求导前仍需先做一次高斯低通平滑，否则微小的随机起伏也会被差分放大成满屏伪边缘。</p>
+<p data-block-id="b-b88b96785e954cda">离散图像中近似计算 $(g_x, g_y)$ 的滤波核从简到繁可分为四组：最基础的<strong>水平/垂直简单差分</strong>直接取相邻两像素相减，完全没有跨行或跨列平均；<strong>Roberts 交叉算子</strong>采用 $2 \times 2$ 对角差分，对 $\pm 45^\circ$ 斜边灵敏但同样缺乏抗噪能力；<strong>Prewitt 算子</strong>采用 $3 \times 3$ 滤波核（一个方向做中心差分求导、正交方向以 $[1, 1, 1]^T$ 等权平均），把“求导”与“正交平滑”结合起来；<strong>Sobel 算子</strong>进一步将正交方向的平滑权重改为 $[1, 2, 1]^T$，赋予中心行/列更高权重以抑制局部噪声并改善方向响应一致性。当图像含有较强噪声或细密背景纹理（如屋顶瓦片、砖墙灰缝）时，求导前仍需先做一次高斯低通平滑，否则微小的随机起伏也会被差分放大成满屏伪边缘。</p>
 ${formula('b-ch10-grad-matrices',H`\begin{aligned}
 &\text{水平/垂直差分：} && D_x = \begin{bmatrix} -1 & 1 \end{bmatrix},\quad D_y = \begin{bmatrix} -1 \\ 1 \end{bmatrix} \\[6pt]
 &\text{Roberts：} && G_x = \begin{bmatrix} -1 & 0 \\ 0 & 1 \end{bmatrix},\quad G_y = \begin{bmatrix} 0 & -1 \\ 1 & 0 \end{bmatrix} \\[6pt]
 &\text{Prewitt：} && G_x = \begin{bmatrix} -1 & 0 & 1 \\ -1 & 0 & 1 \\ -1 & 0 & 1 \end{bmatrix},\quad G_y = \begin{bmatrix} -1 & -1 & -1 \\ 0 & 0 & 0 \\ 1 & 1 & 1 \end{bmatrix} \\[6pt]
 &\text{Sobel：}   && S_x = \begin{bmatrix} -1 & 0 & 1 \\ -2 & 0 & 2 \\ -1 & 0 & 1 \end{bmatrix},\quad S_y = S_x^T = \begin{bmatrix} -1 & -2 & -1 \\ 0 & 0 & 0 \\ 1 & 2 & 1 \end{bmatrix}
-\end{aligned}`,'四组一阶离散梯度模板：水平梯度核 Gₓ / Sₓ 检测列间灰度跳变（竖直边缘），垂直梯度核 Gᵧ / Sᵧ 检测行间灰度跳变（水平边缘）；Roberts 则沿 ±45° 对角方向求差。')}
+\end{aligned}`,'四组一阶离散梯度核：水平梯度核 Gₓ / Sₓ 检测列间灰度跳变（竖直边缘），垂直梯度核 Gᵧ / Sᵧ 检测行间灰度跳变（水平边缘）；Roberts 则沿 ±45° 对角方向求差。')}
 ${codeExample('b-second-line-core', {
   title: 'Sobel 梯度卷积与边缘强度计算',
   matlab: {
@@ -249,12 +249,12 @@ ${lab('log-dog-lab','Marr-Hildreth 零交叉实验：平滑尺度 σ 与跨零�
 ${formula('b-d5fedd56945b448a',H`(f * G_\sigma) * L = f * (G_\sigma * L) \;\Longleftrightarrow\; \nabla^2(G_\sigma * f) = (\nabla^2 G_\sigma) * f`)}
 <p data-block-id="b-ch10-log-deriv-lead">对二维高斯函数 $G_\sigma(x,y) = \exp\!\bigl(-\frac{x^2+y^2}{2\sigma^2}\bigr)$（或带归一化系数 $\frac{1}{2\pi\sigma^2}$）分别求关于 $x$ 与 $y$ 的二阶偏导并相加，即可得到 LoG 核的解析公式：</p>
 ${formula('b-ch10-log-formula',H`\nabla^2 G_\sigma(x,y) = \frac{\partial^2 G_\sigma}{\partial x^2} + \frac{\partial^2 G_\sigma}{\partial y^2} = \left(\frac{x^2 + y^2 - 2\sigma^2}{\sigma^4}\right) e^{-\frac{x^2 + y^2}{2\sigma^2}}`,'当 r² = x² + y² = 2σ² 时恰好为零，故中心主瓣的过零圆直径严格等于 2√2 σ；核内所有系数积分总和严格为 0。')}
-<p data-block-id="b-482e36420b6c4922">将 $-\nabla^2 G_\sigma(x,y)$ 绘制成三维曲面，中心高耸成尖顶、外围环绕一圈下凹负槽，形状酷似一顶<strong>墨西哥草帽（Mexican Hat）</strong>，具有完美的各向同性（旋转不变）特征。下图同屏展示了 LoG 的三维草帽曲面、二维灰度核、过零宽度为 $2\sqrt{2}\sigma$ 的一维剖面，以及最经典的 $5\times 5$ 离散近似模板（中心为 <code>16</code>，周围负权重之和为 <code>−16</code>，总和严格为 <code>0</code>）：</p>
-${cf('b-ch10-log-mexican-hat','log-mexican-hat','高斯拉普拉斯（LoG）的经典四视图：三维“墨西哥草帽”曲面、二维灰度核、过零直径 2√2 σ 剖面与 5×5 离散整数近似模板')}
-${callout('b-ch10-log-sep-note','LoG 核能否写成单个可分离外积？','二维高斯核 $G_\sigma(x,y)=g(x)g(y)$ 本身秩为 1、完全可分离；但它的拉普拉斯 $\\nabla^2 G_\sigma(x,y) = g^{\\prime\\prime}(x)g(y) + g(x)g^{\\prime\\prime}(y)$ 是<strong>两项</strong>可分离核之和（矩阵秩为 2），因此<strong>不能</strong>拆成单一的一维列核与行核外积。不过在工程上仍可分别做两次 1D 可分离卷积再相加，相比直接 $n\\times n$ 二维卷积仍能节省约 $n/4$ 倍运算量。')}
+<p data-block-id="b-482e36420b6c4922">将 $-\nabla^2 G_\sigma(x,y)$ 绘制成三维曲面，中心高耸成尖顶、外围环绕一圈下凹负槽，形状酷似一顶<strong>墨西哥草帽（Mexican Hat）</strong>，具有完美的各向同性（旋转不变）特征。下图同屏展示了 LoG 的三维草帽曲面、二维灰度核、过零宽度为 $2\sqrt{2}\sigma$ 的一维剖面，以及最经典的 $5\times 5$ 离散近似核（中心为 <code>16</code>，周围负权重之和为 <code>−16</code>，总和严格为 <code>0</code>）：</p>
+${cf('b-ch10-log-mexican-hat','log-mexican-hat','高斯拉普拉斯（LoG）的经典四视图：三维“墨西哥草帽”曲面、二维灰度核、过零直径 2√2 σ 剖面与 5×5 离散整数近似核')}
+${quiz('log-separable','二维高斯核 G_σ(x, y) = g(x)g(y) 本身是秩为 1 的可分离滤波核。对它求拉普拉斯导数得到的二维高斯拉普拉斯（LoG）核 ∇²G_σ(x, y)，能否拆成单个一维列核与单个一维行核的外积？',['可以，仍然能拆成单个列核与单个行核的外积','不能，因为 ∇²G_σ(x, y) = g″(x)g(y) + g(x)g″(y) 是两项可分离核之和（矩阵秩为 2），不可作为单个核分离'],1,'由偏导法则可知二维 LoG 等于两项秩 1 可分离矩阵之和，合成后的单个二维核矩阵秩为 2，无法写为单列乘单行（不过工程上仍可利用卷积分配律拆成两路一维可分离卷积再相加来加速计算）。')}
 
 <h2 data-block-id="b-ch10-dog-heading">3. 高斯差分（DoG）：用双高斯相减精准逼近 LoG</h2>
-<p data-block-id="b-f6863ec2fcb84ddd">在神经视觉生理学（如哺乳动物视网膜神经节细胞的中心兴奋—周边抑制感受野）以及多尺度特征提取（如第 11.5 节的 SIFT 金字塔）中，连二阶偏导核都可以省去——只需用两个不同标准差 $\sigma_1 < \sigma_2$ 的二维归一化高斯核直接相减，便构成<strong>高斯差分（Difference of Gaussians, DoG）</strong>：</p>
+<p data-block-id="b-f6863ec2fcb84ddd">在神经视觉生理学（如哺乳动物视网膜神经节细胞的中心兴奋—周边抑制感受野）以及多尺度图像特征分析中，连二阶偏导核都可以省去——只需用两个不同标准差 $\sigma_1 \lt \sigma_2$ 的二维归一化高斯核直接相减，便构成<strong>高斯差分（Difference of Gaussians, DoG）</strong>：</p>
 ${formula('b-ch10-dog-formula',H`D_G(x,y) = G_{\sigma_1}(x,y) - G_{\sigma_2}(x,y) = \frac{1}{2\pi\sigma_1^2} e^{-\frac{x^2+y^2}{2\sigma_1^2}} - \frac{1}{2\pi\sigma_2^2} e^{-\frac{x^2+y^2}{2\sigma_2^2}}`)}
 <p data-block-id="b-ch10-dog-match">两个同心高斯钟形相减，中心窄高高斯减去宽矮高斯呈正峰、外围反被宽高斯超出呈负环，天然也是一顶“墨西哥草帽”！令 $D_G(x,y) = 0$ 可解出其过零圆半径满足 $r_0^2 = 2\sigma_{\mathrm{eq}}^2$，从而给出 DoG 与 LoG 过零点精确对齐的等效尺度关系：</p>
 ${formula('b-ch10-dog-sigma-eq',H`\sigma_{\mathrm{eq}}^2 = \frac{\sigma_1^2\,\sigma_2^2}{\sigma_2^2 - \sigma_1^2}\ln\!\left(\frac{\sigma_2^2}{\sigma_1^2}\right)`,'当尺度比 k = σ₂ / σ₁ 取经典值 1.6（或趋近于 1）时，归一化后的 DoG 曲线与等效尺度 −∇²G 几乎完全重合。')}

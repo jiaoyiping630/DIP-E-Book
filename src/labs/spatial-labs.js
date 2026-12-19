@@ -781,6 +781,234 @@ root.registerSpatialLabs = function ({
     }).join('')}</div>`;
   }
 
+  // 3-2.1 节首引入实验：3×3 区域平均点击验算与全图滑窗扫描动画
+  initializers['sliding-avg-lab'] = async section => {
+    if (section._swStop) section._swStop();
+    const base = await imageData('ch3-2-landscape-sp', 42);
+    const w = base.w, h = base.h, N = w * h, cell = 10;
+    const src = Float64Array.from(base.gray);
+    // 在低分辨率网格上植入固定位置的可点选椒盐噪点（含白盐粒 255 与黑胡椒 0），方便学生点击核对
+    const noiseSeeds = [
+      [11, 4, 0], [21, 3, 0], [29, 5, 255], [7, 9, 255], [18, 10, 0],
+      [34, 9, 255], [14, 15, 255], [24, 14, 255], [31, 16, 0], [9, 19, 255],
+      [20, 20, 0], [27, 21, 255], [16, 24, 255], [35, 23, 0]
+    ];
+    for (const [nx, ny, nv] of noiseSeeds) {
+      if (nx < w && ny < h) src[ny * w + nx] = nv;
+    }
+    const outExact = new Float64Array(N);
+    const outByte = new Uint8Array(N);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let s = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) s += C.sample(src, w, h, x + dx, y + dy, 'replicate');
+        }
+        outExact[y * w + x] = s / 9;
+        outByte[y * w + x] = C.byte(s / 9);
+      }
+    }
+
+    const root = mount(section,
+      `<div class="step-controls" style="justify-content:space-between;margin:0 0 14px">` +
+        `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">` +
+          `<button type="button" id="sw-play" class="primary">▶ 播放滑窗计算动画</button>` +
+          `<button type="button" id="sw-step">单步滑移 →</button>` +
+          `<button type="button" id="sw-finish">显示完整结果</button>` +
+        `</div>` +
+        `<span id="sw-progress"></span>` +
+      `</div>` +
+      `<div class="image-pair">` +
+        `${figure('sw-in', '含噪输入图像（点击任意像素移动 3×3 窗口）', '橙框为当前 3×3 邻域窗口，青色内框为中心像素。')}` +
+        `${figure('sw-out', '3×3 区域平均滤波结果（点击像素亦可反查）', '橙框标示当前窗口算出的对应输出像素位置。')}` +
+      `</div>` +
+      `<div class="source-credit" id="sw-credit"></div>` +
+      `<div class="matrix-area" style="margin-top:10px">` +
+        `<div class="matrix-block"><div class="matrix-caption" id="sw-win-cap">当前 3×3 邻域像素值</div><div id="sw-win-grid"></div></div>` +
+        `<span class="matrix-arrow">×</span>` +
+        `<div class="matrix-block"><div class="matrix-caption">均值卷积核 w（全 1/9）</div><div id="sw-kernel-grid"></div></div>` +
+        `<span class="matrix-arrow">→</span>` +
+        `<div class="matrix-block" style="max-width:400px;text-align:left"><div class="matrix-caption">逐项相乘求和（等价于 9 像素算术平均）</div><div class="calc" id="sw-calc" aria-live="polite"></div></div>` +
+      `</div>` +
+      `<div class="result-strip" id="sw-info"></div>`
+    );
+
+    g(root, 'sw-kernel-grid').innerHTML = `<div class="matrix" style="grid-template-columns:repeat(3,1fr)">${Array(9).fill('<span class="nonzero" title="1/9 ≈ 0.1111">1/9</span>').join('')}</div>`;
+
+    const cvIn = g(root, 'sw-in'), cvOut = g(root, 'sw-out'), playBtn = g(root, 'sw-play');
+    cvIn.width = cvOut.width = w * cell;
+    cvIn.height = cvOut.height = h * cell;
+    cvIn.classList.add('clickable');
+    cvOut.classList.add('clickable');
+    g(root, 'sw-credit').textContent = credit(base);
+
+    // 默认选中湖面上一颗白盐噪点 (24, 14)，直观展示孤立亮点如何被周围 8 个暗邻居拉平
+    let px = Math.min(24, w - 2), py = Math.min(14, h - 2);
+    let filledCount = N; // N 表示右图已完整显示；动画进行中为当前已算完像素数 (1..N)
+    let animId = null, lastTs = 0, acc = 0;
+
+    function stopAnim() {
+      if (animId !== null) {
+        cancelAnimationFrame(animId);
+        animId = null;
+      }
+      if (playBtn) playBtn.textContent = filledCount < N ? '▶ 继续滑窗动画' : '▶ 播放滑窗计算动画';
+    }
+    section._swStop = stopAnim;
+
+    function drawGridCanvas(cv, arr, limit, markX, markY, showWindow) {
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#edf2ee';
+      ctx.fillRect(0, 0, w * cell, h * cell);
+      for (let i = 0; i < N; i++) {
+        const x = i % w, y = Math.floor(i / w);
+        if (i < limit) {
+          const v = C.byte(arr[i]);
+          ctx.fillStyle = `rgb(${v},${v},${v})`;
+          ctx.fillRect(x * cell, y * cell, cell, cell);
+        } else {
+          ctx.fillStyle = (x + y) % 2 === 0 ? '#eef2ee' : '#e4ebe6';
+          ctx.fillRect(x * cell, y * cell, cell, cell);
+        }
+      }
+      // 细像素网格线，增强像素方格与窗口移动的空间感
+      ctx.strokeStyle = 'rgba(115, 132, 124, 0.16)';
+      ctx.lineWidth = 0.75;
+      ctx.beginPath();
+      for (let x = 1; x < w; x++) { ctx.moveTo(x * cell, 0); ctx.lineTo(x * cell, h * cell); }
+      for (let y = 1; y < h; y++) { ctx.moveTo(0, y * cell); ctx.lineTo(w * cell, y * cell); }
+      ctx.stroke();
+
+      if (showWindow) {
+        const x0 = Math.max(0, (markX - 1) * cell), y0 = Math.max(0, (markY - 1) * cell);
+        const x1 = Math.min(w * cell, (markX + 2) * cell), y1 = Math.min(h * cell, (markY + 2) * cell);
+        ctx.fillStyle = 'rgba(235, 122, 52, 0.16)';
+        ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+        ctx.strokeStyle = '#e86f2c';
+        ctx.lineWidth = 2.4;
+        ctx.strokeRect(x0 + 1, y0 + 1, x1 - x0 - 2, y1 - y0 - 2);
+        ctx.strokeStyle = '#17b5a8';
+        ctx.lineWidth = 1.8;
+        ctx.strokeRect(markX * cell + 1, markY * cell + 1, cell - 2, cell - 2);
+        const tagW = 54, tagH = 15;
+        const tx = markX * cell + 24 + tagW <= w * cell ? markX * cell + 18 : Math.max(2, x0 - tagW - 3);
+        const ty = y0 >= tagH + 3 ? y0 - tagH - 2 : Math.min(h * cell - tagH - 2, y1 + 2);
+        ctx.fillStyle = 'rgba(28, 48, 57, 0.84)';
+        ctx.fillRect(tx, ty, tagW, tagH);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 10px "Segoe UI", sans-serif';
+        ctx.fillText('核 w: 1/9', tx + 5, ty + 11);
+      } else {
+        ctx.strokeStyle = '#e86f2c';
+        ctx.lineWidth = 2.4;
+        ctx.strokeRect(markX * cell + 1, markY * cell + 1, cell - 2, cell - 2);
+      }
+    }
+
+    function render() {
+      drawGridCanvas(cvIn, src, N, px, py, true);
+      drawGridCanvas(cvOut, outByte, filledCount, px, py, false);
+      const win = [];
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) win.push(C.sample(src, w, h, px + dx, py + dy, 'replicate'));
+      }
+      const sum = win.reduce((a, b) => a + b, 0);
+      const idx = py * w + px;
+      const origV = src[idx], newExact = outExact[idx], newV = outByte[idx];
+      g(root, 'sw-win-cap').textContent = `输入 3×3 邻域（中心：第 ${py} 行，第 ${px} 列）`;
+      g(root, 'sw-win-grid').innerHTML = matrix(win, 3, {selected: 4, precision: 0});
+      g(root, 'sw-calc').textContent =
+        win.map(v => `(1/9)×${v}`).join(' + ') + ` = (${win.join(' + ')}) ÷ 9 = ${sum} ÷ 9 ≈ ${fmt(newExact, 2)} → 取整 ${newV}`;
+      g(root, 'sw-progress').textContent =
+        filledCount < N ? `滑窗扫描进度：${filledCount} / ${N} 像素（第 ${py} 行，第 ${px} 列）` : `共 ${w}×${h} = ${N} 像素｜当前选中：第 ${py} 行，第 ${px} 列`;
+      const onBorder = px === 0 || py === 0 || px === w - 1 || py === h - 1;
+      g(root, 'sw-info').textContent =
+        `位置（行 ${py}，列 ${px}）：原灰度 ${origV}，与全 1/9 卷积核逐项乘加（即求 3×3 算术平均）后输出 ${newV}` +
+        (Math.abs(origV - newV) >= 60 ? '（孤立极端噪点被周围邻居显著拉平！）' : '（平缓区域邻域均值与原值接近，主体层次得以保留）') +
+        (onBorder ? '；注：窗口悬出图像边界的一侧暂取紧邻边缘像素，边界处理详见下文第 2 小节。' : '。');
+      root.dataset.ready = 'true';
+    }
+
+    function bindCanvasPick(cv) {
+      cv.onclick = e => {
+        stopAnim();
+        const r = cv.getBoundingClientRect();
+        px = C.clamp(Math.floor((e.clientX - r.left) / r.width * w), 0, w - 1);
+        py = C.clamp(Math.floor((e.clientY - r.top) / r.height * h), 0, h - 1);
+        const targetIdx = py * w + px;
+        if (filledCount < N && targetIdx >= filledCount) filledCount = N;
+        playBtn.textContent = filledCount < N ? '▶ 继续滑窗动画' : '▶ 播放滑窗计算动画';
+        render();
+      };
+    }
+    bindCanvasPick(cvIn);
+    bindCanvasPick(cvOut);
+
+    g(root, 'sw-step').onclick = () => {
+      stopAnim();
+      let cur = filledCount < N ? filledCount : (py * w + px + 1) % N;
+      if (filledCount === N && cur === 0) filledCount = 1;
+      else if (filledCount < N) filledCount = Math.min(N, filledCount + 1);
+      const showIdx = filledCount < N ? filledCount - 1 : cur;
+      px = showIdx % w;
+      py = Math.floor(showIdx / w);
+      playBtn.textContent = filledCount < N ? '▶ 继续滑窗动画' : '▶ 播放滑窗计算动画';
+      render();
+    };
+
+    g(root, 'sw-finish').onclick = () => {
+      stopAnim();
+      filledCount = N;
+      playBtn.textContent = '▶ 播放滑窗计算动画';
+      render();
+    };
+
+    playBtn.onclick = () => {
+      if (animId !== null) {
+        stopAnim();
+        return;
+      }
+      if (filledCount >= N) {
+        filledCount = 1;
+        px = 0;
+        py = 0;
+        render();
+      }
+      playBtn.textContent = '⏸ 暂停动画';
+      lastTs = 0;
+      acc = 0;
+      function tick(ts) {
+        if (!document.body.contains(playBtn)) {
+          stopAnim();
+          return;
+        }
+        if (!lastTs) lastTs = ts;
+        const dt = Math.min(100, ts - lastTs);
+        lastTs = ts;
+        // 首行较慢（约 16 像素/秒）以便看清 3×3 窗口逐格右移与换行；第 2 行起平稳加速扫完全图
+        const rate = filledCount <= w ? 16 : 210;
+        acc += (dt / 1000) * rate;
+        const steps = Math.floor(acc);
+        if (steps >= 1) {
+          acc -= steps;
+          filledCount = Math.min(N, filledCount + steps);
+          const cur = filledCount - 1;
+          px = cur % w;
+          py = Math.floor(cur / w);
+          render();
+        }
+        if (filledCount >= N) {
+          stopAnim();
+          return;
+        }
+        animId = requestAnimationFrame(tick);
+      }
+      animId = requestAnimationFrame(tick);
+    };
+
+    render();
+  };
+
   initializers['convolution-lab'] = async section => {
     const root = mount(section, `<div class="controls">${select('conv-mode','运算类型',[['corr','空间相关（不翻转滤波核）'],['conv','空间卷积（先将核旋转 180°）']],'corr')}</div><div class="matrix-area"><div class="matrix-block"><div class="matrix-caption">输入 f（5×5 中心单位脉冲，边界补零）</div><div id="conv-input-grid"></div></div><div class="matrix-block"><div class="matrix-caption">固定原始核 w（1–9 非对称核）</div><div id="conv-kernel-grid"></div></div><div class="matrix-block"><div class="matrix-caption">输出 g（点击格子选择计算位置）</div><div id="conv-output-grid"></div></div></div><div class="step-controls"><button id="conv-prev">← 上一位置</button><span id="conv-position"></span><button id="conv-next" class="primary">下一位置 →</button></div><div class="matrix-area"><div class="matrix-block"><div class="matrix-caption">当前 3×3 邻域窗口（含补零）</div><div id="conv-window"></div></div><span class="matrix-arrow">×</span><div class="matrix-block"><div class="matrix-caption" id="effective-label">有效核</div><div id="conv-effective"></div></div><span class="matrix-arrow">=</span><div class="matrix-block"><div class="matrix-caption">逐项乘积</div><div id="conv-products"></div></div></div><div class="calc" id="conv-sum" aria-live="polite"></div><div class="result-strip" id="conv-info"></div>`);
     const kernel = [1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -817,38 +1045,149 @@ root.registerSpatialLabs = function ({
     update();
   };
 
-  initializers['separable-lab'] = async section => {
-    const root = mount(section, `<div class="matrix-area"><div class="matrix-block"><div class="matrix-caption">3×4 待检验滤波核：可修改系数</div><div id="sep-kernel"></div></div><span class="matrix-arrow">≈</span><div class="matrix-block"><div class="matrix-caption">由候选行列向量恢复的核</div><div id="sep-restored"></div></div></div><div class="status-error" id="sep-error" role="alert"></div><div class="calc" id="sep-calc"></div><div class="stat-row"><div class="stat">直接二维运算<strong>12</strong>每像素乘法次数</div><div class="stat">可分离时两次一维运算<strong>7</strong>每像素乘法次数</div><div class="stat">最大恢复误差<strong id="sep-difference">0</strong>逐项比较</div></div><div class="result-strip" id="sep-result"></div>`);
-    let kernel = [2, 1, 1, 3, 4, 2, 2, 6, 2, 1, 1, 3];
-    function update() {
-      const i = kernel.findIndex(x => Math.abs(x) > 1e-12);
-      let c, r, E, restored;
-      if (i < 0) { c = [0, 0, 0]; r = [0, 0, 0, 0]; E = 1; restored = Array(12).fill(0); }
-      else {
-        E = kernel[i];
-        const y = Math.floor(i / 4), x = i % 4;
-        c = [kernel[x], kernel[4 + x], kernel[8 + x]];
-        r = kernel.slice(y * 4, y * 4 + 4);
-        restored = c.flatMap(v => r.map(t => v * t / E));
+  // 3-2.1 边界窗口对应关系与浅粉补零交互示意（固定 6×6 原图 + 3×3 全 1/9 核）
+  initializers['padding-window-lab'] = async section => {
+    const W = 6, H = 6, k = 3, a = 1;
+    const f = [
+      40,  50,  60,  60,  50,  40,
+      50,  90, 120, 120,  90,  50,
+      60, 120, 180, 180, 120,  60,
+      60, 120, 180, 180, 120,  60,
+      50,  90, 120, 120,  90,  50,
+      40,  50,  60,  60,  50,  40
+    ];
+    const ker = Array(9).fill(1 / 9);
+    const out = C.correlate(f, W, H, ker, k, 'zero', false);
+    const root = mount(section,
+      `<div class="matrix-area">` +
+        `<div class="matrix-block">` +
+          `<div class="matrix-caption" id="pw-in-cap">原图 f（6×6，青绿实线框）及当前 3×3 窗口（浅粉色为越界补 0）</div>` +
+          `<div class="pad-stage-grid" id="pw-in-wrap"><div id="pw-in-grid"></div><div class="pad-img-frame" id="pw-img-box"></div><div class="pad-win-frame" id="pw-win-box"></div></div>` +
+        `</div>` +
+        `<span class="matrix-arrow">⇄</span>` +
+        `<div class="matrix-block">` +
+          `<div class="matrix-caption">结果图 g（6×6，点击任意位置观察左侧原图对应窗口）</div>` +
+          `<div id="pw-out-grid"></div>` +
+        `</div>` +
+      `</div>` +
+      `<div class="matrix-area" style="padding-top:6px">` +
+        `<div class="matrix-block"><div class="matrix-caption" id="pw-sub-cap">当前 3×3 窗口数据</div><div id="pw-sub-grid"></div></div>` +
+        `<span class="matrix-arrow">×</span>` +
+        `<div class="matrix-block"><div class="matrix-caption">滤波核 w（3×3 全 1/9）</div><div id="pw-ker-grid"></div></div>` +
+        `<span class="matrix-arrow">=</span>` +
+        `<div class="matrix-block" style="max-width:340px;text-align:left"><div class="matrix-caption" id="pw-calc-cap">当前位置乘加结果</div><div class="calc" id="pw-calc" aria-live="polite"></div></div>` +
+      `</div>` +
+      `<div class="result-strip" id="pw-info" aria-live="polite"></div>`
+    );
+
+    g(root, 'pw-ker-grid').innerHTML = `<div class="matrix" style="grid-template-columns:repeat(3,1fr)">${Array(9).fill('<span class="nonzero" title="1/9 ≈ 0.1111">1/9</span>').join('')}</div>`;
+
+    // 默认停在左上角点 (0, 0)，一眼看清窗口悬出原图外并由浅粉色补 0 的效果
+    let gx = 0, gy = 0;
+
+    function updateFrames() {
+      const gridEl = g(root, 'pw-in-grid').querySelector('.matrix');
+      if (!gridEl) return;
+      const cells = gridEl.children;
+      const totalCols = W + 2 * a;
+      const imgTL = cells[a * totalCols + a];
+      const imgBR = cells[(a + H - 1) * totalCols + (a + W - 1)];
+      const winTL = cells[gy * totalCols + gx];
+      const winBR = cells[(gy + k - 1) * totalCols + (gx + k - 1)];
+      if (imgTL && imgBR) {
+        const box = g(root, 'pw-img-box');
+        box.style.left = (imgTL.offsetLeft - 2) + 'px';
+        box.style.top = (imgTL.offsetTop - 2) + 'px';
+        box.style.width = (imgBR.offsetLeft + imgBR.offsetWidth - imgTL.offsetLeft + 4) + 'px';
+        box.style.height = (imgBR.offsetTop + imgBR.offsetHeight - imgTL.offsetTop + 4) + 'px';
       }
-      const error = Math.max(...kernel.map((v, i) => Math.abs(v - restored[i])));
-      g(root, 'sep-kernel').innerHTML = matrix(kernel, 4, {inputs: true});
-      g(root, 'sep-restored').innerHTML = matrix(restored, 4);
-      g(root, 'sep-difference').textContent = fmt(error, 5);
-      g(root, 'sep-calc').textContent = `候选列 c=[${c.join(', ')}]ᵀ，候选行 r=[${r.join(', ')}]，E=${E}；恢复矩阵 = c·r/E。`;
-      g(root, 'sep-result').textContent = error < 1e-9 ? '恢复结果与原核一致；该核可精确分离。理论乘法次数从 12 减少到 7。' : '恢复结果与原核不一致；当前核不能用这一次行列外积精确表示，因此不能直接按 7 次乘法替代原运算。';
-      $$('[data-kernel]', root).forEach(el => el.onchange = () => {
-        const v = Number(el.value);
-        if (!el.value.trim() || !Number.isFinite(v) || Math.abs(v) > 10000) {
-          g(root, 'sep-error').textContent = '请输入绝对值不超过 10000 的有限系数。';
-          return;
+      if (winTL && winBR) {
+        const wbox = g(root, 'pw-win-box');
+        wbox.style.left = (winTL.offsetLeft - 2) + 'px';
+        wbox.style.top = (winTL.offsetTop - 2) + 'px';
+        wbox.style.width = (winBR.offsetLeft + winBR.offsetWidth - winTL.offsetLeft + 4) + 'px';
+        wbox.style.height = (winBR.offsetTop + winBR.offsetHeight - winTL.offsetTop + 4) + 'px';
+      }
+    }
+
+    function update() {
+      const totalCols = W + 2 * a, totalRows = H + 2 * a;
+
+      let inHtml = `<div class="matrix" style="grid-template-columns:repeat(${totalCols},1fr);border-color:transparent">`;
+      let subHtml = `<div class="matrix" style="grid-template-columns:repeat(${k},1fr)">`;
+      let insideCnt = 0, padCnt = 0;
+      const winVals = [];
+
+      for (let py = 0; py < totalRows; py++) {
+        for (let px = 0; px < totalCols; px++) {
+          const fx = px - a, fy = py - a;
+          const inImg = fx >= 0 && fx < W && fy >= 0 && fy < H;
+          const inWin = Math.abs(fx - gx) <= a && Math.abs(fy - gy) <= a;
+          const isCenter = fx === gx && fy === gy;
+          if (inImg) {
+            const val = f[fy * W + fx];
+            const cls = `${isCenter ? 'sel ' : inWin ? 'neighbor ' : ''}nonzero`;
+            inHtml += `<button type="button" class="${cls}" data-pw-pick="${fy * W + fx}" title="原图 f(${fy}, ${fx}) = ${val}">${val}</button>`;
+          } else if (inWin) {
+            inHtml += `<span class="pad-zero" title="窗口越出原图边界，补 0">0</span>`;
+          } else {
+            inHtml += `<span class="pad-ghost" aria-hidden="true">·</span>`;
+          }
         }
-        g(root, 'sep-error').textContent = '';
-        kernel[Number(el.dataset.kernel)] = v;
-        update();
+      }
+      inHtml += `</div>`;
+
+      for (let dy = -a; dy <= a; dy++) {
+        for (let dx = -a; dx <= a; dx++) {
+          const fx = gx + dx, fy = gy + dy;
+          const inImg = fx >= 0 && fx < W && fy >= 0 && fy < H;
+          const isCenter = dx === 0 && dy === 0;
+          if (inImg) {
+            insideCnt++;
+            const val = f[fy * W + fx];
+            winVals.push(val);
+            subHtml += `<span class="${isCenter ? 'sel ' : 'neighbor '}nonzero" title="来自原图 f(${fy}, ${fx})">${val}</span>`;
+          } else {
+            padCnt++;
+            winVals.push(0);
+            subHtml += `<span class="pad-zero" title="越界位置补 0">0</span>`;
+          }
+        }
+      }
+      subHtml += `</div>`;
+
+      const sumIn = winVals.reduce((s, v) => s + v, 0);
+      const exactVal = out[gy * W + gx];
+
+      g(root, 'pw-in-grid').innerHTML = inHtml;
+      g(root, 'pw-sub-grid').innerHTML = subHtml;
+      g(root, 'pw-sub-cap').textContent = `当前 3×3 窗口（原图内 ${insideCnt} 格 + 浅粉补零 ${padCnt} 格）`;
+      g(root, 'pw-calc-cap').textContent = `对应输出像素 g(${gy}, ${gx})`;
+      g(root, 'pw-calc').textContent = `(${winVals.join(' + ')}) × (1/9) = ${sumIn} ÷ 9 ≈ ${fmt(exactVal, 1)} → 取整 ${Math.round(exactVal)}`;
+      g(root, 'pw-out-grid').innerHTML = `<div class="matrix" style="grid-template-columns:repeat(${W},1fr)">` +
+        Array.from(out, (v, i) => {
+          const y = Math.floor(i / W), x = i % W;
+          const onEdge = x < a || x >= W - a || y < a || y >= H - a;
+          const cls = `${i === gy * W + gx ? 'sel ' : ''}nonzero`;
+          return `<button type="button" class="${cls}" data-pw-pick="${i}" title="结果图 g(${y}, ${x}) ≈ ${fmt(v, 1)}${onEdge ? '（靠近边界，需补零）' : '（内部位置，无需补零）'}">${Math.round(v)}</button>`;
+        }).join('') + `</div>`;
+
+      g(root, 'pw-info').textContent = padCnt > 0
+        ? `当前选中结果图边角位置 g(${gy}, ${gx})：3×3 窗口有 ${padCnt} 个位置悬在原图 f 外面（以浅粉色显示补出的 0），与全 1/9 核乘加得 ${sumIn} ÷ 9 ≈ ${fmt(exactVal, 1)}。试着点击中央内部格子（如第 2 行第 3 列）对比无需补零的情形！`
+        : `当前选中结果图内部位置 g(${gy}, ${gx})：3×3 窗口全部 9 格都完整落在原图 f 内部，无需补零，与全 1/9 核乘加得 ${sumIn} ÷ 9 ≈ ${fmt(exactVal, 1)}。试着点击最外圈边角格子，观察悬出边界的浅粉色补零区！`;
+
+      $$('[data-pw-pick]', root).forEach(btn => {
+        btn.onclick = () => {
+          const idx = Number(btn.dataset.pwPick);
+          gy = Math.floor(idx / W);
+          gx = idx % W;
+          update();
+        };
       });
+      requestAnimationFrame(updateFrames);
       root.dataset.ready = 'true';
     }
+
     update();
   };
 

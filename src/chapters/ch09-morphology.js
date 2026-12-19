@@ -364,13 +364,12 @@ ${formula('ch9-4-recon-formula',H`A = \bigcup_{k=0}^{K} (S_k(A) \oplus kB)`)}
 ${lab('skeleton-layer-lab','骨架层与原形状重建','逐层查看 Sₖ，再把每层按对应尺度膨胀并取并集，验证多尺度骨架的无损形状重建。')}
 ${codeExample('b-second-thin-core', {
   kind: 'library',
-  title: 'MATLAB 中的凸包与拓扑保持细化',
+  title: '凸包与拓扑保持细化',
   matlab: {
     filename: 'thin_demo.m',
     key: H`hull = bwconvhull(BW);
-T1 = bwmorph(BW, 'thin', 1);     % 细化 1 轮
-T5 = bwmorph(BW, 'thin', 5);     % 细化 5 轮
-T  = bwmorph(BW, 'thin', Inf);   % 迭代细化至收敛`,
+% 第三个参数填 Inf 表示迭代细化至收敛（也可填 1, 5 等正整数指定迭代轮数）
+T = bwmorph(BW, 'thin', Inf);`,
     full: H`clear; close all;
 file = '输入图片.png'; % 修改为自己的图片路径
 I = im2double(imread(file));
@@ -385,6 +384,42 @@ subplot(2, 2, 2); imshow(T1);   title('细化 1 轮');
 subplot(2, 2, 3); imshow(T5);   title('细化 5 轮');
 subplot(2, 2, 4); imshow(T);    title('细化至稳定');`,
     env: '代码需要 Image Processing Toolbox。'
+  },
+  python: {
+    filename: 'thin_demo.py',
+    env: '依赖 numpy, pillow, scikit-image, matplotlib：pip install numpy pillow scikit-image matplotlib',
+    key: H`from skimage.morphology import convex_hull_image, thin
+hull = convex_hull_image(BW)
+# max_num_iter=None（默认）表示迭代细化至收敛（也可填 1, 5 等正整数指定迭代轮数）
+T = thin(BW, max_num_iter=None)`,
+    full: H`import os
+import numpy as np
+from PIL import Image
+from skimage.morphology import convex_hull_image, thin
+import matplotlib.pyplot as plt
+
+plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
+plt.rcParams['axes.unicode_minus'] = False
+
+if os.path.exists('input.png'):
+    I = np.asarray(Image.open('input.png').convert('L'), dtype=float) / 255.0
+    BW = I > 0.5
+else:
+    Y, X = np.ogrid[:120, :120]
+    BW = ((X - 45)**2 + (Y - 60)**2 <= 26**2) | ((np.abs(X - 75) <= 22) & (np.abs(Y - 60) <= 10))
+
+hull = convex_hull_image(BW)
+T1 = thin(BW, max_num_iter=1)
+T5 = thin(BW, max_num_iter=5)
+T  = thin(BW, max_num_iter=None)
+
+fig, axes = plt.subplots(2, 2, figsize=(7, 7))
+for ax, im, ttl in zip(axes.ravel(), [hull, T1, T5, T], ['凸包', '细化 1 轮', '细化 5 轮', '细化至收敛']):
+    ax.imshow(im, cmap='gray')
+    ax.set_title(ttl)
+    ax.axis('off')
+plt.tight_layout()
+plt.show()`
   }
 })}
 `));

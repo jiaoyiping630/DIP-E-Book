@@ -1284,5 +1284,25 @@
     "bytes": 712422,
     "sha256": "bba00a94258df17a84d77587dcfb4fa569ce83468a421553297baa59585932fc",
     "label": "先平滑再做 Otsu 全局阈值分割：含强高斯噪声的两色色块图像（上排：直方图混叠为平滑宽单峰，直接 Otsu 失败）经 5×5 均值平滑后（下排：直方图反而裂变为尖锐双峰，Otsu 准确分割）"
+  },
+  {
+    "id": "ch3-2-landscape-sp",
+    "file": "ch3-2-landscape-sp.png",
+    "mime": "image/png",
+    "bytes": 132426,
+    "sha256": "86e40fc903c479ff404134d9b4c2ab083057da7644fa0a2040a8679c0f6e657a",
+    "label": "含少量椒盐噪点的湖山风景图像",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Gunsight_Lake_(48920667381).jpg",
+    "source_name": "Wikimedia Commons (Public Domain)"
+  },
+  {
+    "id": "ch3-2-landscape-avg3",
+    "file": "ch3-2-landscape-avg3.png",
+    "mime": "image/png",
+    "bytes": 94662,
+    "sha256": "6157b2b50a59bac6c4d993aea97d52fd84bbdde9d4e620744e2613ec4bb73e1f",
+    "label": "对每个像素取 3×3 邻域平均值后的滤波结果（孤立黑白噪点显著减弱）",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Gunsight_Lake_(48920667381).jpg",
+    "source_name": "Wikimedia Commons (Public Domain)"
   }
 ]
