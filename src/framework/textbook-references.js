@@ -617,6 +617,17 @@ window.BOOK_READING_REFS={
       "note": ""
     }
   ],
+  "clustering-segmentation": [
+    {
+      "id": "10-11",
+      "section": "10.5：超像素分割（SLIC）",
+      "pages": [
+        771,
+        777
+      ],
+      "note": "MeanShift 聚类分割补充参照 Comaniciu & Meer (2002) 及计算机视觉课程讲义。"
+    }
+  ],
   "chain-codes": [
     {
       "id": "11-01",

@@ -43,7 +43,7 @@ cp('11-2','0','ch11-2-intro','关键点检测与描述导读','孔径问题与�
 
 <h2 data-block-id="b-ch11-2-intro-roadmap">全章三节的设计逻辑</h2>
 <p data-block-id="b-ch11-2-intro-p2"><a href="#keypoints">11-2.1 节（角点检测：FAST 与 Harris）</a>首先回答“什么样的点最值得抓”：避开无特征的平坦区和存在切向滑动歧义的直线边缘，锁定两个正交方向灰度均剧烈变化的<strong>角点（Corner）</strong>——既讲不做导数、专攻实时视频的 16 点圆周连续弧测试法 <strong>FAST</strong>，也推导基于局部梯度结构张量 $M$ 特征值分解的经典标杆 <strong>Harris</strong>。</p>
-<p data-block-id="b-ch11-2-intro-p3"><a href="#binary-descriptors">11-2.2 节（二值对比描述子：BRIEF 与 LBP）</a>将底层哲学高度一致的两大轻量描述子放在一起对照：<strong>BRIEF</strong> 在平滑邻域内挑若干随机点对比较谁亮谁暗，<strong>LBP（局部二值模式）</strong>则将周围环状邻居逐一与中心像素比大小——两者都把易受曝光影响的绝对灰度化作了<strong>对单调光照变化天然免疫的二进制比特</strong>！最后，<a href="#sift-features">11-2.3 节（多尺度旋转不变特征：SIFT）</a>攻克相机拉远拉近与任意旋转的终极挑战，完整拆解 DoG 高斯差分金字塔 26 邻域极值、梯度主方向对齐与 $4\times 4\times 8 = 128$ 维描述子的精妙闭环。</p>
+<p data-block-id="b-ch11-2-intro-p3"><a href="#binary-descriptors">11-2.2 节（二值对比描述子：BRIEF 与 LBP）</a>将底层哲学高度一致的两大轻量描述子放在一起对照：<strong>BRIEF</strong> 在平滑邻域内挑若干随机点对比较谁亮谁暗，<strong>LBP（局部二值模式）</strong>则将周围环状邻居逐一与中心像素比大小——两者都把易受曝光影响的绝对灰度化作了<strong>对单调光照变化天然免疫的二进制比特</strong>！最后，<a href="#sift-features">11-2.3 节（多尺度旋转不变特征：SIFT 与 SURF*）</a>攻克相机拉远拉近与任意旋转的挑战，完整拆解 SIFT 的 DoG 金字塔 26 邻域极值、梯度主方向对齐与 128 维描述子闭环，并在节末拓展介绍利用多尺度方框核与积分图实现大幅提速的 <strong>SURF*</strong>。</p>
 
 <h2 data-block-id="b-ch11-2-intro-goals">本章核心掌握目标</h2>
 <ul>
@@ -145,11 +145,6 @@ plt.tight_layout(); plt.show()`
 ${disclosure('扩展阅读：除了点状角点，还能检测稳定的闭合斑块——最大稳定极值区域（MSER）',H`
 <p data-block-id="b-c49250e24abe4431">车牌字符、招牌标志等对比度鲜明的闭合区域同样是极佳的跨视角锚点。Matas 等人提出的 <strong>MSER（Maximally Stable Extremal Regions）</strong>让二值化阈值 $T$ 从 $0$ 一级级扫到 $255$，持续跟踪每个连通暗区域（及反相亮区域）的面积 $A(T)$ 随阈值升高的相对扩张速度 $|A(T+\Delta) - A(T-\Delta)| / A(T)$：对于边界陡峭的稳定物体（如白底上的黑字），阈值在很宽一段区间内升高时面积几乎停滞不变（如 $100 \to 102 \to 105$，变化率仅约 $5\%$），直到漫过边界才突然并入大背景。挑选面积变化率取局部极小值的连通斑块输出，对大倾角透视仿射形变和单调光照变化均高度稳健（MATLAB 可直接调用 <code>detectMSERFeatures(I)</code>，OpenCV 可调用 <code>cv2.MSER_create()</code>）。</p>
 `,'b-ch11-mser-disclosure')}
-${disclosure('扩展阅读：积分图（Integral Image）与任意矩形窗口的 O(1) 常数时间求和',H`
-<p data-block-id="b-ch11-ii-p1">无论是前面第 3-2.3 节的大窗口盒式滤波、第 10.5 节的局部均值自适应阈值，还是多尺度斑点/人脸检测（如著名的 <strong>Viola-Jones 实时人脸检测器</strong>与 <strong>SURF 特征</strong>），都需要频繁计算成千上万个不同大小矩形窗口内的像素总和。若每次都老老实实遍历 $W\times H$ 窗口累加，窗口越大耗时越长；而利用<strong>积分图（Integral Image，又称求和面积表 Summed-Area Table）</strong>，无论矩形窗口是 $3\times 3$ 还是 $300\times 300$，<strong>永远只需查表 4 个顶点、做 3 次加减法（$O(1)$ 常数时间）</strong>！</p>
-<p data-block-id="b-ch11-ii-p2">预计算阶段只需扫一遍图像，令积分图每个位置 $I_\Sigma(x,y)=\sum_{x'\le x,\,y'\le y} f(x',y')$ 存放从左上角原点到 $(x,y)$ 构成的左上前缀矩形之和（递推式 $I_\Sigma(x,y)=f(x,y)+I_\Sigma(x-1,y)+I_\Sigma(x,y-1)-I_\Sigma(x-1,y-1)$）。此后求任意目标矩形区域（右下角为 $D$）的像素和，按几何容斥原理直接由四个角点一步算出：$S = I_\Sigma(D) - I_\Sigma(B) - I_\Sigma(C) + I_\Sigma(A)$（把多减了两遍的左上角重叠块 $A$ 补回一次）：</p>
-${cf('b-ch11-ii-fig','ch11-integral-image','5×5 像素矩阵的积分图预计算算例、四顶点容斥 O(1) 矩形求和公式及 Viola-Jones Haar 矩形特征加速原理')}
-`,'b-ch11-integral-image-disclosure')}
 ${reviewHeading('b-ch11-2-1-review')}
 ${quiz('harris-eigen-quiz',H`在 Harris 角点检测中，测得图像上 A、B、C 三个局部窗口的结构张量 $M$ 特征值分别为：A 点 $(\lambda_1, \lambda_2) = (5, 2)$，B 点 $(\lambda_1, \lambda_2) = (9200, 18)$，C 点 $(\lambda_1, \lambda_2) = (6800, 5400)$。取经验常数 $k = 0.05$，这三点分别对应什么图像结构？`,['A 为平坦区，B 为直线边缘（R < 0），C 为角点（R > 0）','A 为平坦区，B 为角点（R > 0），C 为直线边缘（R < 0）','A 为边缘，B 与 C 均为角点'],0,H`逐点核对：A 点两特征值均接近 $0$，属平坦背景；B 点 $\lambda_1 \gg \lambda_2$，代入 $R = 9200\times 18 - 0.05\times(9218)^2 \approx -4.08\times 10^6 \lt 0$，典型单向剧变的直线边缘；C 点两个正交方向特征值同时很大，$R = 6800\times 5400 - 0.05\times(12200)^2 = 3.672\times 10^7 - 0.744\times 10^7 \approx +2.93\times 10^7 \gg 0$，属于强角点。`)}
 `));
@@ -256,7 +251,7 @@ ${reviewHeading('b-ch11-2-2-review')}
 ${quiz('brief-lbp-quiz',H`已知两个关键点的 8 位简化 BRIEF 二值描述子分别为 <code>A = 10110100</code> 与 <code>B = 11100101</code>；另有一像素的 8 位环形 LBP 编码为 <code>10000110</code>（十进制 $134$）。它们的 BRIEF 汉明距离以及该像素的旋转不变最小 LBP 值分别是多少？`,['汉明距离为 3；旋转不变最小 LBP 为 13（二进制 00001101）','汉明距离为 2；旋转不变最小 LBP 为 7（二进制 00000111）','汉明距离为 3；旋转不变最小 LBP 为 25（二进制 00011001）'],0,H`逐位异或 <code>10110100 XOR 11100101 = 01010001</code>，共有第 2、第 4、第 8 位共 <strong>3 位不同</strong>，故汉明距离为 $3$；对环形串 <code>10000110</code> 注意到首尾相连有连续四个 <code>0</code>，将四个 <code>0</code> 移到最高位得到最小循环移位 <code>00001101</code>，换算十进制为 $8 + 4 + 1 = \mathbf{13}$。`)}
 `));
 
-cp('11-2','3','sift-features','多尺度旋转不变特征：SIFT','高斯与 DoG 尺度金字塔 · 26 邻域三维极值与边缘剔除 · 梯度主方向对齐 · 4×4×8 = 128 维描述子',reading(H`
+cp('11-2','3','sift-features','多尺度旋转不变特征：SIFT 与 SURF*','高斯与 DoG 尺度金字塔 · 26 邻域三维极值 · 梯度主方向对齐 · 128 维 SIFT 与方框核加速 SURF*',reading(H`
 <p data-block-id="b-ch11-2-sift-hook">前面介绍的固定窗口 FAST / Harris 角点一旦遇到<strong>相机大幅拉近或拉远（尺度缩放）</strong>就会漏检错位；而单点对比较的原始 BRIEF 面对视角倾斜和局部形变时容错率也有限。David Lowe（1999, 2004）提出的 <strong>SIFT（尺度不变特征变换，Scale-Invariant Feature Transform）</strong>之所以成为传统计算机视觉影响最深远的里程碑算法，正是因为它用一套严丝合缝的四步设计，同时攻克了<strong>尺度缩放、任意旋转、亮度对比度变化以及轻微三维视角畸变</strong>。</p>
 ${cf('b-ch11-2-sift-fig','ch11-2-sift-pipeline','SIFT 特征检测与描述四步核心流水线：(a) 高斯差分 DoG 尺度空间 26 邻域极值；(b) 建筑实拍图检出的多尺度定向特征圆；(c) 36 柱邻域梯度直方图锁定主方向；(d) 旋转对齐后 4×4×8 = 128 维归一化描述向量')}
 
@@ -284,14 +279,6 @@ ${cf('b-ch11-2-sift-fig','ch11-2-sift-pipeline','SIFT 特征检测与描述四�
 <h2 data-block-id="b-ch11-2-sift-s4">4. 第四步：$4 \times 4 \times 8 = 128$ 维梯度描述子与光照归一化</h2>
 <p data-block-id="b-ch11-2-sift-s4-p1">最后，在按特征尺度 $\sigma^*$ 缩放、并按主方向 $\theta^*$ 旋转对齐后的关键点邻域窗口内，将其划分为 <strong>$4 \times 4 = 16$ 个子区域</strong>（上图 d）；在每个子区域内统计 <strong>$8$ 个相对方向（每 $45^\circ$ 一柱）</strong>的梯度幅值直方图（采用三线性插值避免边界突变），将 16 个子块的 8 维直方图按顺序拼接，便得到了大名鼎鼎的 <strong>$4 \times 4 \times 8 = 128$ 维 SIFT 特征向量 $\mathbf{f}$</strong>！</p>
 <p data-block-id="b-ch11-2-sift-norm">出厂前的最后一道点睛工序是<strong>两步光照归一化</strong>：① 先将 128 维向量除以自身模长做 <strong>$L_2$ 单位长度归一化</strong> $\hat{\mathbf{f}} = \mathbf{f} / \|\mathbf{f}\|_2$（既然梯度消去了加性常数偏移 $I + b$，单位归一化又消去了乘性对比度缩放 $a\cdot I$，至此对任意线性光照变化 $aI + b$ 完全不变！）；② 将 $\hat{\mathbf{f}}$ 中所有超过 $0.2$ 的过大分量截断封顶为 $0.2$，再重新做一次单位长度归一化——有效防止局部金属反光或阴影非线性饱和单方面绑架整个向量。</p>
-
-${table('b-ch11-2-summary-tbl', ['算法名称', '角色定位', '尺度不变性', '旋转不变性', '描述子维度与类型', '典型适用场景'], [
-  ['<strong>FAST</strong>', '仅关键点检测', '无（需外加图像金字塔）', '有（圆周测试）', '—', 'SLAM / AR 高帧率实时角点提取'],
-  ['<strong>Harris</strong>', '仅关键点检测', '无（固定窗口尺度）', '有（特征值旋转不变）', '—', '精密相机标定、小尺度变化图像跟踪'],
-  ['<strong>BRIEF / ORB</strong>', '二值局部描述（ORB 含多尺度 FAST）', '原始 BRIEF 无；ORB 借金字塔具备', '原始 BRIEF 无；ORB 借灰度质心具备', '128 / 256 位二进制串（汉明距离）', '移动端、无人机等算力受限实时匹配'],
-  ['<strong>LBP</strong>', '微纹理二值编码', '借多半径 $(P,R)$ 扩展', '循环最小移位版具备', '8 位模式码 $\to$ 区域统计直方图', '表面材质缺陷、人脸微纹理与医学组织分类'],
-  ['<strong>SIFT</strong>', '检测 + 描述一体化', '<strong>强</strong>（DoG 连续尺度空间极值）', '<strong>强</strong>（36 柱主方向对齐）', '128 维 <code>float</code> 向量（欧氏距离）', '大幅缩放/旋转航拍拼接、三维重建黄金基线']
-])}
 
 ${codeExample('b-ch11-2-sift-code', {
   kind: 'library',
@@ -360,6 +347,29 @@ plt.tight_layout(); plt.show()`,
     note: '若使用 OpenCV，等价写法为 sift = cv2.SIFT_create(); kps, desc128 = sift.detectAndCompute(I, None)。'
   }
 })}
+
+<h2 data-block-id="b-ch11-2-surf-h2">5. 加速稳健特征（SURF）：用多尺度方框核替代高斯金字塔 *</h2>
+<p data-block-id="b-ch11-2-surf-p1">SIFT 稳健精准，但要在多组分辨率上一层接一层做浮点高斯卷积求 DoG、再逐像素计算梯度三角函数，实时视频处理时负担不轻。两年后 Herbert Bay 等人（ECCV 2006）提出的 <strong>SURF（Speeded-Up Robust Features，加速稳健特征）</strong>保留了 SIFT“多尺度极值 + 主方向对齐 + $4\times 4$ 子区域描述”的整体骨架，却将底层算子全部换成了<strong>分块常数矩形框（Box Filters）</strong>，把整体速度一举提升了 $3 \sim 5$ 倍：</p>
+${cf('b-ch11-2-surf-fig','ch11-2-surf-box-kernels','SURF 加速设计三要素：(a) 用仅含 +1/−2/−1 的分块方框核近似高斯二阶偏导；(b) 原图不动，直接放大方框核构建多尺度空间；(c) Hessian 斑点极值及拉普拉斯正负极性区分')}
+<ul data-block-id="b-ch11-2-surf-list">
+  <li><strong>方框核近似 Hessian 行列式 + 直接放大滤波核构建尺度空间</strong>：观察上图 (a) 左侧的高斯二阶偏导核 $L_{yy}, L_{xy}$，本质上就是几块正负交替的平滑波瓣；SURF 大胆将它们裁剪简化为由 $2 \sim 4$ 个纯色矩形块拼成的方框核 $D_{xx}, D_{yy}, D_{xy}$，用近似 Hessian 行列式 $\det(\mathcal{H}_{\mathrm{approx}}) = D_{xx}D_{yy} - (0.9\,D_{xy})^2$ 的 26 邻域极值定位斑点。更关键的是（上图 b），SURF <strong>无需对图像逐层模糊和降采样</strong>，而是保持原图不动，直接并行使用 $9\times 9,\; 15\times 15,\; 21\times 21,\; 27\times 27,\; \dots,\; 99\times 99$ 等一系列越来越大的方框核直接扫描多尺度响应！</li>
+  <li><strong>Haar 矩形小波描述（64 维）与拉普拉斯符号快速预筛</strong>：提取描述子时同样不再算逐像素导数，改用第 7.3 节熟悉的水平、垂直 <strong>Haar 正负相邻矩形求差</strong>得到响应 $d_x, d_y$；在旋转对齐后的 $4\times 4$ 子块内，每块仅汇总 $\bigl(\sum d_x,\; \sum d_y,\; \sum |d_x|,\; \sum |d_y|\bigr)$ 四个统计量，合成精炼的 <strong>$4\times 4\times 4 = 64$ 维</strong>向量（维数减半，后续特征匹配耗时也随之减半！）。此外，计算 Hessian 时顺手可得拉普拉斯迹 $D_{xx} + D_{yy}$ 的正负号（上图 c：区分“暗底亮斑”与“亮底暗斑”），匹配时极性相反的点对无需算 64 维距离即可直接跳过（在 MATLAB 中可直接调用内置 <code>detectSURFFeatures(I)</code> 提取）。</li>
+</ul>
+${disclosure('使用积分图加速计算海量盒式滤波',H`
+<p data-block-id="b-ch11-ii-p1">读完上面的 SURF 原理自然会产生一个核心疑问：对于单一<strong>固定尺寸</strong>的小盒式核，拆成行列一维可分离滤波就够快了；但 <strong>SURF 多尺度方框核</strong>要在同一张图上同时计算从 $9\times 9$ 直到 $99\times 99$ 十几档尺寸迥异的大矩形块（类似的还有著名的 <strong>Viola–Jones 实时人脸检测器</strong>，在一个 $24\times 24$ 滑窗内需评估十多万种不同宽高比例的 Haar“白框和减黑框和”特征），常规卷积哪怕可分离，核越大依然越慢——<strong>为什么 SURF 把方框核放大十倍，计算耗时却丝毫不增加？</strong>秘诀就在于<strong>积分图（Integral Image，又称求和面积表 Summed-Area Table）</strong>：只需在开头扫一遍图像做一次预计算，此后<strong>无论查询的矩形是 $3\times 3$ 还是 $300\times 300$，永远只需查表 4 个角点、做 3 次加减法（严格的 $O(1)$ 常数时间，耗时与窗口面积彻底脱钩）</strong>！</p>
+<p data-block-id="b-ch11-ii-p2">构造与查询均基于一目了然的二维几何容斥原理（对照下图 a、b、c）：预计算时令积分图每个位置 $I_\Sigma(x,y)=\sum_{x'\le x,\,y'\le y} f(x',y')$ 存放从左上角原点到 $(x,y)$ 的前缀矩形总和（一行递推式 $I_\Sigma(x,y)=f(x,y)+I_\Sigma(x-1,y)+I_\Sigma(x,y-1)-I_\Sigma(x-1,y-1)$ 即可单遍填完；MATLAB 内置 <code>integralImage(I)</code>，Python 仅需 <code>I.cumsum(0).cumsum(1)</code>）。此后求任意目标矩形区域（右下角为 $D$）的像素和，直接用大前缀块减去上侧与左侧多余块、再补回多减了两遍的左上角重叠块 $A$：</p>
+${formula('b-ch11-2-ii-eq',H`S_{\text{矩形}} = I_\Sigma(D) - I_\Sigma(B) - I_\Sigma(C) + I_\Sigma(A)`)}
+${cf('b-ch11-ii-fig','ch11-integral-image','5×5 像素矩阵的积分图预计算算例、四顶点容斥 O(1) 矩形求和公式及多尺度 Haar / SURF 方框特征加速原理')}
+`,'b-ch11-integral-image-disclosure')}
+
+${table('b-ch11-2-summary-tbl', ['算法名称', '角色定位', '尺度不变性', '旋转不变性', '描述子维度与类型', '典型适用场景'], [
+  ['<strong>FAST</strong>', '仅关键点检测', '无（需外加图像金字塔）', '有（圆周测试）', '—', 'SLAM / AR 高帧率实时角点提取'],
+  ['<strong>Harris</strong>', '仅关键点检测', '无（固定窗口尺度）', '有（特征值旋转不变）', '—', '精密相机标定、小尺度变化图像跟踪'],
+  ['<strong>BRIEF / ORB</strong>', '二值局部描述（ORB 含多尺度 FAST）', '原始 BRIEF 无；ORB 借金字塔具备', '原始 BRIEF 无；ORB 借灰度质心具备', '128 / 256 位二进制串（汉明距离）', '移动端、无人机等算力受限实时匹配'],
+  ['<strong>LBP</strong>', '微纹理二值编码', '借多半径 $(P,R)$ 扩展', '循环最小移位版具备', '8 位模式码 $\to$ 区域统计直方图', '表面材质缺陷、人脸微纹理与医学组织分类'],
+  ['<strong>SIFT</strong>', '检测 + 描述一体化', '<strong>强</strong>（DoG 连续尺度空间极值）', '<strong>强</strong>（36 柱主方向对齐）', '128 维 <code>float</code> 向量（欧氏距离）', '大幅缩放/旋转航拍拼接、三维重建黄金基线'],
+  ['<strong>SURF *</strong>', '检测 + 描述一体化（积分图加速）', '<strong>强</strong>（积分图并行放大方框核）', '<strong>强</strong>（Haar 响应扇区主方向）', '64 维 <code>float</code> 向量 + 极性符号', '兼顾尺度旋转鲁棒性与较高帧率的工程匹配']
+])}
 ${reviewHeading('b-ch11-2-3-review')}
 ${quiz('sift-layers-quiz',H`在 SIFT 算法构建高斯金字塔时，如果希望每一组（Octave）能够完整检测 $S = 4$ 个有效尺度层的三维（$26$ 邻域）DoG 极值，那么每一组内部至少需要生成多少层 DoG 图像和多少层高斯模糊图像？`,['6 层 DoG 图像，7 层高斯模糊图像','4 层 DoG 图像，5 层高斯模糊图像','5 层 DoG 图像，6 层高斯模糊图像'],0,H`每个被检测的 DoG 中间层都必须同时拥有上一层和下一层 DoG 作为跨尺度比较邻居，因此首、尾两层 DoG 无法检极值，$S = 4$ 个有效极值层需要 $S + 2 = \mathbf{6}$ 层 DoG 图像；而每层 DoG 由相邻两层高斯图相减得到，故需要 $S + 3 = \mathbf{7}$ 层高斯模糊图像。`)}
 ${exercise('ch11-2-invariance-compare', {

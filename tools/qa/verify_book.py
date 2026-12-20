@@ -45,8 +45,8 @@ def check_assets():
 def check_chapters_and_labs(known_assets: set):
     chapters_dir = ROOT / 'src' / 'chapters'
     chapter_files = sorted(chapters_dir.glob('ch*.js'))
-    if len(chapter_files) != 17:
-        fail(f'期望 17 个独立章节文件，实际找到 {len(chapter_files)} 个')
+    if len(chapter_files) != 18:
+        fail(f'期望 18 个独立章节文件，实际找到 {len(chapter_files)} 个')
 
     cp_re = re.compile(r"""^\s*cp\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]+)['"]""", re.M)
     lab_call_re = re.compile(r"""\blab\(\s*['"]([a-zA-Z0-9_-]+)['"]""")
@@ -65,9 +65,9 @@ def check_chapters_and_labs(known_assets: set):
         used_labs.update(lab_call_re.findall(text))
         referenced_assets.update(asset_ref_re.findall(text))
 
-    if len(page_ids) != 78:
-        fail(f'期望全书共 78 个页面小节，实际解析到 {len(page_ids)} 个')
-    if len(set(page_ids)) != 78:
+    if len(page_ids) != 82:
+        fail(f'期望全书共 82 个页面小节，实际解析到 {len(page_ids)} 个')
+    if len(set(page_ids)) != 82:
         fail('存在重复的页面 ID')
 
     missing_assets = referenced_assets - known_assets

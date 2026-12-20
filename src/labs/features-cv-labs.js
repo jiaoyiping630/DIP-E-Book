@@ -899,5 +899,808 @@ window.registerFeaturesCvLabs = function(A) {
   ranges(root);
   update();
  };
+
+ // ==================== 10.4 斜截式 y = kx + b 点—线对偶与竖直线发散实验 ====================
+ initializers['hough-slope-lab'] = async section => {
+  const presets = {
+   single: [[2, 2]],
+   collinear: [[1, 3], [2, 2], [4, 0]],
+   twolines: [[-2, 0], [0, 1], [2, 2], [4, 3], [0, 4], [1, 3], [3, 1], [4, 0]],
+   vertical: [[2.0, -1], [2.08, 1], [2.16, 3]]
+  };
+  let pts = presets.single.map(p => [p[0], p[1]]);
+  const palette = ['#176d67', '#c96432', '#3d5a80', '#9c3d85', '#2a9d8f', '#e76f51', '#5c6b73', '#b56576', '#457b9d', '#6d597a'];
+
+  const root = mount(section,
+   `<div class="controls">${
+    select('hs-preset', '分步实验场景（从单点到竖直线困境）', [
+     ['single', '① 单个边缘点 P(2, 2)：旋转过点直线，观察参数落在一条直线上'],
+     ['collinear', '② 三个共线点 (1,3)、(2,2)、(4,0)：三条参数直线交于唯一解'],
+     ['twolines', '③ 两条相交直线的混合点集：参数空间自然浮现两个交汇峰'],
+     ['vertical', '④ 逼近竖直的共线点（Δx → 0）：交点斜率 k* → ∞ 飞出参数表！']
+    ], 'single')
+   }${
+    range('hs-k', '单点试验斜率 k', -2.5, 2.5, 0.25, 1.0)
+   }</div><div class="image-pair">${
+    figure('hs-xy', '图像空间 xOy（点击网格可增删边缘点）', '方程 y = k x + b：过同一个点的无数条直线对应不同 (k, b)。')
+   }${
+    figure('hs-kb', '斜截式参数空间 kOb（对偶直线 b = −xᵢ·k + yᵢ）', '图像空间每 1 个点变成这里的 1 条直线；多条对偶线的交点即公共直线参数 (k*, b*)。')
+   }</div><div class="result-strip" id="hs-info" aria-live="polite"></div>`
+  );
+
+  const xyCv = g(root, 'hs-xy'), kbCv = g(root, 'hs-kb');
+  xyCv.classList.add('clickable');
+  const XMIN = -3, XMAX = 6, YMIN = -2, YMAX = 6;
+  const KMIN = -4, KMAX = 4, BMIN = -4, BMAX = 6;
+
+  function makeMapper(W, H, pad, xmin, xmax, ymin, ymax) {
+   const pw = W - 2 * pad, ph = H - 2 * pad;
+   return {
+    toX: x => pad + (x - xmin) / (xmax - xmin) * pw,
+    toY: y => H - pad - (y - ymin) / (ymax - ymin) * ph,
+    fromX: px => xmin + (px - pad) / pw * (xmax - xmin),
+    fromY: py => ymin + (H - pad - py) / ph * (ymax - ymin)
+   };
+  }
+
+  function drawAxes(ctx, W, H, pad, map, xmin, xmax, ymin, ymax, xLbl, yLbl) {
+   ctx.fillStyle = '#fbfcfa'; ctx.fillRect(0, 0, W, H);
+   ctx.strokeStyle = '#e7eeea'; ctx.lineWidth = 1;
+   ctx.font = '10px Segoe UI, sans-serif'; ctx.fillStyle = '#687a73';
+   for (let x = Math.ceil(xmin); x <= Math.floor(xmax); x++) {
+    const px = map.toX(x);
+    ctx.beginPath(); ctx.moveTo(px, pad); ctx.lineTo(px, H - pad); ctx.stroke();
+    if (x !== 0) ctx.fillText(String(x), px - 4, map.toY(0) + 13);
+   }
+   for (let y = Math.ceil(ymin); y <= Math.floor(ymax); y++) {
+    const py = map.toY(y);
+    ctx.beginPath(); ctx.moveTo(pad, py); ctx.lineTo(W - pad, py); ctx.stroke();
+    if (y !== 0) ctx.fillText(String(y), map.toX(0) + 5, py + 3);
+   }
+   ctx.strokeStyle = '#526861'; ctx.lineWidth = 1.5;
+   ctx.beginPath(); ctx.moveTo(pad, map.toY(0)); ctx.lineTo(W - pad, map.toY(0)); ctx.stroke();
+   ctx.beginPath(); ctx.moveTo(map.toX(0), pad); ctx.lineTo(map.toX(0), H - pad); ctx.stroke();
+   ctx.font = '700 11.5px Segoe UI, Microsoft YaHei, sans-serif'; ctx.fillStyle = '#1c3039';
+   ctx.fillText(xLbl, W - pad - 18, map.toY(0) - 6);
+   ctx.fillText(yLbl, map.toX(0) + 7, pad + 11);
+  }
+
+  function update() {
+   const preset = value(root, 'hs-preset');
+   const testK = num(root, 'hs-k');
+   const kCtrl = root.querySelector('[data-control="hs-k"]');
+   const showKSlider = (preset === 'single' && pts.length === 1);
+   if (kCtrl) kCtrl.style.display = showKSlider ? '' : 'none';
+
+   const W = 340, H = 290, pad = 26;
+   xyCv.width = W; xyCv.height = H;
+   kbCv.width = W; kbCv.height = H;
+   const c1 = xyCv.getContext('2d'), c2 = kbCv.getContext('2d');
+   const m1 = makeMapper(W, H, pad, XMIN, XMAX, YMIN, YMAX);
+   const m2 = makeMapper(W, H, pad, KMIN, KMAX, BMIN, BMAX);
+
+   drawAxes(c1, W, H, pad, m1, XMIN, XMAX, YMIN, YMAX, 'x', 'y');
+   drawAxes(c2, W, H, pad, m2, KMIN, KMAX, BMIN, BMAX, 'k', 'b');
+
+   // Find pairwise intersections in (k, b) space & cluster collinear peaks ( >= 2 lines intersecting )
+   const peaks = [];
+   for (let i = 0; i < pts.length; i++) {
+    for (let j = i + 1; j < pts.length; j++) {
+     const dx = pts[i][0] - pts[j][0];
+     if (Math.abs(dx) < 1e-6) continue;
+     const kStar = (pts[i][1] - pts[j][1]) / dx;
+     const bStar = pts[i][1] - kStar * pts[i][0];
+     const votes = pts.filter(p => Math.abs(p[1] - (kStar * p[0] + bStar)) < 0.08).length;
+     if (votes >= Math.min(3, pts.length) && pts.length >= 2) {
+      if (!peaks.some(pk => Math.hypot(pk.k - kStar, pk.b - bStar) < 0.12)) {
+       peaks.push({k: kStar, b: bStar, votes});
+      }
+     }
+    }
+   }
+
+   // Draw detected lines on xOy first
+   peaks.forEach(pk => {
+    c1.save();
+    c1.beginPath(); c1.rect(pad, pad, W - 2 * pad, H - 2 * pad); c1.clip();
+    c1.strokeStyle = 'rgba(201, 100, 50, 0.55)'; c1.lineWidth = 2.4; c1.setLineDash([5, 4]);
+    c1.beginPath();
+    c1.moveTo(m1.toX(XMIN), m1.toY(pk.k * XMIN + pk.b));
+    c1.lineTo(m1.toX(XMAX), m1.toY(pk.k * XMAX + pk.b));
+    c1.stroke();
+    c1.restore();
+   });
+
+   // Single-point trial line mode (Slide 85 of PPT: rotating candidate lines through P0!)
+   if (pts.length >= 1) {
+    const [x0, y0] = pts[0];
+    const bTrial = y0 - testK * x0;
+    if (pts.length === 1) {
+     c1.save();
+     c1.beginPath(); c1.rect(pad, pad, W - 2 * pad, H - 2 * pad); c1.clip();
+     // Faint fan of other possible lines
+     [-1, 0, 0.5, 2].forEach(kf => {
+      const bf = y0 - kf * x0;
+      c1.strokeStyle = 'rgba(23, 109, 103, 0.16)'; c1.lineWidth = 1.1;
+      c1.beginPath(); c1.moveTo(m1.toX(XMIN), m1.toY(kf * XMIN + bf));
+      c1.lineTo(m1.toX(XMAX), m1.toY(kf * XMAX + bf)); c1.stroke();
+     });
+     // Current active trial line
+     c1.strokeStyle = '#c96432'; c1.lineWidth = 2.2;
+     c1.beginPath(); c1.moveTo(m1.toX(XMIN), m1.toY(testK * XMIN + bTrial));
+     c1.lineTo(m1.toX(XMAX), m1.toY(testK * XMAX + bTrial)); c1.stroke();
+     c1.restore();
+    }
+   }
+
+   // Draw points on xOy and dual lines b = -x_i * k + y_i on kOb
+   pts.forEach((p, idx) => {
+    const col = palette[idx % palette.length];
+    const px = m1.toX(p[0]), py = m1.toY(p[1]);
+    c1.fillStyle = col; c1.strokeStyle = '#ffffff'; c1.lineWidth = 1.6;
+    c1.beginPath(); c1.arc(px, py, 5.2, 0, Math.PI * 2); c1.fill(); c1.stroke();
+    c1.font = '600 10px Segoe UI, sans-serif'; c1.fillStyle = col;
+    c1.fillText(`P${idx + 1}(${fmt(p[0], 1)},${fmt(p[1], 1)})`, px + 6, py - 5);
+
+    c2.save();
+    c2.beginPath(); c2.rect(pad, pad, W - 2 * pad, H - 2 * pad); c2.clip();
+    c2.strokeStyle = col; c2.lineWidth = 1.9;
+    c2.beginPath();
+    c2.moveTo(m2.toX(KMIN), m2.toY(-p[0] * KMIN + p[1]));
+    c2.lineTo(m2.toX(KMAX), m2.toY(-p[0] * KMAX + p[1]));
+    c2.stroke();
+    c2.restore();
+   });
+
+   // Highlight moving parameter dot in single-point mode, or intersection peaks in multi-point mode
+   if (pts.length === 1) {
+    const [x0, y0] = pts[0], bTrial = y0 - testK * x0;
+    const kx = m2.toX(testK), by = m2.toY(bTrial);
+    c2.fillStyle = '#c96432'; c2.strokeStyle = '#1c3039'; c2.lineWidth = 1.6;
+    c2.beginPath(); c2.arc(kx, by, 5.8, 0, Math.PI * 2); c2.fill(); c2.stroke();
+    c2.font = '600 10.5px Segoe UI, sans-serif'; c2.fillStyle = '#9c3d10';
+    c2.fillText(`(k=${fmt(testK,2)}, b=${fmt(bTrial,2)})`, Math.min(W - 125, kx + 8), Math.max(pad + 14, by - 8));
+    g(root, 'hs-info').innerHTML =
+     `单点对偶核验：过点 <code>P1(${fmt(x0,1)}, ${fmt(y0,1)})</code>、斜率为 $k=${fmt(testK,2)}$ 的候选直线截距必为 $b = ${fmt(y0,1)} - (${fmt(x0,1)})k = $<strong>${fmt(bTrial,2)}</strong>——拖动滑块改变 $k$，右图橙点始终紧贴对偶直线 $b = -${fmt(x0,1)}k + ${fmt(y0,1)}$ 移动！`;
+   } else if (preset === 'vertical' || peaks.some(pk => Math.abs(pk.k) > KMAX || pk.b < BMIN || pk.b > BMAX)) {
+    const pk = peaks[0] || {k: Infinity, b: -Infinity};
+    c2.fillStyle = 'rgba(230, 57, 70, 0.12)';
+    c2.fillRect(pad + 8, pad + 8, W - 2 * pad - 16, 44);
+    c2.font = '700 10.5px Microsoft YaHei, sans-serif'; c2.fillStyle = '#c1121f';
+    c2.fillText(`⚠ 三条对偶线几乎平行！真实交点 k* = ${fmt(pk.k, 1)}`, pad + 16, pad + 26);
+    c2.fillText(`b* = ${fmt(pk.b, 1)} 已远远飞出有限参数表范围！`, pad + 16, pad + 43);
+    g(root, 'hs-info').innerHTML =
+     `<strong>斜截式的致命软肋</strong>：左图三点接近竖直线 $x \\approx 2.1$，斜率飙升至 $k^* = $<strong>${fmt(pk.k, 1)}</strong>、截距 $b^* = $<strong>${fmt(pk.b, 1)}</strong>，远远冲出右图 $[-4, 4]$ 累加器边界（完全竖直时 $k^* \\to \\pm\\infty$ 彻底无解）——这正是下面必须改用极坐标法线式 $\\rho = x\\cos\\theta + y\\sin\\theta$ 的原因！`;
+   } else if (peaks.length > 0) {
+    peaks.forEach(pk => {
+     const kx = m2.toX(pk.k), by = m2.toY(pk.b);
+     c2.fillStyle = '#ffd166'; c2.strokeStyle = '#c96432'; c2.lineWidth = 2.2;
+     c2.beginPath(); c2.arc(kx, by, 6.5, 0, Math.PI * 2); c2.fill(); c2.stroke();
+     c2.font = '700 10.5px Segoe UI, sans-serif'; c2.fillStyle = '#9c3d10';
+     c2.fillText(`交点 (${fmt(pk.k,2)}, ${fmt(pk.b,2)}) [${pk.votes}票]`, Math.min(W - 140, kx + 8), Math.max(pad + 15, by - 9));
+    });
+    const desc = peaks.map(pk => `<code>(k*=${fmt(pk.k,2)}, b*=${fmt(pk.b,2)})</code>（共 ${pk.votes} 条对偶线交汇，对应直线 $y = ${fmt(pk.k,2)}x + ${fmt(pk.b,2)}$）`).join('；');
+    g(root, 'hs-info').innerHTML = `当前共 ${pts.length} 个边缘点，参数空间交汇峰值：${desc}。你也可以在左图整数格点附近点击继续添加或删去点！`;
+   } else {
+    g(root, 'hs-info').innerHTML = `当前共 ${pts.length} 个点；在左图点击共线位置凑齐 3 个及以上共线点，观察右图多条对偶直线汇聚成峰。`;
+   }
+   if (window.renderMathInElement) window.renderMathInElement(g(root, 'hs-info'), {delimiters:[{left:'$',right:'$',display:false}],throwOnError:false});
+  }
+
+  g(root, 'hs-preset').addEventListener('change', () => {
+   const key = value(root, 'hs-preset');
+   pts = (presets[key] || presets.single).map(p => [p[0], p[1]]);
+   update();
+  });
+  xyCv.onclick = e => {
+   const r = xyCv.getBoundingClientRect();
+   const scale = Math.min(r.width / xyCv.width, r.height / xyCv.height);
+   const ox = (r.width - scale * xyCv.width) / 2, oy = (r.height - scale * xyCv.height) / 2;
+   const m1 = makeMapper(xyCv.width, xyCv.height, 26, XMIN, XMAX, YMIN, YMAX);
+   const gx = Math.round(m1.fromX((e.clientX - r.left - ox) / scale) * 2) / 2;
+   const gy = Math.round(m1.fromY((e.clientY - r.top - oy) / scale) * 2) / 2;
+   if (gx < XMIN || gx > XMAX || gy < YMIN || gy > YMAX) return;
+   const hit = pts.findIndex(p => Math.hypot(p[0] - gx, p[1] - gy) < 0.4);
+   if (hit >= 0 && pts.length > 1) pts.splice(hit, 1);
+   else if (hit < 0 && pts.length < 12) pts.push([gx, gy]);
+   update();
+  };
+  onControls(root, update);
+  ranges(root);
+  update();
+ };
+
+ // ==================== 10.9 交互式网格图割 Graph Cut：种子、N/T-links 与全局最小割 ====================
+ initializers['graphcut-grid-lab'] = async section => {
+  const cat = await imageData('cat', 192);
+  const GN = 16, N = GN * GN;
+  const CW = cat.w, CH = cat.h;
+
+  // Compute average RGB color per 16x16 super-grid cell
+  const cellRGB = new Float64Array(N * 3);
+  for (let gy = 0; gy < GN; gy++) {
+   const y0 = Math.floor(gy * CH / GN), y1 = Math.max(y0 + 1, Math.floor((gy + 1) * CH / GN));
+   for (let gx = 0; gx < GN; gx++) {
+    const x0 = Math.floor(gx * CW / GN), x1 = Math.max(x0 + 1, Math.floor((gx + 1) * CW / GN));
+    let sr = 0, sg = 0, sb = 0, cnt = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+     const p = (y * CW + x) * 4;
+     sr += cat.rgb[p]; sg += cat.rgb[p + 1]; sb += cat.rgb[p + 2]; cnt++;
+    }
+    const id = gy * GN + gx;
+    cellRGB[id * 3] = sr / cnt; cellRGB[id * 3 + 1] = sg / cnt; cellRGB[id * 3 + 2] = sb / cnt;
+   }
+  }
+
+  // Seed state: 0 = unmarked, 1 = FG (Red -> S), 2 = BG (Blue -> T)
+  const seeds = new Uint8Array(N);
+  function resetDefaultSeeds() {
+   seeds.fill(0);
+   // Foreground stroke on cat face/body center, Background stroke along outer border
+   for (let gy = 4; gy <= 11; gy++) for (let gx = 6; gx <= 10; gx++) {
+    if (gx === 8 || (gy >= 6 && gy <= 9 && gx >= 7 && gx <= 9)) seeds[gy * GN + gx] = 1;
+   }
+   for (let g0 = 0; g0 < GN; g0++) {
+    seeds[0 * GN + g0] = 2;
+    seeds[(GN - 1) * GN + g0] = 2;
+    seeds[g0 * GN + 0] = 2;
+    seeds[g0 * GN + (GN - 1)] = 2;
+   }
+  }
+  resetDefaultSeeds();
+
+  // Exact Edmonds-Karp max-flow / min-cut on 258-node graph
+  function solveGraphCut(lamSmooth) {
+   // Estimate mean FG and BG RGB prototypes (multi-seed nearest prototype distance for rich multimodal support!)
+   const fgList = [], bgList = [];
+   for (let i = 0; i < N; i++) {
+    if (seeds[i] === 1) fgList.push(i);
+    else if (seeds[i] === 2) bgList.push(i);
+   }
+   function minColorDist(i, list) {
+    if (!list.length) return 60;
+    let best = Infinity;
+    const r = cellRGB[i * 3], gg = cellRGB[i * 3 + 1], b = cellRGB[i * 3 + 2];
+    for (const k of list) {
+     const dr = r - cellRGB[k * 3], dg = gg - cellRGB[k * 3 + 1], db = b - cellRGB[k * 3 + 2];
+     const d = Math.sqrt(dr * dr + dg * dg + db * db);
+     if (d < best) best = d;
+    }
+    return best;
+   }
+
+   const capS = new Float64Array(N), capT = new Float64Array(N);
+   const HARD = 1e5, lamData = 5.5;
+   for (let i = 0; i < N; i++) {
+    const dfg = minColorDist(i, fgList), dbg = minColorDist(i, bgList);
+    const tot = dfg + dbg + 1e-6;
+    // Likelihood of FG = dbg / tot => Source capacity proportional to dbg/tot!
+    if (seeds[i] === 1) { capS[i] = HARD; capT[i] = 0; }
+    else if (seeds[i] === 2) { capS[i] = 0; capT[i] = HARD; }
+    else {
+     capS[i] = lamData * (dbg / tot);
+     capT[i] = lamData * (dfg / tot);
+    }
+   }
+
+   // Build 4-neighbor N-links & median sigma^2
+   const nEdges = [];
+   const d2s = [];
+   for (let y = 0; y < GN; y++) for (let x = 0; x < GN; x++) {
+    const u = y * GN + x;
+    if (x + 1 < GN) {
+     const v = u + 1;
+     const dr = cellRGB[u*3]-cellRGB[v*3], dg = cellRGB[u*3+1]-cellRGB[v*3+1], db = cellRGB[u*3+2]-cellRGB[v*3+2];
+     const d2 = dr*dr + dg*dg + db*db;
+     nEdges.push([u, v, d2]); d2s.push(d2);
+    }
+    if (y + 1 < GN) {
+     const v = u + GN;
+     const dr = cellRGB[u*3]-cellRGB[v*3], dg = cellRGB[u*3+1]-cellRGB[v*3+1], db = cellRGB[u*3+2]-cellRGB[v*3+2];
+     const d2 = dr*dr + dg*dg + db*db;
+     nEdges.push([u, v, d2]); d2s.push(d2);
+    }
+   }
+   const sortedD2 = d2s.slice().sort((a, b) => a - b);
+   const sig2 = Math.max(25, sortedD2[Math.floor(sortedD2.length * 0.55)]);
+
+   // Directed residual graph: S = N, T = N + 1, total V = N + 2
+   const SRC = N, SNK = N + 1, V = N + 2;
+   const adj = Array.from({length: V}, () => []);
+   const to = [], cap = [], rev = [];
+   function addDirEdge(u, v, c1, c2 = 0) {
+    const id1 = to.length, id2 = id1 + 1;
+    to.push(v); cap.push(c1); rev.push(id2); adj[u].push(id1);
+    to.push(u); cap.push(c2); rev.push(id1); adj[v].push(id2);
+   }
+   for (let i = 0; i < N; i++) {
+    if (capS[i] > 0) addDirEdge(SRC, i, capS[i], 0);
+    if (capT[i] > 0) addDirEdge(i, SNK, capT[i], 0);
+   }
+   const nWeights = new Float64Array(nEdges.length);
+   for (let e = 0; e < nEdges.length; e++) {
+    const [u, v, d2] = nEdges[e];
+    const w = lamSmooth * Math.exp(-d2 / (2 * sig2));
+    nWeights[e] = w;
+    addDirEdge(u, v, w, w); // undirected N-link = symmetric capacity w
+   }
+
+   // Edmonds-Karp BFS loop
+   let maxFlow = 0;
+   const parV = new Int32Array(V), parE = new Int32Array(V), q = new Int32Array(V);
+   while (true) {
+    parV.fill(-1); parV[SRC] = SRC;
+    let qh = 0, qt = 0; q[qt++] = SRC;
+    while (qh < qt && parV[SNK] === -1) {
+     const u = q[qh++];
+     const list = adj[u];
+     for (let k = 0; k < list.length; k++) {
+      const eid = list[k], v = to[eid];
+      if (parV[v] === -1 && cap[eid] > 1e-7) {
+       parV[v] = u; parE[v] = eid; q[qt++] = v;
+       if (v === SNK) break;
+      }
+     }
+    }
+    if (parV[SNK] === -1) break;
+    let push = Infinity;
+    for (let v = SNK; v !== SRC; v = parV[v]) push = Math.min(push, cap[parE[v]]);
+    for (let v = SNK; v !== SRC; v = parV[v]) {
+     const eid = parE[v];
+     cap[eid] -= push;
+     cap[rev[eid]] += push;
+    }
+    maxFlow += push;
+   }
+
+   // Reachable set from SRC in residual graph = Foreground S-side of Min-Cut!
+   const isFG = new Uint8Array(V);
+   let qh = 0, qt = 0; q[qt++] = SRC; isFG[SRC] = 1;
+   while (qh < qt) {
+    const u = q[qh++];
+    for (const eid of adj[u]) {
+     if (cap[eid] > 1e-7 && !isFG[to[eid]]) {
+      isFG[to[eid]] = 1; q[qt++] = to[eid];
+     }
+    }
+   }
+   let cutEdges = 0;
+   for (let e = 0; e < nEdges.length; e++) {
+    if (isFG[nEdges[e][0]] !== isFG[nEdges[e][1]]) cutEdges++;
+   }
+   return {isFG: isFG.subarray(0, N), nEdges, nWeights, capS, capT, maxFlow, cutEdges};
+  }
+
+  const root = mount(section,
+   `<div class="controls">${
+    select('gc-brush', '鼠标涂抹画笔模式', [
+     ['fg', '🔴 涂抹前景种子（连向源点 S = ∞）'],
+     ['bg', '🔵 涂抹背景种子（连向汇点 T = ∞）'],
+     ['erase', '⚪ 擦除该格种子约束']
+    ], 'fg')
+   }${
+    range('gc-smooth', '邻域平滑边权重 λ_smooth', 0.2, 10.0, 0.4, 4.2)
+   }</div><div class="image-pair">${
+    figure('gc-left', '(1) 前景/背景交互种子涂抹（左，可拖拽涂画） | (2) N-links 四邻域亲和度边（右）', '在左半幅猫咪图上点击或拖动即可实时改画红/蓝种子；右半幅边越粗代表相邻颜色越接近、越难被割断。')
+   }${
+    figure('gc-right', '(3) T-links 源汇倾向热力图（左） | (4) 全局最小割抠图结果与割线（右）', '黄线标出被最小割切断的边界 N-links；试着把 λ_smooth 调到 0.2 对比缺乏边界平滑项时的碎裂孤岛。')
+   }</div><div class="result-strip" id="gc-info" aria-live="polite"></div>`
+  );
+
+  const leftCv = g(root, 'gc-left'), rightCv = g(root, 'gc-right');
+  leftCv.classList.add('clickable');
+
+  const S = 176, GAP = 12, PW = S * 2 + GAP, PH = S + 20;
+  function drawBasePhoto(ctx, ox, oy, alpha = 1.0) {
+   const tmp = ctx.createImageData(S, S);
+   for (let y = 0; y < S; y++) {
+    const sy = Math.min(CH - 1, Math.floor(y * CH / S));
+    for (let x = 0; x < S; x++) {
+     const sx = Math.min(CW - 1, Math.floor(x * CW / S));
+     const p = (sy * CW + sx) * 4, q = (y * S + x) * 4;
+     tmp.data[q]     = Math.round(cat.rgb[p] * alpha + 28 * (1 - alpha));
+     tmp.data[q + 1] = Math.round(cat.rgb[p + 1] * alpha + 34 * (1 - alpha));
+     tmp.data[q + 2] = Math.round(cat.rgb[p + 2] * alpha + 36 * (1 - alpha));
+     tmp.data[q + 3] = 255;
+    }
+   }
+   ctx.putImageData(tmp, ox, oy);
+  }
+
+  function update() {
+   const lam = num(root, 'gc-smooth');
+   const res = solveGraphCut(lam);
+   const cs = S / GN;
+
+   leftCv.width = PW; leftCv.height = PH;
+   rightCv.width = PW; rightCv.height = PH;
+   const lc = leftCv.getContext('2d'), rc = rightCv.getContext('2d');
+   lc.fillStyle = '#fbfcfa'; lc.fillRect(0, 0, PW, PH);
+   rc.fillStyle = '#fbfcfa'; rc.fillRect(0, 0, PW, PH);
+
+   lc.font = '600 10.5px Microsoft YaHei, sans-serif'; lc.fillStyle = '#1c3039';
+   lc.fillText('(1) 交互种子 (点击/拖拽涂画)', 4, 14);
+   lc.fillText('(2) N-links 邻域边权重网', S + GAP + 4, 14);
+   rc.font = '600 10.5px Microsoft YaHei, sans-serif'; rc.fillStyle = '#1c3039';
+   rc.fillText('(3) T-links 源(红)/汇(蓝)倾向', 4, 14);
+   rc.fillText('(4) 最大流—最小割全局分割', S + GAP + 4, 14);
+
+   // Panel (1): Photo + grid + FG/BG seeds
+   drawBasePhoto(lc, 0, 19, 0.92);
+   for (let gy = 0; gy < GN; gy++) for (let gx = 0; gx < GN; gx++) {
+    const id = gy * GN + gx;
+    if (seeds[id] === 1) {
+     lc.fillStyle = 'rgba(235, 64, 52, 0.58)';
+     lc.fillRect(gx * cs, 19 + gy * cs, cs, cs);
+    } else if (seeds[id] === 2) {
+     lc.fillStyle = 'rgba(45, 125, 220, 0.55)';
+     lc.fillRect(gx * cs, 19 + gy * cs, cs, cs);
+    }
+    lc.strokeStyle = 'rgba(255,255,255,0.22)'; lc.lineWidth = 0.6;
+    lc.strokeRect(gx * cs, 19 + gy * cs, cs, cs);
+   }
+
+   // Panel (2): Dimmed photo + N-links thickness proportional to affinity weight
+   drawBasePhoto(lc, S + GAP, 19, 0.35);
+   for (let e = 0; e < res.nEdges.length; e++) {
+    const [u, v] = res.nEdges[e];
+    const wNorm = res.nWeights[e] / Math.max(0.2, lam);
+    const ux = (u % GN + 0.5) * cs + S + GAP, uy = Math.floor(u / GN + 0.5) * cs + 19;
+    const vx = (v % GN + 0.5) * cs + S + GAP, vy = Math.floor(v / GN + 0.5) * cs + 19;
+    lc.strokeStyle = `rgba(82, 225, 205, ${0.18 + 0.78 * wNorm})`;
+    lc.lineWidth = 0.5 + 2.5 * wNorm;
+    lc.beginPath(); lc.moveTo(ux, uy); lc.lineTo(vx, vy); lc.stroke();
+   }
+
+   // Panel (3): T-links heatmap (warm red = prefers Source S, cool blue = prefers Sink T)
+   drawBasePhoto(rc, 0, 19, 0.45);
+   for (let gy = 0; gy < GN; gy++) for (let gx = 0; gx < GN; gx++) {
+    const id = gy * GN + gx;
+    const csVal = seeds[id] === 1 ? 1 : (seeds[id] === 2 ? 0 : res.capS[id] / (res.capS[id] + res.capT[id] + 1e-6));
+    const r = Math.round(240 * csVal + 35 * (1 - csVal));
+    const b = Math.round(45 * csVal + 235 * (1 - csVal));
+    rc.fillStyle = `rgba(${r}, 75, ${b}, 0.58)`;
+    rc.fillRect(gx * cs + 1, 19 + gy * cs + 1, cs - 2, cs - 2);
+   }
+
+   // Panel (4): Min-cut foreground extraction + bright yellow cut boundary lines!
+   const outIm = rc.createImageData(S, S);
+   for (let y = 0; y < S; y++) {
+    const gy = Math.min(GN - 1, Math.floor(y / cs)), sy = Math.min(CH - 1, Math.floor(y * CH / S));
+    for (let x = 0; x < S; x++) {
+     const gx = Math.min(GN - 1, Math.floor(x / cs)), sx = Math.min(CW - 1, Math.floor(x * CW / S));
+     const fg = res.isFG[gy * GN + gx] === 1;
+     const p = (sy * CW + sx) * 4, q = (y * S + x) * 4;
+     outIm.data[q]     = fg ? cat.rgb[p]     : Math.round(cat.rgb[p] * 0.22);
+     outIm.data[q + 1] = fg ? cat.rgb[p + 1] : Math.round(cat.rgb[p + 1] * 0.24);
+     outIm.data[q + 2] = fg ? cat.rgb[p + 2] : Math.round(cat.rgb[p + 2] * 0.30);
+     outIm.data[q + 3] = 255;
+    }
+   }
+   rc.putImageData(outIm, S + GAP, 19);
+   // Draw yellow Min-Cut boundary segments between adjacent FG and BG cells!
+   rc.strokeStyle = '#ffd166'; rc.lineWidth = 2.3;
+   for (let gy = 0; gy < GN; gy++) for (let gx = 0; gx < GN; gx++) {
+    const u = gy * GN + gx;
+    if (gx + 1 < GN && res.isFG[u] !== res.isFG[u + 1]) {
+     const bx = S + GAP + (gx + 1) * cs;
+     rc.beginPath(); rc.moveTo(bx, 19 + gy * cs); rc.lineTo(bx, 19 + (gy + 1) * cs); rc.stroke();
+    }
+    if (gy + 1 < GN && res.isFG[u] !== res.isFG[u + GN]) {
+     const by = 19 + (gy + 1) * cs;
+     rc.beginPath(); rc.moveTo(S + GAP + gx * cs, by); rc.lineTo(S + GAP + (gx + 1) * cs, by); rc.stroke();
+    }
+   }
+
+   const fgCount = res.isFG.reduce((a, b) => a + b, 0);
+   g(root, 'gc-info').innerHTML =
+    `<strong>全局最小割求解完毕</strong>（$16\\times 16 = 256$ 节点网络）：最大流 $=$ 最小割总代价 <code>${fmt(res.maxFlow, 2)}</code>，` +
+    `共切断 <strong>${res.cutEdges}</strong> 条跨边界细弱 <code>N-links</code>（右图黄线），提取前景块 <strong>${fgCount}</strong> / ${N} 格。`;
+   if (window.renderMathInElement) window.renderMathInElement(g(root, 'gc-info'), {delimiters:[{left:'$',right:'$',display:false}],throwOnError:false});
+  }
+
+  let painting = false;
+  function paintAt(e) {
+   const r = leftCv.getBoundingClientRect();
+   const scale = Math.min(r.width / leftCv.width, r.height / leftCv.height);
+   const ox = (r.width - scale * leftCv.width) / 2, oy = (r.height - scale * leftCv.height) / 2;
+   const lx = (e.clientX - r.left - ox) / scale, ly = (e.clientY - r.top - oy) / scale - 19;
+   if (lx < 0 || lx >= S || ly < 0 || ly >= S) return;
+   const gx = C.clamp(Math.floor(lx / (S / GN)), 0, GN - 1);
+   const gy = C.clamp(Math.floor(ly / (S / GN)), 0, GN - 1);
+   const brush = value(root, 'gc-brush');
+   const val = brush === 'fg' ? 1 : (brush === 'bg' ? 2 : 0);
+   const id = gy * GN + gx;
+   if (seeds[id] !== val) { seeds[id] = val; update(); }
+  }
+  leftCv.addEventListener('mousedown', e => { painting = true; paintAt(e); });
+  window.addEventListener('mouseup', () => { painting = false; });
+  leftCv.addEventListener('mousemove', e => { if (painting) paintAt(e); });
+
+  onControls(root, update);
+  ranges(root);
+  update();
+ };
+
+ // ==================== 10-2.5 Ford-Fulkerson 增广路径分步推演 vs 无反向边朴素基线 ====================
+ initializers['ford-fulkerson-lab'] = async section => {
+  // Exact 6-node classroom network from CV lecture Slides 98-102:
+  // Nodes: 0:s, 1:v1, 2:v2, 3:v3, 4:v4, 5:t
+  // Edges:
+  // 0: s->v1 (4), 1: s->v2 (2), 2: v1->v2 (1), 3: v1->v3 (2),
+  // 4: v1->v4 (4), 5: v2->v4 (2), 6: v3->t (3), 7: v4->t (3)
+  const nodes = [
+   {id: 's',  lbl: 's',  x: 175, y: 36,  role: 'src'},
+   {id: 'v1', lbl: 'v₁', x: 64,  y: 112, role: 'mid'},
+   {id: 'v2', lbl: 'v₂', x: 286, y: 112, role: 'mid'},
+   {id: 'v3', lbl: 'v₃', x: 64,  y: 214, role: 'mid'},
+   {id: 'v4', lbl: 'v₄', x: 286, y: 214, role: 'mid'},
+   {id: 't',  lbl: 't',  x: 175, y: 288, role: 'snk'}
+  ];
+  const baseEdges = [
+   {u: 0, v: 1, cap: 4}, // 0: s -> v1
+   {u: 0, v: 2, cap: 2}, // 1: s -> v2
+   {u: 1, v: 2, cap: 1}, // 2: v1 -> v2
+   {u: 1, v: 3, cap: 2}, // 3: v1 -> v3
+   {u: 1, v: 4, cap: 4}, // 4: v1 -> v4
+   {u: 2, v: 4, cap: 2}, // 5: v2 -> v4
+   {u: 3, v: 5, cap: 3}, // 6: v3 -> t
+   {u: 4, v: 5, cap: 3}  // 7: v4 -> t
+  ];
+
+  // 5 discrete pedagogical steps (initial state = step 0!)
+  const steps = [
+   {
+    stdFlows:   [0, 0, 0, 0, 0, 0, 0, 0],
+    naiveFlows: [0, 0, 0, 0, 0, 0, 0, 0],
+    stdTotal: 0, naiveTotal: 0,
+    stdPath: [], naivePath: [],
+    note: '<strong>步骤 0 / 4（初始残差管网）</strong>：所有正向管道初始流量均为 $0$，剩余可用容量等于原始容量（该图真实全局最小割为切断 $v_1\\!\\to\\!v_3$ 与 $v_4\\!\\to\\!t$，容量 $2 + 3 = \\mathbf{5}$）。点击<strong>“下一步 ▶”</strong>开始推送第 1 条增广路径。'
+   },
+   {
+    stdFlows:   [3, 0, 0, 0, 3, 0, 0, 3],
+    naiveFlows: [3, 0, 0, 0, 3, 0, 0, 3],
+    stdTotal: 3, naiveTotal: 3,
+    stdPath:   [{e: 0, rev: false}, {e: 4, rev: false}, {e: 7, rev: false}],
+    naivePath: [{e: 0, rev: false}, {e: 4, rev: false}, {e: 7, rev: false}],
+    note: '<strong>步骤 1 / 4（第 1 条增广路：$s \\to v_1 \\to v_4 \\to t$，瓶颈 $\\Delta = \\min(4, 4, 3) = 3$）</strong>：两侧算法均灌入 $+3$ 流量，$v_4\\!\\to\\!t$ 满载饱和（$3/3$）。<strong>关键分歧埋下伏笔</strong>：左图自动登记了 3 条<strong>橙色虚线反向残差边</strong>（如 $v_4 \\dashrightarrow v_1$ 可退流容量 $3$），右图朴素基线则直接删去满载边且不留任何反向边。'
+   },
+   {
+    stdFlows:   [4, 0, 0, 1, 3, 0, 1, 3],
+    naiveFlows: [4, 0, 0, 1, 3, 0, 1, 3],
+    stdTotal: 4, naiveTotal: 4,
+    stdPath:   [{e: 0, rev: false}, {e: 3, rev: false}, {e: 6, rev: false}],
+    naivePath: [{e: 0, rev: false}, {e: 3, rev: false}, {e: 6, rev: false}],
+    note: '<strong>步骤 2 / 4（第 2 条增广路：$s \\to v_1 \\to v_3 \\to t$，瓶颈 $\\Delta = \\min(1, 2, 3) = 1$）</strong>：利用 $s\\!\\to\\!v_1$ 仅剩的 $1$ 单位容量灌入 $+1$ 流量，当前总流量均升至 $4$，此时左上咽喉管 $s\\!\\to\\!v_1$（$4/4$）与右下出口管 $v_4\\!\\to\\!t$（$3/3$）双双满载！下一步从唯一未满的 $s\\!\\to\\!v_2$ 出发会发生什么？'
+   },
+   {
+    stdFlows:   [4, 1, 0, 2, 2, 1, 2, 3],
+    naiveFlows: [4, 0, 0, 1, 3, 0, 1, 3],
+    stdTotal: 5, naiveTotal: 4,
+    stdPath:   [{e: 1, rev: false}, {e: 5, rev: false}, {e: 4, rev: true}, {e: 3, rev: false}, {e: 6, rev: false}],
+    naiveDead: [0, 2, 4],
+    naivePath: [],
+    note: '<strong>步骤 3 / 4（反向边大显身手：$s \\to v_2 \\to v_4 \\dashrightarrow v_1 \\to v_3 \\to t$，瓶颈 $\\Delta = 1$）</strong>：<strong>右图朴素基线</strong>沿 $s\\!\\to\\!v_2\\!\\to\\!v_4$ 走到 $v_4$ 后无路可去，<strong>提前卡死在次优流量 $4$</strong>！而<strong>左图 Ford–Fulkerson</strong> 顺着反向边 $v_4 \\dashrightarrow v_1$ 退回 $1$ 单位流量（把 $v_1\\!\\to\\!v_4$ 从 $3/4$ 退为 $2/4$，腾出 $v_4\\!\\to\\!t$ 的 $1$ 个名额交给 $v_2$，同时把 $v_1$ 省下的 $1$ 单位水改道送往 $v_1\\!\\to\\!v_3\\!\\to\\!t$），总流量成功攀升至 <strong>$5$</strong>！'
+   },
+   {
+    stdFlows:   [4, 1, 0, 2, 2, 1, 2, 3],
+    naiveFlows: [4, 0, 0, 1, 3, 0, 1, 3],
+    stdTotal: 5, naiveTotal: 4,
+    stdPath: [], naivePath: [],
+    showCut: true,
+    naiveDead: [0, 2, 4],
+    note: '<strong>步骤 4 / 4（算法收敛与全局最小割验证）</strong>：左图残差网中从 $s$ 仍可达的绿色顶点集为 $V_S = \\{s, v_1, v_2, v_4\\}$（经 $s\\!\\to\\!v_2\\!\\to\\!v_4\\!\\dashrightarrow\\!v_1$ 均还有残差），不可达集为 $V_T = \\{v_3, t\\}$；横跨两集合的两根正向管 $v_1\\!\\to\\!v_3$（$2/2$）与 $v_4\\!\\to\\!t$（$3/3$）全部 $100\\%$ 满载，金色虚线即<strong>全局最小割（容量 $2+3=5=$ 最大流）</strong>，而右图无反向边基线永久停留在错误次优解 $4$！'
+   }
+  ];
+
+  let curStep = 0;
+  const root = mount(section,
+   `<div class="controls">` +
+    `<div class="control" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">` +
+     `<button type="button" id="ff-prev">◀ 上一步</button>` +
+     `<button type="button" id="ff-next" class="primary">下一步 ▶</button>` +
+    `</div>` +
+    select('ff-step', '当前推演步骤', [
+     ['0', '步骤 0：初始管网（总流量 0 vs 0）'],
+     ['1', '步骤 1：增广路 ① s→v₁→v₄→t（+3，登记反向边）'],
+     ['2', '步骤 2：增广路 ② s→v₁→v₃→t（+1，双管满载）'],
+     ['3', '步骤 3：反向边 v₄⇢v₁ 退流改道（+1 破局 vs 死胡同卡死）'],
+     ['4', '步骤 4：收敛终态与全局最小割验证（最大流 5 vs 次优 4）']
+    ], '0') +
+   `</div><div class="image-pair">${
+    figure('ff-std', '标准 Ford–Fulkerson（保留橙色虚线反向退流边）', '标签 f / c 表示“当前流量 / 容量”；橙色弯虚线为反向残差边（可退流容量）。')
+   }${
+    figure('ff-naive', '不考虑反向边的朴素基线（满载即删边，无后悔药）', '一旦早期路径占满 v₄→t，水流在 v₄ 撞入死胡同，提前卡死在次优流量 4！')
+   }</div><div class="result-strip" id="ff-info" aria-live="polite"></div>`
+  );
+
+  const stdCv = g(root, 'ff-std'), naiveCv = g(root, 'ff-naive');
+  const prevBtn = g(root, 'ff-prev'), nextBtn = g(root, 'ff-next'), stepSel = g(root, 'ff-step');
+
+  function drawArrowHead(ctx, x1, y1, x2, y2, size, color) {
+   const ang = Math.atan2(y2 - y1, x2 - x1);
+   ctx.save();
+   ctx.fillStyle = color;
+   ctx.beginPath();
+   ctx.moveTo(x2, y2);
+   ctx.lineTo(x2 - size * Math.cos(ang - 0.42), y2 - size * Math.sin(ang - 0.42));
+   ctx.lineTo(x2 - size * Math.cos(ang + 0.42), y2 - size * Math.sin(ang + 0.42));
+   ctx.closePath();
+   ctx.fill();
+   ctx.restore();
+  }
+
+  function renderGraph(cv, isStd, st) {
+   const W = 350, H = 330, R = 18;
+   cv.width = W; cv.height = H;
+   const ctx = cv.getContext('2d');
+   ctx.fillStyle = '#fbfcfa'; ctx.fillRect(0, 0, W, H);
+
+   const flows = isStd ? st.stdFlows : st.naiveFlows;
+   const activePath = isStd ? st.stdPath : st.naivePath;
+   const totalFlow = isStd ? st.stdTotal : st.naiveTotal;
+
+   // Header banner with live total flow badge
+   ctx.fillStyle = isStd ? '#eaf5f2' : '#fbf0ec';
+   ctx.fillRect(0, 0, W, 24);
+   ctx.font = '700 11px Microsoft YaHei, Segoe UI, sans-serif';
+   ctx.fillStyle = isStd ? '#145a55' : '#9c3d24';
+   ctx.textAlign = 'center';
+   const statusTag = (!isStd && curStep >= 3) ? `当前总流量 = ${totalFlow}（❌ 提前卡死，真值 5）`
+                   : (isStd && curStep >= 3)  ? `当前总流量 = ${totalFlow}（✓ 抵达全局最大流 5）`
+                   : `当前总流量 = ${totalFlow}`;
+   ctx.fillText(statusTag, W / 2, 16);
+
+   // Draw forward edges
+   baseEdges.forEach((ed, ei) => {
+    const pU = nodes[ed.u], pV = nodes[ed.v];
+    const f = flows[ei], c = ed.cap, rem = c - f;
+    const dx = pV.x - pU.x, dy = pV.y - pU.y, L = Math.hypot(dx, dy);
+    const ux = dx / L, uy = dy / L;
+    const sx = pU.x + ux * (R + 2), sy = pU.y + uy * (R + 2) + 8;
+    const ex = pV.x - ux * (R + 4), ey = pV.y - uy * (R + 4) + 8;
+
+    const onFwdPath = activePath.some(p => p.e === ei && !p.rev);
+    const onDeadProbe = (!isStd && st.naiveDead && (
+     (ed.u === 0 && ed.v === 2) || (ed.u === 2 && ed.v === 4)
+    ));
+
+    ctx.save();
+    if (onFwdPath) {
+     ctx.strokeStyle = '#178577'; ctx.lineWidth = 3.6;
+    } else if (onDeadProbe) {
+     ctx.strokeStyle = '#d62828'; ctx.lineWidth = 2.6; ctx.setLineDash([5, 3]);
+    } else if (rem === 0) {
+     ctx.strokeStyle = isStd ? '#b56576' : '#b8c2be';
+     ctx.lineWidth = 2.0;
+     if (!isStd) ctx.setLineDash([3, 3]);
+    } else {
+     ctx.strokeStyle = '#627972'; ctx.lineWidth = 1.9;
+    }
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.setLineDash([]);
+    drawArrowHead(ctx, sx, sy, ex, ey, onFwdPath ? 8.5 : 7, ctx.strokeStyle);
+    ctx.restore();
+
+    // Draw Reverse Residual Edge in Ford-Fulkerson whenever f > 0!
+    if (isStd && f > 0) {
+     const onRevPath = activePath.some(p => p.e === ei && p.rev);
+     const nx = -uy, ny = ux;
+     const bend = (ei === 4) ? -22 : 18;
+     const mx = (sx + ex) / 2 + nx * bend, my = (sy + ey) / 2 + ny * bend;
+     const rsx = pV.x - ux * (R + 2) + nx * (bend * 0.25), rsy = pV.y - uy * (R + 2) + 8 + ny * (bend * 0.25);
+     const rex = pU.x + ux * (R + 5) + nx * (bend * 0.25), rey = pU.y + uy * (R + 5) + 8 + ny * (bend * 0.25);
+
+     ctx.save();
+     ctx.strokeStyle = onRevPath ? '#e76f51' : 'rgba(224, 112, 48, 0.78)';
+     ctx.lineWidth = onRevPath ? 3.4 : 1.5;
+     ctx.setLineDash([4, 3]);
+     ctx.beginPath(); ctx.moveTo(rsx, rsy); ctx.quadraticCurveTo(mx, my, rex, rey); ctx.stroke();
+     ctx.setLineDash([]);
+     drawArrowHead(ctx, mx, my, rex, rey, onRevPath ? 8.5 : 6.2, ctx.strokeStyle);
+     if (onRevPath || ei === 4) {
+      const lx = (rsx + 2 * mx + rex) / 4, ly = (rsy + 2 * my + rey) / 4;
+      ctx.fillStyle = onRevPath ? '#d9480f' : '#c96432';
+      ctx.font = (onRevPath ? '700 ' : '600 ') + '9.8px Microsoft YaHei, Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(onRevPath ? `反向退流 1 (原退容 3)` : `退容 ${f}`, lx, ly - 3);
+     }
+     ctx.restore();
+    }
+
+    // Forward label pill "f / c"
+    let lx = (sx + ex) / 2, ly = (sy + ey) / 2;
+    if (ei === 2) ly -= 10;       // v1 -> v2 horizontal
+    else if (ei === 4) { lx += 14; ly += 8; } // diagonal v1 -> v4
+    else if (ei === 3) lx -= 18;  // left vertical v1 -> v3
+    else if (ei === 5) lx += 18;  // right vertical v2 -> v4
+    else if (ei === 0 || ei === 6) lx -= 14;
+    else lx += 14;
+
+    const txt = `${f}/${c}`;
+    ctx.font = '700 10.2px Segoe UI, sans-serif';
+    const tw = ctx.measureText(txt).width + 8;
+    ctx.fillStyle = rem === 0 ? '#fde8ea' : (onFwdPath ? '#dff5f0' : '#ffffff');
+    ctx.strokeStyle = rem === 0 ? '#d64550' : (onFwdPath ? '#178577' : '#cbd7d2');
+    ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.rect(lx - tw / 2, ly - 8, tw, 15); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = rem === 0 ? '#b01e28' : '#1d3238';
+    ctx.textAlign = 'center';
+    ctx.fillText(txt, lx, ly + 3);
+   });
+
+   // Draw Min-Cut curve on Step 4 (Standard FF) cutting (v1->v3) and (v4->t)
+   if (isStd && st.showCut) {
+    ctx.save();
+    ctx.strokeStyle = '#e09f1f'; ctx.lineWidth = 3.0; ctx.setLineDash([7, 4]);
+    ctx.beginPath();
+    ctx.moveTo(18, 168);
+    ctx.bezierCurveTo(120, 168, 165, 258, 332, 262);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#fff8dc'; ctx.strokeStyle = '#d48c00'; ctx.lineWidth = 1.2;
+    ctx.fillRect(114, 198, 132, 19); ctx.strokeRect(114, 198, 132, 19);
+    ctx.fillStyle = '#8f5b00'; ctx.font = '700 10px Microsoft YaHei, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('全局最小割 = 2 + 3 = 5', 180, 211);
+    ctx.restore();
+   }
+
+   // Draw Dead-end warning badge on Naive step >= 3
+   if (!isStd && curStep >= 3) {
+    ctx.save();
+    ctx.fillStyle = '#fff0f0'; ctx.strokeStyle = '#d62828'; ctx.lineWidth = 1.3;
+    ctx.fillRect(172, 160, 168, 22); ctx.strokeRect(172, 160, 168, 22);
+    ctx.fillStyle = '#c1121f'; ctx.font = '700 10px Microsoft YaHei, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('✕ 在 v₄ 撞死胡同 (缺 v₄⇢v₁)', 256, 175);
+    ctx.restore();
+   }
+
+   // Draw Nodes
+   const reachVS = new Set([0, 1, 2, 4]);
+   nodes.forEach((nd, ni) => {
+    const ny = nd.y + 8;
+    ctx.save();
+    if (isStd && st.showCut) {
+     ctx.fillStyle = reachVS.has(ni) ? '#d8f3dc' : '#ffe5ec';
+     ctx.strokeStyle = reachVS.has(ni) ? '#1b7f5c' : '#c9184a';
+    } else if (!isStd && curStep >= 3 && ni === 4) {
+     ctx.fillStyle = '#ffe3e3'; ctx.strokeStyle = '#d62828';
+    } else if (nd.role === 'src') {
+     ctx.fillStyle = '#dff5f0'; ctx.strokeStyle = '#176d67';
+    } else if (nd.role === 'snk') {
+     ctx.fillStyle = '#fbe9e3'; ctx.strokeStyle = '#b55233';
+    } else {
+     ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#3d5a68';
+    }
+    ctx.lineWidth = 2.1;
+    ctx.beginPath(); ctx.arc(nd.x, ny, R, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#1c3039';
+    ctx.font = '700 12.5px Segoe UI, Microsoft YaHei, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(nd.lbl, nd.x, ny + 4);
+    ctx.restore();
+   });
+  }
+
+  function syncUI() {
+   stepSel.value = String(curStep);
+   prevBtn.disabled = (curStep === 0);
+   nextBtn.disabled = (curStep === steps.length - 1);
+   const st = steps[curStep];
+   renderGraph(stdCv, true, st);
+   renderGraph(naiveCv, false, st);
+   g(root, 'ff-info').innerHTML = st.note;
+   if (window.renderMathInElement) {
+    window.renderMathInElement(g(root, 'ff-info'), {delimiters:[{left:'$',right:'$',display:false}],throwOnError:false});
+   }
+  }
+
+  prevBtn.addEventListener('click', () => { if (curStep > 0) { curStep--; syncUI(); } });
+  nextBtn.addEventListener('click', () => { if (curStep < steps.length - 1) { curStep++; syncUI(); } });
+  stepSel.addEventListener('change', () => { curStep = Number(stepSel.value) || 0; syncUI(); });
+  syncUI();
+ };
 };
 })();

@@ -2,7 +2,7 @@
 'use strict';
 
 cp('11-1','0','ch11-1-intro','边界、轮廓与形状导读','有序边界追踪与链码 · 多边形、极径标记与傅里叶描述子 · 二值形状、灰度矩与 regionprops',reading(H`
-<p data-block-id="b-ch11-1-intro-lead">走完第 10 章的图像分割，计算机已经能把感兴趣的目标从背景里圈出来，得到二值前景掩膜或边缘像素。然而对后续的<strong>尺寸测量、零件分拣或细胞形态识别</strong>而言，直接抱着成千上万个原始像素坐标仍然寸步难行——同一个零件在传送带上平移几厘米、转过一个角度，或者镜头稍微拉近一点，所有像素的坐标都会面目全非。从第 11-1 章到第 11-4 章，我们将融合经典数字图像处理与现代计算机视觉的<strong>特征提取与匹配</strong>体系，打通从“处理像素”走向“理解视觉内容”的最后一环。作为这一系列的开篇，<strong>第 11-1 章</strong>聚焦于<strong>目标已被分割出来之后</strong>的描述方法：既可以沿着外圈提取<strong>边界与轮廓特征</strong>，也可以深入区域内部提取<strong>二值几何形状与结合像素灰度值的图像矩</strong>。</p>
+<p data-block-id="b-ch11-1-intro-lead">走完第 10-1、10-2 章的图像分割，计算机已经能把感兴趣的目标从背景里圈出来，得到二值前景掩膜或边缘像素。然而对后续的<strong>尺寸测量、零件分拣或细胞形态识别</strong>而言，直接抱着成千上万个原始像素坐标仍然寸步难行——同一个零件在传送带上平移几厘米、转过一个角度，或者镜头稍微拉近一点，所有像素的坐标都会面目全非。从第 11-1 章到第 11-4 章，我们将融合经典数字图像处理与现代计算机视觉的<strong>特征提取与匹配</strong>体系，打通从“处理像素”走向“理解视觉内容”的最后一环。作为这一系列的开篇，<strong>第 11-1 章</strong>聚焦于<strong>目标已被分割出来之后</strong>的描述方法：既可以沿着外圈提取<strong>边界与轮廓特征</strong>，也可以深入区域内部提取<strong>二值几何形状与结合像素灰度值的图像矩</strong>。</p>
 
 <figure data-block-id="b-ch11-1-intro-svg" data-block-kind="object" class="reading-figure">
 <svg viewBox="0 0 740 168" style="width:100%;max-width:730px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="第11-1章从外边界轮廓特征到内部二值形状与灰度矩特征的结构图">

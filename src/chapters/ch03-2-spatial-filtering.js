@@ -651,7 +651,7 @@ cp('3-2','5','sharpening','差分与拉普拉斯锐化','有限差分推导与�
  <p data-block-id="b-ch3-2-lap-vis-act">在下方独立实验中点击任意位置，在上方对照观察四种图像的像素级局部放大效果：</p></div>
  ${lab('laplacian-vis-lab','拉普拉斯响应的三种灰度归一化显示与局部放大','下方并列展示月球原图及拉普拉斯的“0–1 归一化”“非负截断归一化”“绝对值后归一化”灰度图；点击下方任一图像任意位置，在上方同步查看四幅图像的局部放大细节。')}
 
- <div class="reading"><h2 data-block-id="b-cbfa60589ce24b29">4. 拉普拉斯锐化实验与一步合成锐化核</h2>
+ <div class="reading"><h2 data-block-id="b-cbfa60589ce24b29">4. 使用拉普拉斯锐化图像</h2>
  <p data-block-id="b-moon-lab-intro">需要特别牢记的是：上面三种归一化仅仅是为了<strong>把拉普拉斯响应画在屏幕上给人眼观察</strong>；而在真正计算锐化图像 $g = f - \alpha(L*f)$ 时，<strong>必须原封不动地代入带正负号的原始浮点响应</strong>（倘若误把绝对值或截断后的结果拿去相减，亮侧边缘非但不会变亮，反而也被减暗了！）。在下方实验中拖动锐化强度 $\alpha$，同屏对比原图、4 邻域拉普拉斯锐化与 8 邻域拉普拉斯锐化的效果：</p></div>
  ${lab('sharpening-lab','月球环形山拉普拉斯锐化实验','拖动 α 调节锐化强度，同屏对比原图、4 邻域 L₄ 锐化与 8 邻域 L₈ 锐化（8 邻域一并纳入对角方向差分，边缘与细节反差更强）。')}
  <div class="reading"><p data-block-id="b-83e0c201ca014a2c">最后看一个很实用的合成技巧：既然原图本身等于和中心为 $1$ 的单位脉冲核 $\delta$ 做卷积，而卷积又满足线性分配律，那么“先算拉普拉斯、再从原图里减掉”这两步可以直接合并为<strong>一次空间卷积</strong>：</p>
@@ -667,7 +667,10 @@ cp('3-2','5','sharpening','差分与拉普拉斯锐化','有限差分推导与�
    <li><strong>按权重叠加回原图</strong>：将提取出的高频细节掩膜乘以正常数权重 $k$ 加回原图：</li>
  </ol>
  ${formula('b-ch3-2-usm-eq',H`g_{\mathrm{mask}}(x,y)=f(x,y)-\bar{f}(x,y),\qquad g(x,y)=f(x,y)+k\,g_{\mathrm{mask}}(x,y)`)}
- <p data-block-id="b-ch3-2-usm-note">当权重取 <strong>$k = 1$</strong> 时即为标准的<strong>反锐化掩蔽（USM）</strong>；当取 <strong>$k \gt 1$</strong> 进一步放大边缘跳变反差时，则称为<strong>高提升滤波（Highboost Filtering）</strong>（若 $0 \lt k \lt 1$ 则仅做轻度柔和锐化）。日常在 Photoshop、Lightroom 等修图软件里最常用的“<strong>USM 锐化</strong>”滤镜正是这一公式的直接工程实现：其中的“<strong>半径</strong>”对应第一步高斯模糊的 $\sigma$（决定锐化边缘带的宽窄），“<strong>数量</strong>”对应叠加权重 $k$，而“<strong>阈值</strong>”则是为了防止平坦皮肤噪点被一并放大而设定的最小 $|g_{\mathrm{mask}}|$ 触发门限。此外从数学本质上看，第二步的“原图减高斯平滑图” $f - G_\sigma * f$ 恰是<strong>高斯差分（Difference of Gaussians, DoG）</strong> $(G_{\sigma_1} - G_{\sigma_2}) * f$ 在 $\sigma_1 \to 0$ 时的特例——由热扩散方程 $\frac{\partial G_\sigma}{\partial \sigma} = \sigma \nabla^2 G_\sigma$ 可知，两幅不同模糊程度的高斯图像相减天然近似于带尺度归一化的<strong>负拉普拉斯二阶导数 $-\sigma^2 \nabla^2 f$</strong>，这也正是上方 $g_{\mathrm{mask}}$ 与负拉普拉斯波形如出一辙、以及后续第 10 章边缘检测与第 11-2 章多尺度特征检测中常以 DoG 近似拉普拉斯算子的根本原因。</p>
+ <p data-block-id="b-ch3-2-usm-note">当权重取 <strong>$k = 1$</strong> 时即为标准的<strong>反锐化掩蔽（USM）</strong>；当取 <strong>$k \gt 1$</strong> 进一步放大边缘跳变反差时，则称为<strong>高提升滤波（Highboost Filtering）</strong>（若 $0 \lt k \lt 1$ 则仅做轻度柔和锐化）。日常在 Photoshop、Lightroom 等修图软件里最常用的“<strong>USM 锐化</strong>”滤镜正是这一公式的直接工程实现：其中的“<strong>半径</strong>”对应第一步高斯模糊的 $\sigma$（决定锐化边缘带的宽窄），“<strong>数量</strong>”对应叠加权重 $k$，而“<strong>阈值</strong>”则是为了防止平坦皮肤噪点被一并放大而设定的最小 $|g_{\mathrm{mask}}|$ 触发门限。</p>
+ ${disclosure('扩展阅读：为什么“原图减高斯平滑图”能够近似负拉普拉斯？',H`
+ <p data-block-id="b-ch3-2-usm-dog-p1">从数学本质上看，反锐化掩蔽第二步的“原图减高斯平滑图” $f - G_\sigma * f$ 恰是<strong>高斯差分（Difference of Gaussians, DoG）</strong> $(G_{\sigma_1} - G_{\sigma_2}) * f$ 在 $\sigma_1 \to 0$ 时的特例。由热扩散偏微分方程 $\frac{\partial G_\sigma}{\partial \sigma} = \sigma \nabla^2 G_\sigma$ 可知，用较窄尺度的高斯图像（或原图本身）减去较宽尺度的高斯平滑图像，在数学上天然正比于带尺度归一化的<strong>负拉普拉斯二阶导数 $-\sigma^2 \nabla^2 f$</strong>——这也正是上方细节掩膜 $g_{\mathrm{mask}}$ 与负拉普拉斯双峰波形如出一辙、以及后续第 10-1 章边缘检测与第 11-2 章多尺度特征检测普遍采用 DoG 高效近似拉普拉斯算子的根本原因。</p>
+ `,'b-ch3-2-usm-dog-disclosure')}
  ${codeExample('b-ch3-2-usm-code', {
    title: '反锐化掩蔽（USM, k = 1）与高提升滤波（k > 1）核心实现',
    matlab: {

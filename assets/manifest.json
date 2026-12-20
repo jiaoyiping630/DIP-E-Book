@@ -1850,5 +1850,89 @@
     "bytes": 300567,
     "sha256": "e7ac9c880d73b64d1749fef7f0dbd02fe8efa9e9829690ff4f46df68cbf45f12",
     "label": "基于区域颜色直方图反向投影的 MeanShift 均值漂移目标匹配与跟踪（底图源自 NASA 公有领域宇航员 Eileen Collins 实拍影像）"
+  },
+  {
+    "id": "ch11-2-surf-box-kernels",
+    "kind": "image",
+    "file": "ch11-2-surf-box-kernels.png",
+    "mime": "image/png",
+    "format": "png",
+    "width": 1743,
+    "height": 628,
+    "bytes": 329542,
+    "sha256": "25d05b358ae8c998a8f67e0c47d530c750dbd0dc8f506a9aca2ab8d02089d872",
+    "label": "SURF 加速稳健特征核心原理：(a) 用分块常数方框核近似高斯二阶偏导；(b) 原图不动、直接基于积分图 O(1) 并行放大方框核；(c) 多尺度 Hessian 斑点与拉普拉斯极性符号区分"
+  },
+  {
+    "id": "ch10-1-four-dir-argmax",
+    "kind": "image",
+    "file": "ch10-1-four-dir-argmax.png",
+    "mime": "image/png",
+    "format": "png",
+    "width": 1611,
+    "height": 812,
+    "bytes": 158811,
+    "sha256": "e44e5b78e7a6b96d97d8096cdce1db07c4dd06e88c95c76aa9a360c389ce9548",
+    "label": "芯片引线键合二值模板与四方向线检测核（水平、垂直、±45°）取最大响应 argmax 分类着色结果"
+  },
+  {
+    "id": "ch10-1-kirsch-compass",
+    "kind": "image",
+    "file": "ch10-1-kirsch-compass.png",
+    "mime": "image/png",
+    "format": "png",
+    "width": 1781,
+    "height": 655,
+    "bytes": 433700,
+    "sha256": "703599f3f0567e448dbe6379d4fd2e2a497932dcdda2fcbf0951b1c3851a4572",
+    "label": "Kirsch 八方向罗盘算子（N, NW, W, SW, S, SE, E, NE）核矩阵及建筑图像的最大边缘强度与八方向罗盘着色图"
+  },
+  {
+    "id": "ch10-8-meanshift-seg",
+    "kind": "image",
+    "file": "ch10-8-meanshift-seg.png",
+    "mime": "image/png",
+    "format": "png",
+    "width": 2151,
+    "height": 669,
+    "bytes": 261635,
+    "sha256": "641de7438f7cc3b2512110963070b8f6c78a76f1551203172b0f3e0a8e5b1885",
+    "label": "MeanShift 均值漂移聚类分割：特征空间免预设 K 的核密度峰值爬山轨迹与真实彩色照片联合空间-颜色分割效果"
+  },
+  {
+    "id": "ch10-9-maxflow-grabcut",
+    "kind": "image",
+    "file": "ch10-9-maxflow-grabcut.png",
+    "mime": "image/png",
+    "format": "png",
+    "width": 1813,
+    "height": 847,
+    "bytes": 299965,
+    "sha256": "24c4e22ea415c29c2210000cef10c30591b976f6e6e3c3b3135d0be95ddab964",
+    "label": "s-t 带权网络的最大流—最小割等价求解（容量/流量/饱和割线）与 GrabCut 单矩形框 GMM-图割交替迭代闭环"
+  },
+  {
+    "id": "ch11-4-bipartite-hungarian",
+    "kind": "image",
+    "file": "ch11-4-bipartite-hungarian.png",
+    "mime": "image/png",
+    "format": "png",
+    "width": 1748,
+    "height": 628,
+    "bytes": 219383,
+    "sha256": "c1b20b656ba92313af76d0cabd7f4a666b166a183fee30cb1fa9791699e2fe35",
+    "label": "多目标跨帧关联：培养皿果蝇运动追踪、距离矩阵与 0-1 整数规划建模，以及二分图匈牙利算法全局最优匹配"
+  },
+  {
+    "id": "ch11-4-kalman-particle",
+    "kind": "image",
+    "file": "ch11-4-kalman-particle.png",
+    "mime": "image/png",
+    "format": "png",
+    "width": 2152,
+    "height": 738,
+    "bytes": 276788,
+    "sha256": "b1d758c5d1f61491224053eaa33e4e23bcb1295e7f11d609d8ce73ae0417aea2",
+    "label": "卡尔曼滤波（含短暂遮挡的运动预测与带噪观测方差加权融合）与粒子滤波（运动传播、双峰似然打分与重采样）原理对照"
   }
 ]
