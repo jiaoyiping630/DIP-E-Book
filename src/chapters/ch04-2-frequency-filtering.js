@@ -92,6 +92,7 @@ ${disclosure('扩展阅读：频域数字水印与交互绘制实验',H`
 <figure class="reading-figure" data-block-id="b-watermark-ppt-spectrum"><img data-asset="sp-watermark-spectrum" alt="含标记的对数幅度谱"><figcaption>做二维 FFT 后清晰浮现的对称水印字样</figcaption></figure></div>
 ${lab("spectrum-paint-lab","在频谱画布上亲手绘制对称数字水印","在第二幅“中心化对数幅度谱”上按住鼠标写字或画线（先试着画在外围高频区，再试着画在靠近中心低频区），对比反变换图像的外观变化与 10 倍放大的差值图。")}
 `,'b-watermark-disclosure')}
+${reviewHeading('b-ch4-2-1-review')}
 ${quiz('spectrum-phase','如果完整保留一幅人物照片的二维 DFT 幅度谱 |F(u,v)|，但把所有频点的相位 φ(u,v) 全部清零后再做逆变换，能否看清原来的人物轮廓？',['能看清，幅度谱已经记录了主要结构','不能看清，失去相位对齐后各正弦波峰谷错位，原有空间边缘结构彻底瓦解'],1,'幅度只说明每种条纹有多强，相位才决定成千上万条正弦波在哪个空间坐标同相叠加拼出鼻子、眼睛和轮廓；丢掉相位后能量虽在，空间结构已完全丧失。')}
 ${exercise('ch4-double-shift-bug', {
   badge: '代码诊断题',
@@ -398,6 +399,79 @@ ${formula('b-high-pass-complement-formula',H`H_{\mathrm{HP}}(u,v)=1-H_{\mathrm{L
 ${lab('frequency-highpass-lab','频域高通滤波对比：理想、巴特沃斯与高斯','切换三种高通滤波器并调节截止频率 D₀，观察中心低频被挖空后的滤波频谱，以及反变换图像中平缓区域变暗、灰度突变细节被保留的效果（留意理想高通同样伴随振铃现象）。')}
 <p data-block-id="b-f5eb70c7b39f43bf">注意，由于高通滤波器在原点处 $H_{\mathrm{HP}}(0,0)=0$，整幅图像的平均亮度被清零，反变换结果既有正值也有负值。为了便于可视化，高通滤波实验部分<strong>我们采用零中心显示，即数值 $0$ 可视化为 $128$ 级别的灰（正值偏亮、负值偏暗）</strong>；这与 3-2.5 节显示拉普拉斯响应的做法完全一致（实际上，拉普拉斯算子搬到频域正是简洁的抛物面高通 $H(u,v)=-4\pi^2 D^2(u,v)$！）。</p>
 ${quiz('frequency-constant','一幅所有像素值全相等的非零常量灰度图，在理想周期边界下通过 H(0,0) = 0 的纯高通滤波器，输出图像是什么？',['仍然是原来的常量灰度图','全零图像（所有像素值均为 0）','亮度翻倍的常量图'],1,'常量图像没有任何空间起伏，它的全部能量 100% 集中在零频直流项 F(0,0) 上，其余频率全为 0；高通滤波器令 H(0,0) = 0 把唯一的直流项也抹掉了，因此逆变换结果恒为 0。')}
+
+<h2 data-block-id="b-ch4-2-homomorphic-heading">5. 同态滤波：放大高频信号 *</h2>
+<p data-block-id="b-ch4-2-homo-lead">回顾前面几节的低通与高通滤波器，我们默认传递函数 $H(u,v)$ 乘上的实数都在 $0\sim 1$ 之间，本质上只做“削弱”——压掉一部分频率模式、原样放行另一部分。但频率域滤波完全不必把增益局限在 $1$ 以内：<strong>我们同样可以在某些频段选用数值大于 $1$ 的传递函数（$H(u,v) \gt 1$），主动强化、放大对应的频率模式！</strong></p>
+<p data-block-id="b-ch4-2-homo-explain">观察下方图 (a) 的径向传递曲线 $H(D)$：在中心低频区取 <strong>$\gamma_L \lt 1$</strong>（如 $0.4$），适度削弱大尺度明暗阴影跨度（同时不像 $H(0,0)=0$ 的纯高通那样把整体底色全抹黑）；越往外围高频走，曲线一路爬升越过基准线 $1.0$ 达到 <strong>$\gamma_H \gt 1$</strong>（如 $1.75$），直接把代表羽毛、枝叶纹理的高频信号成倍放大：</p>
+${formula('b-ch4-2-homo-eq',H`H(u,v)=(\gamma_H-\gamma_L)\!\left[1-e^{-c\,D^2(u,v)/D_0^2}\right]+\gamma_L\qquad(0 \lt \gamma_L \lt 1,\ \gamma_H \gt 1)`,'D(u,v) 为到频谱中心的距离，D₀ 与常数 c 控制从低频削弱区过渡到高频放大区的坡度。')}
+<p data-block-id="b-ch4-2-homo-model">在实际处理大动态阴影图像（如图 b 左下角藏在暗影里的枝叶与鸟羽）时，若在进入频率域前先对图像取对数 $z(x,y)=\ln f(x,y)$，经上述“压低频、放大高频”的 $H(u,v)$ 滤波反变换后，再用指数函数 $g(x,y)=\exp(\cdot)$ 映射回灰度域（顺带保证暗部像素恒正、不因高频放大而产生负值截断），这套完整流程就称为<strong>同态滤波（Homomorphic Filtering）</strong>：</p>
+${cf('b-ch4-2-homo-fig','ch4-2-homomorphic-demo','同态滤波径向传递函数曲线（低频 γ_L < 1 削弱大块阴影、高频 γ_H > 1 主动放大细节信号）与暗部羽毛枝叶增强对比')}
+${disclosure('扩展阅读：为什么同态滤波要在滤波前后套一对 ln 与 exp？——照射—反射成像模型',H`
+<p data-block-id="b-ch4-2-homo-ir">从光学成像物理来看，相机接收到的图像灰度 $f(x,y)$ 可以建模为环境<strong>照射光强 $i(x,y)$</strong>（随空间缓慢渐变的大尺度照明阴影，集中在低频）与物体表面<strong>反射率 $r(x,y)$</strong>（材质纹理与边界跳变，富含高频）的<strong>乘积</strong>：$f(x,y) = i(x,y)\cdot r(x,y)$。由于乘积的傅里叶变换不等于各自频谱直接相乘（$\mathcal{F}\{i\cdot r\}\ne \mathcal{F}\{i\}\cdot\mathcal{F}\{r\}$），直接对 $f$ 做 FFT 无法把照明和反射拆开；而先两边取自然对数 $\ln f(x,y) = \ln i(x,y) + \ln r(x,y)$ <strong>化乘为加</strong>后，线性傅里叶变换就能满足 $Z(u,v) = F_i(u,v) + F_r(u,v)$，用 $\gamma_L \lt 1$ 压缩低频照明跨度、用 $\gamma_H \gt 1$ 放大高频反射细节，最后取 $\exp(\cdot)$ 还原即可（这种把非线性乘性问题经对数映射转化为线性滤波求解的系统结构，在信号处理中统称为“同态系统”）。</p>
+`,'b-ch4-2-homo-ir-disc')}
+${codeExample('b-ch4-2-homo-code', {
+  title: '同态滤波核心实现（ln 化乘为加 → 频域高频增强 → exp 还原）',
+  matlab: {
+    filename: 'homomorphic_filter_demo.m',
+    key: H`z = log(f + 1e-3);                                      % 1. 取对数将 i(x,y)*r(x,y) 化乘为加
+Z = fftshift(fft2(z, 2*M, 2*N));                        % 2. 双倍补零 FFT 并中心化
+H = (gH - gL) * (1 - exp(-c * (D.^2) / (D0^2))) + gL;   % 3. gL < 1 压低频阴影，gH > 1 提振高频细节
+gp = real(ifft2(ifftshift(H .* Z)));
+g = exp(gp(1:M, 1:N));                                  % 4. 裁剪并取指数 exp 还原回灰度域`,
+    full: H`clear; close all;
+f = im2double(imread('input.png'));
+if size(f, 3) == 3, f = rgb2gray(f); end
+[M, N] = size(f); P = 2*M; Q = 2*N;
+
+[u, v] = meshgrid((-floor(Q/2)):(ceil(Q/2)-1), (-floor(P/2)):(ceil(P/2)-1));
+D = hypot(u, v);
+gL = 0.4; gH = 1.75; c = 1.0; D0 = 25;
+H = (gH - gL) * (1 - exp(-c * (D.^2) / (D0^2))) + gL;
+
+z = log(f + 1e-3);
+Z = fftshift(fft2(z, P, Q));
+gp = real(ifft2(ifftshift(H .* Z)));
+g = exp(gp(1:M, 1:N));
+g = mat2gray(g);
+
+subplot(1,2,1); imshow(f); title('非均匀照明原图');
+subplot(1,2,2); imshow(g); title('同态滤波增强结果');`
+  },
+  python: {
+    filename: 'homomorphic_filter_demo.py',
+    env: '依赖 numpy, pillow, matplotlib：pip install numpy pillow matplotlib',
+    key: H`z = np.log(f + 1e-3)                                    # 1. 取对数将乘性光照与反射拆为加性
+Z = np.fft.fftshift(np.fft.fft2(z, s=(2*M, 2*N)))       # 2. 双倍补零 FFT 并中心化
+H = (gH - gL) * (1.0 - np.exp(-c * D**2 / D0**2)) + gL  # 3. gL < 1 压低频，gH > 1 提中高频
+gp = np.real(np.fft.ifft2(np.fft.ifftshift(H * Z)))[:M, :N]
+g = np.exp(gp)                                          # 4. 指数映射还原`,
+    full: H`import numpy as np
+from PIL import Image
+import matplotlib.pyplot as plt
+
+plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
+plt.rcParams['axes.unicode_minus'] = False
+
+f = np.asarray(Image.open('input.png').convert('L'), dtype=float) / 255.0
+M, N = f.shape; P, Q = 2*M, 2*N
+U, V = np.meshgrid(np.arange(-Q//2, Q - Q//2), np.arange(-P//2, P - P//2))
+D = np.hypot(U, V)
+
+gL, gH, c, D0 = 0.4, 1.75, 1.0, 25.0
+H = (gH - gL) * (1.0 - np.exp(-c * (D**2) / (D0**2))) + gL
+
+Z = np.fft.fftshift(np.fft.fft2(np.log(f + 1e-3), s=(P, Q)))
+gp = np.real(np.fft.ifft2(np.fft.ifftshift(H * Z)))[:M, :N]
+g = np.exp(gp)
+g = (g - g.min()) / (g.max() - g.min() + 1e-9)
+
+fig, axes = plt.subplots(1, 2, figsize=(8.5, 3.8))
+axes[0].imshow(f, cmap='gray'); axes[0].set_title('非均匀照明原图'); axes[0].axis('off')
+axes[1].imshow(g, cmap='gray'); axes[1].set_title('同态滤波增强结果'); axes[1].axis('off')
+plt.tight_layout(); plt.show()`
+  }
+})}
+${reviewHeading('b-ch4-2-3-review')}
 ${exercise('ch4-ilpf-workflow', {
   badge: '综合简答与编程题',
   title: '512 × 512 图像的理想低通滤波（ILPF）完整流程描述',

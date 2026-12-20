@@ -192,7 +192,6 @@ ${lab('color-processing-lab','四类经典运算对比：RGB 逐通道处理 vs.
 <li data-block-id="b-color-proc-linear"><strong>均值模糊、拉普拉斯锐化与数值 $\times 1.3$ 为何高度接近？</strong>在 HSV 模型中，$[R,G,B]$ 与明度 $V$ 满足正齐次比例关系：只要未触及 $255$ 溢出截断，将三通道同时乘以 $1.3$ 与仅将 $V$ 乘以 $1.3$ <strong>在数学上完全等价</strong>（$R:G:B$ 比值丝毫未变）；同样，对 R、G、B 套用<strong>完全相同的线性空间平滑核或拉普拉斯锐化核</strong>时，邻域加权规则一致，除极少数高对比度色块交界或超界截断像素外，局部通道比例大体得以保持，肉眼几乎看不出区别。</li>
 <li data-block-id="b-color-proc-histeq"><strong>直方图均衡化为何在逐通道下严重偏色？</strong>因为一张彩色照片的 R、G、B 三个通道拥有<strong>截然不同的灰度直方图</strong>（例如蓝天白云多的画面里 B 通道偏亮，草地阴影多的画面里 R、B 分布迥异）！对三个通道分别做均衡化，等于根据三条完全不同的累计分布函数（CDF）生成<strong>三条各自为政的非线性拉伸曲线</strong>，强行把像素原有的 $R:G:B$ 比例拧歪，导致云层泛黄、草地阴影变成刺眼的紫蓝色。相反，<strong>先用 <code>rgb2hsv</code> 转入 HSV 空间，只对明度 $V$ 通道做一次直方图均衡化，原封不动保留色相 $H$ 与饱和度 $S$，再转回 RGB</strong>，就能在大幅拉开暗部与层次对比度的同时稳稳守住自然色彩！</li>
 </ul>
-${disclosure('数值小算例：大幅乘数导致越界截断时也会悄悄扭曲颜色比例',H`<p data-block-id="b-a0522ab7655644b0">取一个暖橙色像素 $(R,G,B)=(100, 50, 25)$，三通道比例为 $4:2:1$。若整体乘 $1.3$ 得到 $(130, 65, 32.5)$，未越过 $255$，比例仍为 $4:2:1$，色相丝毫不变；但如果乘以过大的倍数（如 $\times 3$）并按 8 位上限 $255$ 截断，RGB 逐通道截断会变成 $(255, 150, 75)$，比例被扭曲成 $3.4:2:1$（向黄色漂移），而仅将 V 限幅在 $1$ 则能保持 $4:2:1$ 的纯正橙色色相。</p>`)}
 ${codeExample('b-batch-coloreq-code', {
   kind: 'library',
   title: 'MATLAB 彩色图像直方图均衡化的正确姿势（仅处理 V 通道）',
@@ -219,6 +218,68 @@ subplot(1, 3, 2); imshow(J_rgb); title('RGB 逐通道均衡化（偏色）');
 subplot(1, 3, 3); imshow(J_hsv); title('仅 V 通道均衡化（色调自然）');`
   }
 })}
+${disclosure('扩展阅读：色彩恒常性与相机自动白平衡',H`
+<p data-block-id="b-ch6-awb-p1">本节刚看到“对 R、G、B 施加不同比例缩放会改变画面色调”——但在相机成像流水线（ISP）中，我们却要<strong>主动利用三通道独立增益缩放来纠正光源色偏</strong>！回忆 6.1 节的颜色物理成因：传感器收到的光等于光源光谱乘以物体反射率。同样一张白纸，在傍晚暖黄钨丝灯下红光充沛、蓝光稀少，相机忠实记录下的像素明显偏橘黄；而人眼大脑凭借<strong>色彩恒常性（Color Constancy，也是 Land 提出 Retinex 理论的出发点）</strong>会自动滤除环境光色温，依然认出它是白纸。</p>
+<p data-block-id="b-ch6-awb-p2">为了让照片还原人眼所见的纯正色彩，相机<strong>自动白平衡（Auto White Balance, AWB）</strong>最经典的两类无监督估计算法只需几行通道缩放即可实现：① <strong>灰度世界假设（Gray World）</strong>：假设色彩丰富的自然场景在全图平均后应接近中性灰（$\bar{R}=\bar{G}=\bar{B}=m$），直接给三通道分别乘以增益 $k_c = m / \bar{I}_c$ 拉齐均值；② <strong>完美反射体假设（White Patch）</strong>：假设画面中最亮的前 $1\%$ 高光点（如云朵、白衣或镜面高光）代表光源本身的真实白点 $(R_{\max}, G_{\max}, B_{\max})$，按 $k_c = 1 / I_{c,\max}$ 将高光拉回纯白：</p>
+${cf('b-ch6-awb-fig','ch6-white-balance','暖色温光源下的偏色油画图像与灰度世界假设（Gray World）、完美反射体假设（White Patch）自动白平衡校正效果对比')}
+${codeExample('b-ch6-awb-code', {
+  title: '灰度世界法与完美反射体法自动白平衡校正示意',
+  matlab: {
+    filename: 'auto_white_balance_demo.m',
+    key: H`I = im2double(imread('warm_cast.jpg'));
+% 方法 1：灰度世界假设（Gray World，拉齐三通道全图均值）
+mu = squeeze(mean(mean(I, 1), 2));           % 3×1 各通道均值 [R̄; Ḡ; B̄]
+I_gw = min(max(I .* reshape(mean(mu) ./ mu, 1, 1, 3), 0), 1);
+
+% 方法 2：完美反射体假设（White Patch，以各通道 99% 分位高光作为参考白点）
+wp = [prctile(reshape(I(:,:,1),[],1),99); prctile(reshape(I(:,:,2),[],1),99); prctile(reshape(I(:,:,3),[],1),99)];
+I_wp = min(max(I ./ reshape(wp, 1, 1, 3), 0), 1);`,
+    full: H`clear; close all;
+I = im2double(imread('input.png'));
+
+% 1. 灰度世界法 (Gray World)
+mu = squeeze(mean(mean(I, 1), 2));
+gains_gw = mean(mu) ./ max(mu, 1e-6);
+I_gw = min(max(I .* reshape(gains_gw, 1, 1, 3), 0), 1);
+
+% 2. 完美反射体法 (White Patch, 取 99% 高光分位数防过曝坏点)
+wp = zeros(3, 1);
+for c = 1:3
+    ch = I(:, :, c);
+    wp(c) = prctile(ch(:), 99);
+end
+I_wp = min(max(I ./ reshape(max(wp, 1e-6), 1, 1, 3), 0), 1);
+
+subplot(1,3,1); imshow(I);    title('偏色输入图像');
+subplot(1,3,2); imshow(I_gw); title('灰度世界白平衡');
+subplot(1,3,3); imshow(I_wp); title('完美反射体白平衡');`
+  },
+  python: {
+    filename: 'auto_white_balance_demo.py',
+    env: '依赖 numpy、pillow：pip install numpy pillow',
+    key: H`# 方法 1：灰度世界假设（Gray World）
+mu = I.mean(axis=(0, 1), keepdims=True)      # (1, 1, 3) 三通道均值
+I_gw = np.clip(I * (mu.mean() / np.maximum(mu, 1e-6)), 0.0, 1.0)
+
+# 方法 2：完美反射体假设（White Patch，取 99% 分位高光）
+wp = np.percentile(I, 99, axis=(0, 1), keepdims=True)
+I_wp = np.clip(I / np.maximum(wp, 1e-6), 0.0, 1.0)`,
+    full: H`import numpy as np
+from PIL import Image
+
+I = np.asarray(Image.open('input.png').convert('RGB'), dtype=np.float64) / 255.0
+
+mu = I.mean(axis=(0, 1), keepdims=True)
+I_gw = np.clip(I * (mu.mean() / np.maximum(mu, 1e-6)), 0.0, 1.0)
+
+wp = np.percentile(I, 99, axis=(0, 1), keepdims=True)
+I_wp = np.clip(I / np.maximum(wp, 1e-6), 0.0, 1.0)
+print("Gray-World RGB gains:", np.round((mu.mean() / mu).ravel(), 3))
+print("White-Patch RGB gains:", np.round((1.0 / wp).ravel(), 3))`
+  }
+})}
+<p data-block-id="b-ch6-awb-presets">顺便一提：大家在单反或手机专业模式里常见的<strong>“晴天 / 日光（约 5200K）”、“阴天 / 阴影（6000K～7000K）”、“白炽灯 / 钨丝灯（约 3200K）”</strong>等手动白平衡预设，本质原理与上面的自动白平衡完全同源——<strong>底层执行的都是对 R、G、B 三通道乘上一组补偿增益 $[k_R,\, k_G,\, k_B]$！</strong>区别仅在于“增益怎么来”：手动预设是直接查表调用出厂针对该已知色温光源标定好的<strong>固定通道增益</strong>（例如白炽灯模式固定大幅拉高蓝通道增益、压低红通道；阴天模式光线偏冷蓝，则固定适度提高红通道增益），优点是在拍摄满山红叶或蔚蓝大海等单色大场景时不会被画面内容“带偏”；而自动白平衡（AWB）则是在未知当前环境光色温时，由算法从像素统计中实时反推出这组通道增益。</p>
+`,'b-ch6-awb-disclosure')}
 `));
 
 cp('6','4','pseudocolor','伪彩色与结果叠加','灰度切片与离散标签着色 · 连续色表查表映射 · 半透明热力图叠加',reading(H`

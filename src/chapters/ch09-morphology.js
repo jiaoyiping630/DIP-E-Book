@@ -68,7 +68,7 @@ cp('9','0','ch9-intro','形态学运算导读','结构元几何探测 · 二值�
   <li><strong>边界提取、连通分量与孔洞填充</strong>：形态学内边界为 $\beta(A)=A-(A\ominus B)$；连通分量抽取按 $X_k=(X_{k-1}\oplus B)\cap A$ 迭代至收敛；孔洞填充在补集围栏 $A^c$ 内配合 4-连通十字结构元按 $X_k=(X_{k-1}\oplus B)\cap A^c$ 迭代收敛后再与原图取并集。<a class="qp-ref" href="#reconstruction">9.3 节</a></li>
   <li><strong>灰度形态学与顶帽背景校正</strong>：采用<strong>平坦结构元</strong>时，灰度腐蚀与膨胀分别退化为邻域<strong>最小值滤波</strong>与<strong>最大值滤波</strong>；灰度开运算削去窄亮峰、闭运算填平窄暗谷；用尺寸大于目标颗粒的结构元做<strong>白顶帽</strong> $f-(f\circ B)$（亮目标）或<strong>黑底帽</strong> $(f\bullet B)-f$（暗目标）可有效消除不均匀背景照明。<a class="qp-ref" href="#gray-morphology">9.5 节</a></li>
 </ul>
-${callout('b-ch9-intro-note','二值图像前景约定','全章与 MATLAB 保持一致：二值图像中白色像素（数值 1）代表前景集合 A，黑色像素（数值 0）代表背景补集 Aᶜ；目录中带星号 * 的“9.4 凸包、细化与骨架”属于选学拓展内容。')}
+${callout('b-ch9-intro-note','二值图像前景约定','全章与 MATLAB 保持一致：二值图像中白色像素（数值 1）代表前景集合 A，黑色像素（数值 0）代表背景补集 Aᶜ。')}
 `));
 
 cp('9','1','morphology','集合、结构元、腐蚀与膨胀','集合与结构元 · 腐蚀与膨胀定义 · 前景背景对偶性',reading(H`
@@ -154,6 +154,7 @@ plt.tight_layout()
 plt.show()`
   }
 })}
+${reviewHeading('b-ch9-1-review')}
 ${exercise('ch9-grid-sketch', {
   badge: '网格涂色作图题',
   title: '带细尾巴方块在 3×3 十字结构元下的腐蚀与膨胀网格作图',
@@ -346,8 +347,8 @@ subplot(1, 3, 3); imshow(filled, 'InitialMagnification', 'fit'); title('填孔�
 })}
 `));
 
-cp('9','4','skeleton','凸包、细化与骨架 *','选学拓展（非考试范围） · 凸包与迭代细化 · 草原火模型与多尺度骨架重建',reading(H`
-<p data-block-id="ch9-4-hook"><em>（注：本节标题带 <code>*</code> 号，属于形状分析选学拓展内容，不在课程考试范围内。）</em>在指纹识别、手写字符分析或血管网络测量中，粗细不均的区域掩膜往往包含大量冗余像素：我们有时关心目标的整体外包络（忽略局部凹陷），有时则希望把宽窄不一的笔画浓缩成单像素宽的中心轴线。围绕这一需求，形态学提供了三种保留不同几何信息的形状抽象工具：<strong>凸包（Convex Hull）</strong>、<strong>细化（Thinning）</strong>与<strong>形态学骨架（Skeleton）</strong>。</p>
+cp('9','4','skeleton','凸包、细化与骨架 *','凸包与迭代细化 · 草原火模型与多尺度骨架重建',reading(H`
+<p data-block-id="ch9-4-hook">在指纹识别、手写字符分析或血管网络测量中，粗细不均的区域掩膜往往包含大量冗余像素：我们有时关心目标的整体外包络（忽略局部凹陷），有时则希望把宽窄不一的笔画浓缩成单像素宽的中心轴线。围绕这一需求，形态学提供了三种保留不同几何信息的形状抽象工具：<strong>凸包（Convex Hull）</strong>、<strong>细化（Thinning）</strong>与<strong>形态学骨架（Skeleton）</strong>。</p>
 
 <h2 data-block-id="ch9-4-hull-thin">凸包与迭代细化</h2>
 <p data-block-id="b-308b77ec2f5a44dd">如果平面集合内任意两点连成的线段都完全落在该集合内部，就称它是<strong>凸集</strong>；包含目标 $A$ 的最小凸集称为 $A$ 的<strong>凸包</strong>。直观地说，凸包就像在目标外围套上一根绷紧的橡皮筋，把所有向内凹陷的海湾全部拉平。用凸包减去原目标（凸缺，Convex Deficiency），就能定量刻画物体边缘凹陷的位置与大小。</p>

@@ -9,7 +9,7 @@ ${formula('b-ch5-intro-eq',H`g(x,y)=(h*f)(x,y)+\eta(x,y)\quad\Longleftrightarrow
 <h2 data-block-id="b-ch5-intro-route">按“退化里含有哪些成分”串起全章五节</h2>
 <p data-block-id="b-ch5-intro-r1">盯住上面这行核心方程里的两项干扰——<strong>加性噪声 $N$</strong> 与<strong>退化核 $H$</strong>，全章五节的排布逻辑就一目了然：</p>
 <p data-block-id="b-ch5-intro-r2"><strong>第一步：认识噪声分布与退化模型（<a href="#degradation">5.1 节</a>）</strong>。先认识常见的加性随机噪声分布，学习如何截取图像中的平坦背景块，从局部直方图的形状识别高斯噪声、均匀噪声、瑞利噪声或椒盐脉冲噪声并估出均值与方差；再建立包含模糊核与加性噪声的线性位置不变退化系统模型，理解点扩散函数（PSF）的物理意义。</p>
-<p data-block-id="b-ch5-intro-r3"><strong>第二步：只有噪声、没有模糊核时的针对性去噪（<a href="#noise-filters">5.2</a>–<a href="#periodic-noise">5.3 节</a>）</strong>。此时 $g = f + \eta$，按噪声的空间规律兵分两路：对于随机散落的像素级噪声（5.2 节），在空间域系统比较算术/几何/谐波/反谐波均值、排序统计滤波以及能够“看菜下饭”保住边缘细节的<strong>局部方差自适应滤波与自适应中值滤波</strong>——很多知识你在第三章的空间滤波中已经很熟悉；对于铺满全图的规则周期条纹干扰（5.3 节），则切换到频率域，用成对中心对称的<strong>陷波滤波器（Notch Filter）</strong>精准剔除干扰尖峰——这是我们学过的第四章频率域的基本概念：频率域里的一个点对应于空间域的一种条纹模式。</p>
+<p data-block-id="b-ch5-intro-r3"><strong>第二步：只有噪声、没有模糊核时的针对性去噪（<a href="#noise-filters">5.2</a>–<a href="#periodic-noise">5.3 节</a>）</strong>。此时 $g = f + \eta$，按噪声的空间规律兵分两路：对于随机散落的像素级噪声（5.2 节），在空间域系统比较算术/几何/谐波/反谐波均值、排序统计滤波以及能够“看菜下饭”保住边缘细节的<strong>局部方差自适应滤波与自适应中值滤波</strong>——很多知识你在第三章的空间滤波中已经很熟悉；对于铺满全图的规则周期条纹干扰（5.3 节），则切换到频率域，用成对中心对称的<strong>陷波滤波器（Notch Filter）</strong>精准剔除干扰尖峰——这是我们学过的第四章频率域的基本概念——频率域里的一个点对应于空间域的一种条纹模式。</p>
 <p data-block-id="b-ch5-intro-r4"><strong>第三步：既被模糊又含噪声时的反卷积与定量评价（<a href="#restoration">5.4</a>–<a href="#restoration-evaluation">5.5 节</a>）</strong>。这是本章的重头戏：5.4 节首先揭示为什么最朴素的“直接除以 $H(u,v)$（直接逆滤波）”会在 $|H|$ 接近零的高频处把微弱噪声放大成满屏雪花，进而推导出兼顾去模糊与抑噪的<strong>维纳滤波（最小均方误差复原）</strong>与<strong>约束最小二乘方滤波</strong>；最后在 5.5 节介绍有参考真值时的客观评价指标（<strong>MSE 与 PSNR</strong>）及现代复原方法的发展思路。</p>
 
 <div class="image-pair">${cf('b-ch5-intro-fig1','C5-023-01','仅受加性随机噪声污染的观测图像（对应 5.2 节空间域统计与自适应去噪）')}${cf('b-ch5-intro-fig2','C5-038-00','受周期性扫描条纹污染的月球影像（对应 5.3 节频率域共轭对称陷波复原）')}</div>
@@ -38,7 +38,24 @@ cp('5','1','degradation','加性噪声与图像退化模型','加性噪声统计
 <p data-block-id="b-restoration-vs-enhancement">第三章和第四章学的“图像增强”主要围绕人眼主观观感来调明暗、拉反差；而本章的<strong>图像复原（Image Restoration）</strong>则走一条更讲究物理依据的路线：先搞清楚“清晰原图 $f(x,y)$ 究竟经历了怎样的噪声污染与模糊退化才变成眼前这幅观测 $g(x,y)$ 的”，再据此设计滤波器去抑制噪声、逆转退化，尽可能客观地恢复出原图估计 $\hat{f}(x,y)$。</p>
 
 <h2 data-block-id="b-9b1a80c15679441f">1. 加性噪声家族与局部平坦区噪声估计</h2>
-<p data-block-id="b-2c8b4390a2bc48b7">我们先从最普遍的第一类退化因素——<strong>加性随机噪声 $\eta(x,y)$</strong> 看起（在没有光学模糊时，观测图像即为 $g(x,y)=f(x,y)+\eta(x,y)$）。噪声主要源于弱光下的光子散粒波动、传感器暗电流和电路读出热扰动。这里先澄清一组极易混淆的概念辨析：<strong>“高斯噪声”一定就是“白噪声”吗？不一定！</strong>这两个词描述的是完全不同的维度——“<strong>白噪声（White Noise）</strong>”仿照白光包含所有频率的光学概念，指的是噪声的功率谱近似平坦（不同空间位置的噪声起伏互不相关）；而“<strong>高斯、均匀、瑞利、指数、厄兰（伽马）、椒盐</strong>”描述的则是单个像素上噪声数值大小服从什么<strong>概率密度分布（PDF）</strong>。空间不相关的均匀噪声或椒盐噪声同样是白噪声，而经过平滑滤波后的高斯噪声则会带上空间相关性，不再是白噪声。</p>
+<p data-block-id="b-2c8b4390a2bc48b7">我们先从最普遍的第一类退化因素——<strong>加性随机噪声 $\eta(x,y)$</strong> 看起（在没有光学模糊时，观测图像即为 $g(x,y)=f(x,y)+\eta(x,y)$）。噪声主要源于弱光下的光子散粒波动、传感器暗电流、电路读出热扰动以及传输开关故障。为了定量分析噪声，我们将噪声幅值（或受加性噪声污染后的平坦区像素灰度）视作随机变量 $z$，用<strong>概率密度函数（PDF）$p(z)$</strong> 来刻画它的统计分布。图像处理中最常遇到的六类标准噪声分布公式如下：</p>
+<ul data-block-id="b-ch5-noise-pdf-list">
+  <li><strong>高斯噪声（Gaussian，正态分布）</strong>：源于电子电路热扰动与低照度传感器读出噪声，概率密度呈关于均值 $\bar{z}$ 对称的钟形曲线（约 $70\%$ 的取值落在 $[\bar{z}-\sigma,\ \bar{z}+\sigma]$ 内）：
+  ${formula('b-ch5-pdf-gauss',H`p(z)=\frac{1}{\sqrt{2\pi}\,\sigma}\exp\!\left[-\frac{(z-\bar{z})^2}{2\sigma^2}\right]`,'z̄ 为均值，σ 为标准差，σ² 为方差。')}</li>
+  <li><strong>瑞利噪声（Rayleigh）</strong>：常见于距离成像与雷达幅值图像，在起点 $a$ 右侧呈不对称右偏单峰：
+  ${formula('b-ch5-pdf-rayleigh',H`p(z)=\begin{cases}\dfrac{2}{b}(z-a)\exp\!\left[-\dfrac{(z-a)^2}{b}\right], & z \ge a \\[4pt] 0, & z \lt a\end{cases}`,'均值 z̄ = a + √(πb/4)，方差 σ² = b(4 − π)/4。')}</li>
+  <li><strong>厄兰（伽马）噪声（Erlang / Gamma）与指数噪声（Exponential）</strong>：常用于激光散斑成像统计建模（其中 $a \gt 0$，$b$ 为正整数；当 $b=1$ 时厄兰分布直接简化为单侧衰减的<strong>指数噪声</strong> $p(z)=ae^{-az},\ z\ge 0$）：
+  ${formula('b-ch5-pdf-erlang',H`p(z)=\begin{cases}\dfrac{a^b z^{b-1}}{(b-1)!}e^{-az}, & z \ge 0 \\[4pt] 0, & z \lt 0\end{cases}`,'厄兰噪声均值 z̄ = b/a，方差 σ² = b/a²；取 b = 1 即得指数噪声（均值 1/a，方差 1/a²）。')}</li>
+  <li><strong>均匀噪声（Uniform）</strong>：在区间 $[a, b]$ 内等概率取值，常作为随机数仿真与量化舍入误差的基准模型：
+  ${formula('b-ch5-pdf-uniform',H`p(z)=\begin{cases}\dfrac{1}{b-a}, & a \le z \le b \\[4pt] 0, & \text{其他}\end{cases}`,'均值 z̄ = (a + b)/2，方差 σ² = (b − a)²/12。')}</li>
+  <li><strong>脉冲（椒盐）噪声（Impulse / Salt-and-Pepper）</strong>：源于快门瞬态切换或模数转换位错误，表现为两个极端灰度处的离散脉冲概率 $P(z)$：
+  ${formula('b-ch5-pdf-sp',H`P(z)=\begin{cases}P_s, & z = s\text{（高灰度亮盐点，如 }255\text{）} \\ P_p, & z = p\text{（低灰度暗椒点，如 }0\text{）} \\ 1-(P_s+P_p), & \text{像素未受脉冲污染}\end{cases}`,'若 P_s = 0 或 P_p = 0 称为单极脉冲噪声；若两者均非零且近似相等，散落在画面上形同黑白椒盐颗粒。')}</li>
+</ul>
+${cf('b-ch5-noise-pdfs-fig','ch5-noise-pdfs','六类常见噪声的概率密度函数 p(z)（及离散脉冲概率）理论曲线对照')}
+<p data-block-id="b-ch5-pdf-space-indep"><strong>阅读上述六个公式时请特别注意一点：所有公式的自变量都只有灰度/幅值 $z$，完全不包含空间坐标 $(x,y)$——也就是说，这些分布函数描述的仅仅是噪声数值大小的统计分布，与噪声出现在图像中的哪个空间位置没有任何关系！</strong></p>
+${disclosure('扩展阅读：概念思辨——“高斯噪声”一定就是“白噪声”吗？',H`
+<p data-block-id="b-ch5-white-vs-gauss">不一定！这两个词描述的是完全不同的维度：上面列出的“<strong>高斯、瑞利、厄兰、均匀、椒盐</strong>”描述的是单个像素上噪声<strong>数值大小</strong>服从什么概率分布 $p(z)$；而“<strong>白噪声（White Noise）</strong>”仿照白光包含所有频率的光学概念，指的是不同空间位置上的噪声起伏互不相关、其傅里叶功率谱在各频率上近似平坦。因此，空间互不相关的均匀噪声或椒盐噪声同样属于白噪声；反之，如果把一张高斯白噪声图像先拿高斯低通滤波器平滑一遍，相邻像素之间产生了空间相关性（高频功率被削弱），它每个像素的幅值依然服从高斯分布，但已不再是白噪声（而变成了“有色高斯噪声”）。</p>
+`,'b-ch5-white-vs-gauss-disc')}
 <div class="image-pair">${cf('b-97adfe7994a24bed','C5-016-01','测试原图叠加高斯、瑞利、厄兰（伽马）噪声及其直方图形状对照')}${cf('b-ec830df67c1f41f0','C5-017-01','测试原图叠加指数、均匀、椒盐脉冲噪声及其直方图形状对照')}</div>
 <p data-block-id="b-batch-noise-example">对比上面六幅直方图可以看到：高斯噪声呈对称钟形，瑞利与厄兰呈右偏单峰，均匀噪声呈平顶矩形，而椒盐噪声则在黑白两端竖起两根尖刺。实际拿到一张含噪照片时，由于全图直方图混杂着景物本身的明暗起伏，我们怎么估计里面藏着什么噪声、方差 $\sigma_\eta^2$ 有多大？工程上的标准做法是：<strong>在图像中框选一小块原本灰度均匀平坦的背景区域（如灰墙或净空）</strong>——在平坦区里原图灰度近似常数，像素值的起伏几乎全由噪声贡献（例如真值为 $100$ 的灰块测得 $98, 101, 103$，减去均值即分离出噪声波动 $-2, 1, 3$）！在下方两个实验中亲手体验噪声统计与选区估计：</p>
 ${lab('noise-lab','平坦背景噪声统计与取样框位置探究','默认展示灰度 100 常量块叠加高斯噪声的直方图与均值/方差；强烈推荐点开底部“探究：取样区域怎样影响噪声估计？”，把黄色取样框分别拖到平坦区、跨边界处和右侧纹理区，对比估计方差与点击“揭示真值”后的真实噪声方差！')}
@@ -198,6 +215,17 @@ ${lab('adaptive-local-lab','自适应局部降噪滤波器：平坦区平滑与�
 </ul>
 ${lab('adaptive-median-lab','自适应中值滤波的两阶段决策追踪与高密度椒盐去噪','先在上方 9×9 网格中点击“下一步”观察窗口如何从 3×3 自动扩大避开极值中位数；再在下方整图对比中把椒盐密度拉到 0.45~0.60，对比固定 3×3 中值崩溃成麻点而自适应中值依然干净保住细线的效果！')}
 ${table('b-f77e91015fa343d0',['主要噪声类型','推荐优先选用的空间滤波器','核心原因总结'],[['高斯白噪声 / 均匀随机噪声','算术均值、高斯滤波、几何均值或自适应局部降噪','正负零均值随机起伏通过多样本平均相互抵消，自适应滤波还能兼顾保边'],['单极亮盐噪声（纯白脉冲）','负阶数反谐波均值（Q < 0，含谐波均值）或最小值滤波','赋予高灰度极小权重（或直接取窗口最小值）抑制白点'],['单极暗胡椒噪声（纯黑脉冲）','正阶数反谐波均值（Q > 0）或最大值滤波','赋予零/低灰度极小权重（或直接取窗口最大值）抑制黑点'],['中低密度双极椒盐噪声','标准中值滤波（3×3）','黑白极值排在队列首尾两端，不影响居中排位的中位数'],['高密度椒盐噪声（如 > 30%）','自适应中值滤波','按需动态扩大窗口确保中位数干净，且对非脉冲中心像素零误伤'],['高斯 + 椒盐混合噪声','修正阿尔法均值滤波（Alpha-Trimmed Mean）','先排序剪除两端极端椒盐脉冲，再对中间样本求平均抑制高斯波动']])}
+
+<h2 data-block-id="b-ch5-nlm-heading">4. 跳出紧邻小窗口：非局部均值去噪（NLM）与块匹配思想 *</h2>
+<p data-block-id="b-ch5-nlm-lead">前面所有空间去噪算子都有一个共同的思维惯性：要给像素 $p$ 去噪，就只在紧挨着它的 $3\times 3$ 或 $5\times 5$ 小邻域里找帮手。可仔细观察下方建筑立面 (a)：自然图像中到处都是<strong>重复出现的自相似结构</strong>——同一道竖直窗框、同一排平行砖缝、同一片织物肌理。站在窗框亮边上的像素 $p$（橙框中心），跟它仅隔 $1$ 像素的暗玻璃其实根本不是同类；反倒是沿着窗框上下相隔十几像素、甚至隔壁另一扇窗户同位置上的像素 $q$（绿框中心），不仅真实灰度与 $p$ 完全一致，连周围一整块小邻域的长相都如出一辙！</p>
+${cf('b-ch5-nlm-fig','ch5-nlm-demo','非局部均值（Non-Local Means）跨空间相似块匹配机理示意（a）及强高斯噪声下传统局部高斯平滑与 NLM 保纹理效果对比（b–d）')}
+<p data-block-id="b-ch5-nlm-explain">2005 年 Buades 等人提出的<strong>非局部均值滤波（Non-Local Means, NLM）</strong>彻底打破了“局部紧邻”的束缚：在一个较大的搜索区域 $\Omega$ 内考察候选像素 $q$，不再看 $p$ 和 $q$ 两个孤立点的距离，而是直接比较<strong>以 $p$ 为中心的图像块 $\mathcal{N}_p$ 与以 $q$ 为中心的图像块 $\mathcal{N}_q$ 之间的整块欧氏距离</strong>来分配高斯权重：</p>
+${formula('b-ch5-nlm-eq',H`\hat{f}(p)=\frac{1}{C(p)}\sum_{q\in\Omega} w(p,q)\,g(q),\qquad w(p,q)=\exp\!\left(-\frac{\|\mathcal{N}_p-\mathcal{N}_q\|_2^2}{h^2}\right)`)}
+<p data-block-id="b-ch5-nlm-bridge">只要两处局部图像块的结构图案高度相似（$\|\mathcal{N}_p-\mathcal{N}_q\|_2^2$ 很小），即便相隔较远也能获得高权重共同平均抵消随机噪声；而结构不匹配的异类块权重自动趋近于 $0$。在此基础上进一步将找到的一摞相似二维小块叠成三维立方体、在三维变换域联合阈值收缩，便诞生了传统非学习去噪的巅峰算法 <strong>BM3D</strong>。更值得品味的是，NLM 这种“<strong>打破局部网格限制，按内容相似度在全局范围动态计算加权平均</strong>”的数学形式，正是如今深度学习视觉大模型中<strong>自注意力机制（Self-Attention）</strong>在经典图像处理里的直系先驱！</p>
+${disclosure('扩展阅读：从非局部块匹配到修图软件的“污点修复画笔 / 消除笔”',H`
+<p data-block-id="b-ch5-healing-p1">大家平时在 Photoshop 或美图秀秀里用<strong>“污点修复画笔（Spot Healing Brush）”、“消除笔”或“内容识别填充（Content-Aware Fill）”</strong>随手涂掉脸上的痘印、天空的电线或背景里的路人时，背后工作的核心正是同一套<strong>非局部相似块匹配（Exemplar-Based Inpainting / PatchMatch）</strong>思想！</p>
+<p data-block-id="b-ch5-healing-p2">早期的普通“仿制图章”需要人工按住快捷键去别处挑一块干净皮肤复制过来；而自动修复画笔与内容识别填充（底层以 Criminisi 样本块修复与 Barnes 等人的快速随机近邻块搜索 <strong>PatchMatch</strong> 为代表）把这一步完全自动化了：当你涂抹出一块待填补的缺口区域后，算法沿着缺口边缘取出一圈带部分已知像素的局部小块 $\mathcal{N}_p$，自动跳出局部邻域、在全图完好区域中飞速搜索结构距离 $\|\mathcal{N}_p-\mathcal{N}_q\|_2^2$ 最小的最佳匹配纹理块 $\mathcal{N}_q$（例如顺着砖缝走向从隔壁墙面借来严丝合缝的砖纹，或从脸颊旁借来毛孔肌理一致的皮肤块），将匹配纹理填补进来，并再叠加上一步泊松梯度融合（Poisson Blending）使补丁的明暗色调与周围环境无缝衔接。</p>
+`,'b-ch5-healing-disclosure')}
 `));
 
 cp('5','3','periodic-noise','周期噪声与陷波滤波','周期条纹与摩尔纹 · 频谱对称尖峰 · 共轭对称陷波阻带与带通滤波',reading(H`
@@ -504,11 +532,25 @@ plt.tight_layout(); plt.show()`
 <h2 data-block-id="rev-20261119-turbulence">5. 综合实战：遥感航拍图像的大气湍流退化与四种复原对比</h2>
 <p data-block-id="rev-20261119-turbulence-text">最后，我们将本节所学的<strong>直接逆滤波、巴特沃斯截止逆滤波、维纳滤波与约束最小二乘滤波</strong>放在同一幅航拍遥感地面建筑原图上同场竞技。试着调节大气湍流强度 $k$、噪声水平以及各方法的控制参数，直观感受四种经典复原方法在细节恢复、振铃抑制与抗噪稳定性上的高下：</p>
 `)+lab('turbulence-lab','航拍遥感图像湍流退化的四种复原方法同台对比','调节湍流强度 k 与噪声标准差，对比同一张含噪模糊观测图在直接逆滤波、带截止半径 D₀ 的逆滤波、维纳滤波（调 K）和约束最小二乘（调 γ）下的画面清晰度与均方误差 MSE。')+reading(H`
+${disclosure('扩展阅读：物理退化建模 + 自然图像先验的典范——暗通道先验单幅图像去雾',H`
+<p data-block-id="b-ch5-dehaze-p1">雾霾天户外照片发白发灰，同样是一道经典的物理退化逆问题。大气散射模型将观测到的含雾彩色图像写为 $\mathbf{I}(x)=\mathbf{J}(x)\,t(x)+\mathbf{A}\big(1-t(x)\big)$：第一项是景物原本清晰辐射 $\mathbf{J}(x)$ 穿越大气衰减后的残留（$t(x)\in(0,1]$ 为随景深递减的<strong>透射率</strong>），第二项是空气中悬浮微粒散射混入的环境<strong>大气光 $\mathbf{A}=[A^R,A^G,A^B]$</strong>。<strong>我们的最终目标是从一张含雾观测图 $\mathbf{I}(x)$ 中解出清晰无雾图像 $\mathbf{J}(x)$</strong>——观察方程可知，只要能<strong>先把全局大气光 $\mathbf{A}$ 和每一点的透射率 $t(x)$ 单独估出来</strong>，最后代回原方程移项就能立刻算出 $\mathbf{J}(x)$！难点在于：手里只有一个方程，却同时绑着 $\mathbf{J}(x)$、$t(x)$、$\mathbf{A}$ <strong>三个未知量</strong>，必须借助物理与统计先验将它们<strong>分三步各个击破</strong>：</p>
+<ol data-block-id="b-ch5-dehaze-ol">
+  <li><strong>第一步：利用最浓雾区单独定出全局大气光 $\mathbf{A}$</strong>。在远方天空或浓雾最厚处，景物自身光线几乎衰减殆尽（$t(x)\to 0$），成像方程直接退化为 $\mathbf{I}(x)\approx \mathbf{A}$。工程上先在整幅含雾图上找出浓雾最深重的前 $0.1\%$ 像素（借下方暗通道图最亮处定位），取其中原图亮度最高点的 RGB 值，就率先锁定了全局常数向量 $\mathbf{A}=[A^R,A^G,A^B]$（各分量均为正数）。</li>
+  <li><strong>第二步：引入“暗通道先验”，在求 $t(x)$ 时临时隐去未知项 $\mathbf{J}$，单独解出透射率 $\hat{t}(x)$</strong>。定出 $\mathbf{A}$ 后，方程里仍剩 $\mathbf{J}(x)$ 和 $t(x)$ 两个未知量相乘纠缠。何恺明等人（CVPR 2009 最佳论文）统计数千张晴朗户外无雾照片后发现了一条关键规律——<strong>暗通道先验（Dark Channel Prior）</strong>：在绝大多数非天空的无雾局部小窗口 $\Omega(x)$ 内，无论是鲜艳花草、彩色建筑还是深色树影，<strong>R、G、B 三个通道里总有至少一个通道的某些像素灰度极度接近 $0$</strong>：
+  ${formula('b-ch5-dehaze-dcp',H`J^{\mathrm{dark}}(x)=\min_{y\in\Omega(x)}\!\left(\min_{c\in\{R,G,B\}} J^c(y)\right)\approx 0`)}
+  这条先验恰恰给了我们一把“<strong>在求 $t(x)$ 时临时把未知数 $\mathbf{J}$ 变成 $0$</strong>”的钥匙！假设小窗口 $\Omega(x)$ 内透射率近似为局部常数 $t(y)\approx t(x)$，将成像方程第 $c$ 通道两边同除以已知正数 $A^c$，再对等式两边同时在窗口 $y\in\Omega(x)$ 与三通道 $c\in\{R,G,B\}$ 上取最小值（因 $t(x)\gt 0$ 且 $1-t(x)$ 在窗口内为常数，可直接提到 $\min$ 外）：
+  ${formula('b-ch5-dehaze-min',H`\min_{y\in\Omega(x)}\min_{c}\frac{I^c(y)}{A^c}=t(x)\cdot\underbrace{\min_{y\in\Omega(x)}\min_{c}\frac{J^c(y)}{A^c}}_{\text{由暗通道先验 }\approx\,0}+\big(1-t(x)\big)`)}
+  右端含未知无雾图 $J$ 的第一项瞬间归零隐去，等式里只剩唯一未知数 $t(x)$！移项即单独解出透射率（工程上常乘保留系数 $\omega=0.95$，为极远处留 $5\%$ 自然薄雾以保留空间纵深感）：$\hat{t}(x)=1-\omega\min_{y\in\Omega(x)}\min_c\frac{I^c(y)}{A^c}$。</li>
+  <li><strong>第三步：将已知的 $\mathbf{A}$ 与 $\hat{t}(x)$ 代回原方程，解出最终目标 $\mathbf{J}(x)$</strong>。用第 3-2.3 节的引导滤波抹掉粗估透射率 $\hat{t}(x)$ 的窗口块效应后，回到最初的大气散射方程——此时 $\mathbf{A}$ 与 $\hat{t}(x)$ 均已就位，直接移项反解唯一剩下的目标未知量 $\mathbf{J}(x)=\frac{\mathbf{I}(x)-\mathbf{A}}{\max(\hat{t}(x),\,t_0)}+\mathbf{A}$（设下限 $t_0=0.1$ 防止浓雾处除以 $0$ 放大噪声），通透清晰的无雾原图便跃然眼前：</li>
+</ol>
+<figure data-block-id="b-ch5-dehaze-fig" class="reading-figure"><img data-asset="ch5-dehaze-demo" alt="暗通道先验单幅图像去雾四步中间量与复原效果"><figcaption>暗通道先验去雾全流程：(a) 含薄雾遥感图像；(b) 局部三通道最小值暗通道图（雾越浓越亮，最亮处用于定大气光 A）；(c) 引导滤波细化后的透射率估计 t̂(x)；(d) 代回原方程反解出的无雾图像 J(x)（底图源自 <a href="https://commons.wikimedia.org/wiki/File:Shenandoah_National_Park_(3771).jpg" target="_blank" rel="noopener">Wikimedia Commons / NASA &amp; NPS 公有领域谢南多厄国家公园卫星影像</a>）</figcaption></figure>
+`,'b-ch5-dehaze-disclosure')}
+${reviewHeading('b-ch5-4-review')}
 ${quiz('clsf-large-gamma',H`在约束最小二乘方滤波公式 $\hat{F}(u,v)=\dfrac{H^*(u,v)}{|H(u,v)|^2+\gamma\,|P(u,v)|^2}\,G(u,v)$（其中 $P(u,v)$ 为拉普拉斯核 $[0,-1,0;\,-1,4,-1;\,0,-1,0]$ 的傅里叶变换，且 $H(0,0)=1$）中，假如把正则化参数 $\gamma$ 取一个<strong>很大</strong>的值，复原图像会如何变化？`,['变亮','变暗','被锐化','被模糊'],3,H`与前一道题的维纳常数 $K$ 形成鲜明对照：空间拉普拉斯核系数之和为 $0$，其零频直流响应恒为 $P(0,0)=0$！因此不论 $\gamma$ 取多大，直流原点处的分母始终是 $|H(0,0)|^2+\gamma\cdot 0 = 1$，直流增益保持为 $1$，<strong>平均亮度不会像维纳滤波那样变暗</strong>；而在非零频率（尤其是高频区）$|P(u,v)|^2 > 0$，很大的 $\gamma$ 会强力压制中高频细节起伏，使图像<strong>被平滑模糊</strong>（可在上方湍流实验中分别将 $\log_{10} K$ 与 $\log_{10}\gamma$ 拉到最右端直观对比）。`)}
 `));
 
 cp('5','5','restoration-evaluation','复原评价与学习方法','均方误差（MSE）与峰值信噪比（PSNR） · 数据驱动与深度学习复原',reading(H`
-<p data-block-id="b-batch-evaluate-intro">在上一节的航拍模拟实验里，除了用眼睛看建筑轮廓清不清楚，底部状态栏还实时报出了一个客观误差数字 <code>MSE</code>。当我们在实验室里用已知清晰原图 $f(x,y)$ 人工合成退化图像来测试新算法时，就可以逐像素比对复原结果 $\hat{f}(x,y)$ 与真实原图 $f(x,y)$ 差了多少，从而对不同复原算法和参数做出定量评判。</p>
+<p data-block-id="b-batch-evaluate-intro">在上一节的航拍模拟实验里，除了用眼睛看建筑轮廓清不清楚，底部状态栏还实时报出了一个客观误差数字 <code>MSE</code>；而如果你翻阅过近年来基于深度学习的图像去噪、去模糊、图像复原或超分辨率（Super-Resolution）研究论文，更会发现在几乎每一篇论文的实验对比表格里，都少不了 <strong><code>PSNR</code></strong> 与 <strong><code>SSIM</code></strong> 这对黄金评价指标的身影。当我们在测试基准集上用已知清晰原图 $f(x,y)$ 与退化图像成对评测不同算法（或不同网络模型与参数）时，单靠肉眼观察既受主观偏好影响又难以分辨细微高下，必须借助这类客观定量指标来衡量复原结果 $\hat{f}(x,y)$ 与真实原图 $f(x,y)$ 的接近程度。</p>
 
 <h2 data-block-id="b-5f76236329ea46ae">1. 有参考真值时的客观评价指标：MSE 与 PSNR</h2>
 <p data-block-id="rev-20261108-mse-four">最基础的两个全参考评价指标是<strong>均方误差（Mean Squared Error, MSE）</strong>与<strong>峰值信噪比（Peak Signal-to-Noise Ratio, PSNR，单位为分贝 dB）</strong>：</p>
@@ -525,6 +567,11 @@ MSE  = mean(err(:).^2);
 PSNR = 10 * log10(1 / MSE);         % 峰值信号强度 L_max = 1`
   }
 })}
+${disclosure('扩展阅读：为什么相同 MSE / PSNR 的图像人眼观感却天差地别？（结构相似性 SSIM）',H`
+<p data-block-id="b-ch5-ssim-p1">MSE 与 PSNR 计算简单、物理意义明确，但它们把每个像素当成彼此独立的数字孤岛逐点相减，完全无视像素之间的空间结构关联。观察下方 (b)(c)(d) 三幅失真图像：它们相对于原图 (a) 的均方误差被严格控制为<strong>完全相同的 $\operatorname{MSE}=428.4$（$\operatorname{PSNR}=21.81\text{ dB}$）</strong>！然而 (b) 仅仅是全图整体亮度轻微偏移，人眼看去细节毫发无损；(c) 却已被高斯模糊抹平了五官与三脚架轮廓；(d) 更是布满刺眼雪花噪点。</p>
+${cf('b-ch5-ssim-fig','ch5-mse-vs-ssim','严格具有相同 MSE = 428.4 与 PSNR = 21.81 dB 的三幅不同失真图像在人眼主观观感与结构相似性指标（SSIM）上的鲜明反差')}
+<p data-block-id="b-ch5-ssim-p2">为弥补这一缺陷，王舟（Zhou Wang）等人提出了<strong>结构相似性指标（Structural Similarity, SSIM）</strong>：模拟人类视觉系统对局部结构高度敏感的特性，在滑动局部窗口内分别比较参考图 $x$ 与待测图 $y$ 的<strong>亮度（均值 $\mu_x,\mu_y$）</strong>、<strong>对比度（标准差 $\sigma_x,\sigma_y$）</strong>与<strong>结构相关性（协方差 $\sigma_{xy}$）</strong>，组合成取值在 $\le 1$ 区间（越接近 $1$ 越相似）的综合评分：$\operatorname{SSIM}(x,y)=\frac{(2\mu_x\mu_y+C_1)(2\sigma_{xy}+C_2)}{(\mu_x^2+\mu_y^2+C_1)(\sigma_x^2+\sigma_y^2+C_2)}$。如今在图像复原、超分辨率与压缩领域，同时汇报 <code>PSNR / SSIM</code> 已成为通行的评测标准。</p>
+`,'b-ch5-ssim-disclosure')}
 
 <h2 data-block-id="b-batch-learning-heading">2. 从物理建模走向数据驱动：基于学习的图像复原</h2>
 <p data-block-id="b-f76cddac92b143af">回顾本章前面的维纳滤波与约束最小二乘滤波，它们走的都是<strong>“模型驱动（Model-Based）”</strong>路线：先写出简洁的线性位置不变方程 $g = h * f + \eta$，再手工推导解析解。然而真实世界里的图像退化往往要复杂得多——比如夜景照片里既有随深度变化的非均匀运动模糊、镜头边缘像差，又有传感器非线性暗光噪声与 JPEG 压缩块效应，很难用一个精确的数学公式 $H(u,v)$ 全盘概括。</p>
@@ -548,4 +595,11 @@ disp(table(g, f, pred));
 fprintf('拟合参数：斜率 a = %g，截距 b = %g\n', theta(1), theta(2));`
   }
 })}
-`));
+
+<h2 data-block-id="b-ch5-radon-heading">3. 从投影重建断层图像：Radon 变换与滤波反投影（CT 原理）*</h2>
+<p data-block-id="b-ch5-radon-lead">本章完整标题常称为“图像复原与<strong>重建（Reconstruction）</strong>”——其中最具代表性的工程奇迹，正是荣获 1979 年诺贝尔生理学或医学奖的 <strong>X 射线计算机断层扫描（CT）</strong>。在不切开人体的前提下，X 射线源与探测器绕人体横截面 $f(x,y)$ 旋转扫描一圈（$\theta \in [0^\circ, 180^\circ)$），每个角度测到的只是一排穿透人体后的<strong>一维线积分衰减投影 $g(\rho, \theta)$</strong>（数学上称为 <strong>Radon 变换</strong>，把所有角度的一维投影按列拼成二维图像，点源轨迹呈正弦曲线，故称<strong>正弦图 Sinogram</strong>）：</p>
+${cf('b-ch5-radon-fig','ch5-radon-fbp','CT 断层图像重建原理对比：(a) Shepp-Logan 头部组织断层模型；(b) 0°~180° Radon 投影正弦图；(c) 直接反投影引发严重低频模糊；(d) 斜坡高通滤波反投影（FBP）清晰还原断层解剖结构')}
+<p data-block-id="b-ch5-radon-slice">只凭一圈一维阴影，怎么反推出内部二维截面？桥梁正是连接第四章与第五章的<strong>傅里叶中心切片定理（Fourier Slice Theorem）</strong>：<strong>截面 $f(x,y)$ 在角度 $\theta$ 下的一维投影做一维傅里叶变换，恰好等于原二维截面傅里叶频谱 $F(u,v)$ 沿角度 $\theta$ 穿过中心原点的一条径向切片！</strong></p>
+<p data-block-id="b-ch5-radon-fbp">这一定理顺带解释了一个极有趣的反直觉现象：如果我们把每个方向测得的一维投影直接按原路“涂抹”回二维画布并累加（称为<strong>直接反投影 Backprojection</strong>），结果会像上图 (c) 那样糊成一团白雾！原因就在于所有角度的频谱切片全都交汇在中心原点 $(0,0)$ 附近——极坐标换到直角坐标雅可比行列式差了一个因子 $|\omega|$，导致中心低频被重复叠加了上百遍、外围高频极度稀疏（等效于给真值乘上了 $1/\sqrt{u^2+v^2}$ 低通模糊）。解决方法干净利落：<strong>在反投影之前，先在频率域给每个角度的一维投影乘上斜坡高通滤波器 $H(\omega)=|\omega|$（压低零频、按频率比例补偿高频），再反投影回空间域叠加</strong>——这就是至今仍是医院螺旋 CT 核心重建引擎的<strong>滤波反投影算法（Filtered Backprojection, FBP）</strong>！</p>
+<p data-block-id="b-ch5-radon-lab-lead">在下方交互实验中，我们准备了一张<strong>真实的腹部增强 CT 横断面影像</strong>（含高密度腰椎与肋骨、亮白色的腹主动脉以及双侧肾脏、肝脏与脾脏，亦可切换至上方经典的 Shepp-Logan 头部模型）。试着把投影角度数 $K$ 从 <code>1</code> 慢慢向右推到 <code>120</code>，亲眼观察一束束一维阴影射线是如何在空间交叉叠加中一步步褪去星芒伪影、雕刻出精细脏器细节的（再切换为“未滤波直接反投影”对比白雾模糊）：</p>
+`)+lab('radon-fbp-lab','真实腹部 CT 切面与 Shepp-Logan 模型的多角度逐步反投影重建实验','默认展示真实腹部增强 CT 切面；将投影角度数 K 从 1 逐步拖至 120，同步观察左图投射方向束、中图 Radon 正弦图已采集列与右图逐步凝聚清晰的断层重建结果，并可切换对比“斜坡高通滤波反投影 (FBP)”与“未滤波直接反投影”。'));

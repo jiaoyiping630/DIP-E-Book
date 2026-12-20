@@ -1488,5 +1488,367 @@
     "label": "中央圆形低通逆变换还原图像",
     "sha256": "0aa6886b2eee7974e3ca7dc36e889642486746f888aa04cfb302acd3baab44ac",
     "bytes": 40639
+  },
+  {
+    "id": "ch2-bayer-demosaic",
+    "file": "ch2-bayer-demosaic.png",
+    "mime": "image/png",
+    "label": "真实斑马照片上的拜耳 RGGB 单通道测量、双线性去马赛克重建与细密黑白条纹处的彩虹伪彩摩尔纹",
+    "sha256": "c9a6c64065b025cc6174aec49a863aeabe48de85c91ebea694e20c10382f6b95",
+    "bytes": 314893,
+    "format": "png",
+    "width": 2076,
+    "height": 551,
+    "source_url": "https://commons.wikimedia.org/wiki/File:Zebra_Africa.jpg",
+    "source_name": "Wikimedia Commons: Zebra Africa (CC0)"
+  },
+  {
+    "id": "ch2-floyd-steinberg",
+    "file": "ch2-floyd-steinberg.png",
+    "mime": "image/png",
+    "label": "Floyd-Steinberg 误差扩散抖动权重分配示意与 1-bit 二值图像灰阶视觉还原对比",
+    "sha256": "929aec5cf2eb4dc4a44a4fcfa62fcd293ab985ba6a6955de826b82857b8eab5d",
+    "bytes": 199163
+  },
+  {
+    "id": "ch2-interpolation-compare",
+    "file": "ch2-interpolation-compare.png",
+    "mime": "image/png",
+    "label": "双线性插值几何拆解示意与花瓣局部放大 8 倍下的最近邻、双线性、双三次插值效果对比",
+    "sha256": "0f10c8cf7054fbebcfa09dd098461460a3d84fb093bf89b00f501cbf0916477e",
+    "bytes": 152231
+  },
+  {
+    "id": "ch3-2-guided-vs-bilateral",
+    "file": "ch3-2-guided-vs-bilateral.png",
+    "mime": "image/png",
+    "label": "双边滤波强细节增强下的边缘“梯度翻转”伪影实例与引导滤波 O(1) 保边平滑对比",
+    "sha256": "6615b6e776970f791471bbb25b9d23edaa9db2d568d3f3021ef606ccb0f9d8fb",
+    "bytes": 618722,
+    "format": "png",
+    "width": 2126,
+    "height": 563
+  },
+  {
+    "id": "ch3-2-usm-highboost",
+    "file": "ch3-2-usm-highboost.png",
+    "mime": "image/png",
+    "label": "反锐化掩蔽（USM）与高提升滤波的一维剖面机理拆解及月球环形山锐化对比",
+    "sha256": "dbba116cfab886eff50d5bd42ab97261cb07958db67e263c5f8c7557ee3ac007",
+    "bytes": 356826
+  },
+  {
+    "id": "ch4-2-homomorphic-demo",
+    "file": "ch4-2-homomorphic-demo.png",
+    "mime": "image/png",
+    "label": "同态滤波径向传递函数曲线与非均匀光照图像的阴影动态压缩及暗部纹理增强对比",
+    "sha256": "d013e4fb8d28ede94e23dca7c184217262b6177d1d62162b79c36e73dc8578a1",
+    "bytes": 548651,
+    "width": 1854,
+    "height": 496
+  },
+  {
+    "id": "ch5-nlm-demo",
+    "file": "ch5-nlm-demo.png",
+    "mime": "image/png",
+    "label": "非局部均值（Non-Local Means）跨空间相似块加权机理与传统局部高斯滤波保边保纹理对比",
+    "sha256": "2a2261efa5d1c3592f75fd46e183bb238b3270799b370f30486d8886e50847a1",
+    "bytes": 488405
+  },
+  {
+    "id": "ch5-dehaze-demo",
+    "file": "ch5-dehaze-demo.png",
+    "mime": "image/png",
+    "label": "暗通道先验（Dark Channel Prior）单幅图像去雾四步中间量与复原对比（底图源自美国谢南多厄国家公园公有领域卫星影像）",
+    "sha256": "05dfe045b2790e3a0c547b2fbc07e6c2c3e17ffe7313076a5e496f2828c8562b",
+    "bytes": 803424,
+    "source_url": "https://commons.wikimedia.org/wiki/File:Shenandoah_National_Park_(3771).jpg",
+    "source_note": "Wikimedia Commons (NASA / US National Park Service, Public Domain)"
+  },
+  {
+    "id": "ch5-mse-vs-ssim",
+    "file": "ch5-mse-vs-ssim.png",
+    "mime": "image/png",
+    "label": "相同均方误差 MSE 与 PSNR 下三种截然不同失真图像的视觉质量与结构相似性（SSIM）评分对比",
+    "sha256": "64d3f29b9ef4dcc5fd28d3fc9e0cb831568c3536c4329ddb677e049f3d5f062a",
+    "bytes": 714325
+  },
+  {
+    "id": "ch5-radon-fbp",
+    "file": "ch5-radon-fbp.png",
+    "mime": "image/png",
+    "label": "CT 断层成像的 Radon 正弦图投影、直接反投影低频模糊与斜坡高通滤波反投影（FBP）精确重建对比",
+    "sha256": "71872e2242adcad8b711db97fed2ec6f216e773ce25c317d206ecdf26b27ba3a",
+    "bytes": 241483
+  },
+  {
+    "id": "ch6-white-balance",
+    "file": "ch6-white-balance.png",
+    "mime": "image/png",
+    "label": "暖色温光源下的偏色图像及灰度世界假设（Gray World）与完美反射体（White Patch）自动白平衡校正对比",
+    "sha256": "795d49bdf8dcfc2f43906d93df30774db795b6cc7b823bcdaebd4a27f9064e26",
+    "bytes": 915981
+  },
+  {
+    "id": "ch7-laplacian-pyramid-blend",
+    "file": "ch7-laplacian-pyramid-blend.png",
+    "mime": "image/png",
+    "label": "Burt & Adelson 拉普拉斯金字塔多尺度分解与经典的“苹果 + 橘子”多频段无缝图像融合对比",
+    "sha256": "a1d99b90b6a4202e0b2fe6221998a9abd349fb2191cf9a13212eefff326a6022",
+    "bytes": 476159,
+    "source_url": "https://commons.wikimedia.org/wiki/File:Honeycrisp-Apple.jpg",
+    "source_note": "苹果图源自 Wikimedia Commons File:Honeycrisp-Apple.jpg (CC0)，橘子图源自 File:Orange-fruit-2.jpg (Public Domain)"
+  },
+  {
+    "id": "ch10-kmeans-slic",
+    "file": "ch10-kmeans-slic.png",
+    "mime": "image/png",
+    "label": "纯颜色空间 K-means 聚类分割与 CIELAB+空间坐标五维 SLIC 超像素分割对比",
+    "sha256": "dffcdcf7bcd88f2b942738d3c9f2625fd95dd7740d6681fabc4a13a07dd806e0",
+    "bytes": 863878
+  },
+  {
+    "id": "ch10-graphcut-demo",
+    "file": "ch10-graphcut-demo.png",
+    "mime": "image/png",
+    "label": "s-t 网络最小割（Graph Cut）能量分割示意与 GrabCut 单矩形框交互前景抠图效果",
+    "sha256": "36b5329c28b817c17f0ca318752e48a5d214c8be123ea86cd70d464f1cd95f6a",
+    "bytes": 742875
+  },
+  {
+    "id": "ch11-integral-image",
+    "file": "ch11-integral-image.png",
+    "mime": "image/png",
+    "label": "积分图（Integral Image）累积矩阵算例、四顶点容斥 O(1) 矩形求和原理与 Haar 矩形特征示意",
+    "sha256": "6a59f2bd0cf40be319c63d1bf7affd07be7ab3e22c254a2cbdb316ada18818a8",
+    "bytes": 77654
+  },
+  {
+    "id": "ch11-hog-lbp",
+    "file": "ch11-hog-lbp.png",
+    "mime": "image/png",
+    "label": "方向梯度直方图（HOG）局部轮廓编码与局部二值模式（LBP）光照单调不变微纹理编码对比",
+    "sha256": "e44bbef84672345b4383f79c08ccd09a82c87cc6c0472703bea5184329641ec9",
+    "bytes": 179382
+  },
+  {
+    "id": "ch7-0-intro-visual",
+    "file": "ch7-0-intro-visual.png",
+    "mime": "image/png",
+    "label": "第 7 章直观导览：从逐像素记录到 8×8 余弦积木能量集中（DCT），再到兼顾空间位置与方向的多尺度小波拆解",
+    "sha256": "c4688b085281eac49f9d26c543bc6e6efe21d19e359e23dff04b9f824fbb47ef",
+    "bytes": 380321
+  },
+  {
+    "id": "ch7-1-real-patch-puzzle",
+    "file": "ch7-1-real-patch-puzzle.png",
+    "mime": "image/png",
+    "label": "从真实摄影师照片切出一块 8×8 明暗边界像素，仅用幅值最大的前 1、3、8、64 块正交余弦基图像瓷砖逐步拼回原貌",
+    "sha256": "6bc8f3fe557c5c0dec27c4d154903af56aa2e90fedff1094f2051bc0cfe4e205",
+    "bytes": 110974
+  },
+  {
+    "id": "ch7-2-dct-vs-dft-real",
+    "file": "ch7-2-dct-vs-dft-real.png",
+    "mime": "image/png",
+    "label": "同一条真实渐变像素行在 DFT 首尾周期硬接（引发高频能量泄露）与 DCT 镜像对折（能量 99% 集中于首项）下的鲜明对比",
+    "sha256": "5cf84b30f2b5daf4d3bbc0a2d816f3af7e35f4bb0d5e10d66dc5de85f2f60f63",
+    "bytes": 192559
+  },
+  {
+    "id": "ch7-2-cosine-vs-walsh-waves",
+    "file": "ch7-2-cosine-vs-walsh-waves.png",
+    "mime": "image/png",
+    "label": "前四阶 DCT 平滑余弦基（上排，贴合自然照片柔和明暗渐变）与 WHT ±1 方波基（下排，仅需加减法但呈直角台阶）的波形对比",
+    "sha256": "e73744e09438ad05b41184c667938bcebb9ff463c91033170540b6c7f31a2c42",
+    "bytes": 51257
+  },
+  {
+    "id": "ch7-3-spike-shift-demo",
+    "file": "ch7-3-spike-shift-demo.png",
+    "mime": "image/png",
+    "label": "全局变换与局部小波的本质差异：当孤立亮尖峰从左移到右时，全局余弦幅度谱几乎无法区分位置，而 Haar 小波细节系数像探照灯一样精准锁定尖峰坐标",
+    "sha256": "a485d8074661f5cf9c97ec6111b84751b9c9d82945915a2d8052e3731c15ac02",
+    "bytes": 124338
+  },
+  {
+    "id": "ch7-4-wavelet-shapes-and-scanline",
+    "file": "ch7-4-wavelet-shapes-and-scanline.png",
+    "mime": "image/png",
+    "label": "Haar、db2、db4 小波基光滑度演进对比（上排）及真实摄影师照片单行扫描线的多级小波概貌与边缘细节分解（下排）",
+    "sha256": "6f2c19cbc19bfd54ed65e5c8e3736a18fe419f2fd89fc2df5b71e5e98f20b66b",
+    "bytes": 322759
+  },
+  {
+    "id": "ch7-5-real-2d-dwt-annotated",
+    "file": "ch7-5-real-2d-dwt-annotated.png",
+    "mime": "image/png",
+    "label": "真实建筑图像的一级与二级二维离散小波（2D DWT）分解图谱及四个子带的空间边缘方向对应关系",
+    "sha256": "63f6ffa3ca5a20c7b676eee27c25a7ab0ecb4c3ac2ffc3a2cd81f1f305eb19ed",
+    "bytes": 435896
+  },
+  {
+    "id": "ch7-5-wavelet-shrinkage-real",
+    "file": "ch7-5-wavelet-shrinkage-real.png",
+    "mime": "image/png",
+    "label": "小波硬/软阈值函数曲线、细节子带中“微弱白噪声清零而强边缘大系数保留”的实测对比及建筑图像保边去噪效果",
+    "sha256": "0d8dd0521e23b234b14f651179a37184c44146d1dd71056f0172d3706cc66217",
+    "bytes": 416430
+  },
+  {
+    "id": "ch8-1-three-redundancies-real",
+    "file": "ch8-1-three-redundancies-real.png",
+    "mime": "image/png",
+    "label": "真实图像中的三类数据冗余直观证据：(a) 灰度频数不均造成编码冗余；(b) 相邻像素强线性相关造成空间冗余；(c) 舍弃人眼不敏感高频实现十余倍有损压缩",
+    "sha256": "cf568276eab35cc6d710be0b2984368d9e16cffd5e11b0df4c545cafdce170d5",
+    "bytes": 447939
+  },
+  {
+    "id": "ch8-3-bitplanes-binary-vs-gray",
+    "file": "ch8-3-bitplanes-binary-vs-gray.png",
+    "mime": "image/png",
+    "label": "摄影师原图高四位平面（Bit 7~4）在自然二进制（上排，天空 127↔128 过渡处碎裂）与格雷码（下排，色块连贯整洁、平均游程显著增长）下的实测对比",
+    "sha256": "3ef9042a47812ae70dd70a07e8e07b2088b490d4423e7bc6dccc9f7365417d1f",
+    "bytes": 540957
+  },
+  {
+    "id": "ch8-3-dpcm-real-residual",
+    "file": "ch8-3-dpcm-real-residual.png",
+    "mime": "image/png",
+    "label": "真实照片空间预测编码（DPCM）效果：当前像素减去左邻像素后，平缓区域全部归零，直方图坍缩为零中心尖峰，无损信息熵从 7.05 bit 骤降至 4.21 bit",
+    "sha256": "d9de8ad923cb1c4aa911520c83dd44026ec5a42e8e5145f90523a4dab5e9f46b",
+    "bytes": 400726
+  },
+  {
+    "id": "ch8-4-jpeg-real-block-pipeline",
+    "file": "ch8-4-jpeg-real-block-pipeline.png",
+    "mime": "image/png",
+    "label": "真实 8×8 图像块的 JPEG 变换量化矩阵拆解（上排，大片高频直接归零）与全图量化步长放大引发 8×8 块效应的局部放大实测（下排）",
+    "sha256": "095810bfeb4e98d03569e476ac362252f1a2d7e55443be504068b367a0b506ec",
+    "bytes": 221248
+  },
+  {
+    "id": "ch8-5-progressive-and-blocking",
+    "file": "ch8-5-progressive-and-blocking.png",
+    "mime": "image/png",
+    "label": "小波编码的两大直观优势：慢网速下“先出全图概貌、再层层变清晰”的渐进传输（上排），以及极限低码率下彻底消除 8×8 块效应（下排）",
+    "sha256": "ab726e1654b370605cd7feab024871856ef569227bf23dd225d42ca79660327d",
+    "bytes": 392775
+  },
+  {
+    "id": "ch8-6-watermark-lsb-vs-dct",
+    "file": "ch8-6-watermark-lsb-vs-dct.png",
+    "mime": "image/png",
+    "label": "数字水印抗 JPEG 压缩实测对比：空间域最低位（LSB）水印经一次常规 JPEG 保存即粉碎为随机噪点，而嵌在 DCT 中低频骨干系数里的水印完好幸存",
+    "sha256": "20c172d50eb488bfa9c099e5ac61e90be46af9278f1959d15fce020803b876c8",
+    "bytes": 266529
+  },
+  {
+    "id": "ch5-noise-pdfs",
+    "kind": "image",
+    "file": "ch5-noise-pdfs.png",
+    "format": "png",
+    "width": 1935,
+    "height": 940,
+    "bytes": 211226,
+    "sha256": "b1376c82b7c686437cc1e5ae16be8ac35cdaf1dcc3779aef4ef9a9afca6dee3e",
+    "label": "六类常见图像噪声的概率密度函数 p(z) 理论曲线（仅刻画噪声幅值统计规律，与空间坐标无关）",
+    "mime": "image/png"
+  },
+  {
+    "id": "ch5-abdomen-ct",
+    "kind": "image",
+    "file": "ch5-abdomen-ct.png",
+    "format": "png",
+    "width": 320,
+    "height": 320,
+    "bytes": 41162,
+    "sha256": "3c86372364ed06ee6ac26e5e3432b42d24d2a0215a180059a65f6fbde014149e",
+    "label": "腹部增强 CT 横断面实测影像（清晰显示脊柱、肋骨、双侧肾脏、肝脏与腹主动脉横截面）",
+    "mime": "image/png"
+  },
+  {
+    "id": "ch11-1-shape-vs-gray-moments",
+    "kind": "image",
+    "file": "ch11-1-shape-vs-gray-moments.png",
+    "mime": "image/png",
+    "format": "png",
+    "width": 2045,
+    "height": 695,
+    "bytes": 208478,
+    "sha256": "c2d91fb221f8d88b8648d61b3c54b6e5d682c91aa8eb20a9eac506443d091683",
+    "label": "纯二值形状特征（几何质心、外接框、凸包与等效二阶矩椭圆）与结合像素灰度的矩特征（均匀光照与侧向偏光硬币的灰度加权质心偏移）对比"
+  },
+  {
+    "id": "ch11-2-brief-vs-lbp",
+    "kind": "image",
+    "file": "ch11-2-brief-vs-lbp.png",
+    "mime": "image/png",
+    "format": "png",
+    "width": 1743,
+    "height": 662,
+    "bytes": 228636,
+    "sha256": "cb2463e31d92f5d421b474d9c02c69cbba7aee2794afe10a3265d6dc477e6c04",
+    "label": "二值对比描述子家族对比：BRIEF/ORB 平滑邻域点对灰度比较与灰度质心主方向、LBP 3×3 邻域中心阈值化与旋转不变移位，以及真实砖墙非线性提亮前后的 LBP 一致性验证"
+  },
+  {
+    "id": "ch11-2-sift-pipeline",
+    "kind": "image",
+    "file": "ch11-2-sift-pipeline.png",
+    "mime": "image/png",
+    "format": "png",
+    "width": 1785,
+    "height": 702,
+    "bytes": 446086,
+    "sha256": "9578a4e32dafc04a63bdabb50e46f586f5d78242c8663790c8962618af266d28",
+    "label": "SIFT 尺度与旋转不变特征四步流水线：(a) DoG 尺度空间 26 邻域极值检测；(b) 建筑实拍图多尺度定向关键点；(c) 36 柱梯度直方图定主方向；(d) 旋转对齐后 4×4×8 = 128 维归一化描述子"
+  },
+  {
+    "id": "ch11-3-glcm-gabor-real",
+    "kind": "image",
+    "file": "ch11-3-glcm-gabor-real.png",
+    "mime": "image/png",
+    "format": "png",
+    "width": 1795,
+    "height": 917,
+    "bytes": 714285,
+    "sha256": "042eef6048013d33ef86b885fd0438374c2702a140dbe3df8f8d18af290d12eb",
+    "label": "真实纹理图像的灰度共生矩阵（GLCM 分布与对比度/同质性/能量/相关性指标）与二维 Gabor 滤波器组（高斯窗调制正弦波及建筑横竖方向滤波响应）"
+  },
+  {
+    "id": "ch11-3-hog-and-deep",
+    "kind": "image",
+    "file": "ch11-3-hog-and-deep.png",
+    "mime": "image/png",
+    "format": "png",
+    "width": 1730,
+    "height": 971,
+    "bytes": 533521,
+    "sha256": "fbc0ef4476f6a34e57d9cee744c02ca3bbcaac39084f976422f323764d348e5e",
+    "label": "HOG（Cell/Block 划分、梯度朝向玫瑰图与 9 柱无符号方向直方图）与深度全局特征（从层次化卷积特征图到全局平均池化 GAP 嵌入向量及高维降维聚类可视化）"
+  },
+  {
+    "id": "ch11-4-matching-comparison",
+    "kind": "image",
+    "file": "ch11-4-matching-comparison.png",
+    "mime": "image/png",
+    "format": "png",
+    "width": 2194,
+    "height": 453,
+    "bytes": 454919,
+    "sha256": "2631b51dd9009a4929414e1a81180dc29e26d43ce380badcff5794f087b7e562",
+    "label": "跨视角含局部遮挡建筑实拍图上的三种关键点匹配策略对比：(a) 单向暴力匹配 BF；(b) 双向 BF 交叉验证；(c) Lowe 最近邻距离比检验"
+  },
+  {
+    "id": "ch11-4-meanshift-tracking",
+    "kind": "image",
+    "file": "ch11-4-meanshift-tracking.png",
+    "mime": "image/png",
+    "format": "png",
+    "width": 2164,
+    "height": 655,
+    "bytes": 300567,
+    "sha256": "e7ac9c880d73b64d1749fef7f0dbd02fe8efa9e9829690ff4f46df68cbf45f12",
+    "label": "基于区域颜色直方图反向投影的 MeanShift 均值漂移目标匹配与跟踪（底图源自 NASA 公有领域宇航员 Eileen Collins 实拍影像）"
   }
 ]

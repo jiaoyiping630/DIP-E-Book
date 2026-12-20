@@ -246,6 +246,7 @@ cp('3-2','2','separable','可分离滤波核','秩 1 矩阵判据 · 行列外�
  <li data-block-id="b-sep-step3">计算外积 $\frac{1}{E}\mathbf{c}\mathbf{r}$：<strong>如果算出的矩阵与原核 $w$ 每一个位置都相等</strong>，则该核可分离，令 $\mathbf{v}=\mathbf{c}$、$\mathbf{w}^T=\mathbf{r}/E$ 即完成分解；只要有一处对不上，说明秩大于 1，不可分离。</li>
  </ol>
  <p data-block-id="b-d2f0cc9019354920">常见的盒式均值核与二维高斯核 $e^{-(s^2+t^2)/(2\sigma^2)} = e^{-s^2/(2\sigma^2)}\cdot e^{-t^2/(2\sigma^2)}$ 天生都是可分离的（这也是工程中高斯模糊极快的原因）；而标准 4-邻域拉普拉斯核 $\bigl[\begin{smallmatrix}0&1&0\\1&-4&1\\0&1&0\end{smallmatrix}\bigr]$ 秩大于 1，不可分离。</p>
+ ${reviewHeading('b-ch3-2-2-review')}
  ${quiz('sep','若一个 3×4 的滤波核满足可分离条件，拆成两次一维滤波后，每个输出像素的乘法次数从多少次降为多少次？',['从 12 次降为 7 次','从 12 次降为 3 次','从 7 次变为 12 次'],0,'直接二维计算每像素需 3 × 4 = 12 次乘法；拆成列（3 次）与行（4 次）两步一维滤波后，每像素只需 3 + 4 = 7 次乘法。')}
  ${exercise('ch3-sep-decomp', {
    badge: '典型推演题',
@@ -289,12 +290,18 @@ cp('3-2','3','smoothing','线性平滑滤波器','盒式滤波器 · 高斯滤�
  <p data-block-id="b-ch3-2-gauss-trunc-lead">在下方实验中点击按钮切换 $\sigma = 3,\ 5,\ 11$，以较广的 $99\times 99$ 高斯核结果作为参照（复制填充），观察核尺寸从 $3\times 3$ 递增至 $51\times 51$ 时的画面与平均灰度差变化：</p></div>
  ${lab('gauss-trunc-lab','高斯核尺寸截断实验：不同 σ 下核尺寸 3 ~ 51 与 99×99 高斯核的对比','点击按钮选择 σ = 3、5、11（复制填充），观察核尺寸取 3、7、11、21、31、51 时与较广高斯核（99×99）的平均灰度差；注意 σ = 3 和 σ = 5 时，核尺寸达到 ⌈6σ⌉ 之后排在后面的几幅图几乎没有差异。')}
  <div class="reading"><h2 data-block-id="b-ch3-2-bilat-h2">3. 双边滤波（保边平滑）*</h2>
- <p data-block-id="b-0368d27334cb4797"><em>（注：带 <code>*</code> 号小节为拓展选学内容；双边滤波由高斯加权演化而来，但因权重依赖像素灰度差而属于非线性滤波。）</em>回看上面的常规线性平滑，权重只取决于像素间的<strong>空间距离</strong>。观察下方两侧均带有噪声的高低台阶边缘：当对边缘<strong>低台处的一个像素 $p$</strong> 求邻域平均时，若选用常规线性滤波，跨入右侧<strong>高台</strong>的亮像素也会被一并平均进来，导致陡峭边缘塌成模糊斜坡；但如果我们<strong>只用低台一侧灰度相近的像素来算平均</strong>，就能在抚平台面噪声的同时完整保留锐利的边缘：</p>
+ <p data-block-id="b-0368d27334cb4797">回看上面的常规线性平滑，权重只取决于像素间的<strong>空间距离</strong>。观察下方两侧均带有噪声的高低台阶边缘：当对边缘<strong>低台处的一个像素 $p$</strong> 求邻域平均时，若选用常规线性滤波，跨入右侧<strong>高台</strong>的亮像素也会被一并平均进来，导致陡峭边缘塌成模糊斜坡；但如果我们<strong>只用低台一侧灰度相近的像素来算平均</strong>，就能在抚平台面噪声的同时完整保留锐利的边缘：</p>
  ${cf('b-ch3-2-bilat-step-fig','ch3-2-bilateral-step-edge','含噪高低台阶边缘处的去噪机理对比：(a) 待平滑的低台边缘像素 p 及其跨过台阶的邻域窗口；(b) 常规线性滤波把高台亮值平均进来导致边缘变糊；(c) 双边滤波仅取同台相近灰度像素求平均，去噪且保边')}
  <p data-block-id="b-ch3-2-bilat-eq-lead"><strong>双边滤波（Bilateral Filter）</strong>正是通过空间距离高斯权重 $w_s$ 与<strong>灰度相似度高斯权重 $w_r$</strong> 相乘来实现这一机制：</p>
  ${formula('b-e0a82833d14d4167','g(p)=\\frac{\\sum_{q\\in S_p}w_s(\\|p-q\\|)\\,w_r(|f(p)-f(q)|)\\,f(q)}{\\sum_{q\\in S_p}w_s(\\|p-q\\|)\\,w_r(|f(p)-f(q)|)}','wₛ 为空间距离高斯核，wᵣ 为像素灰度差高斯核；由于每个位置 p 的权重随局部像素值动态变化，双边滤波属于非线性空间滤波。')}
  <p data-block-id="b-bda09bdd92874327">如下图所示，只有“位置既近（$w_s$ 大）、灰度又相近（$w_r$ 大）”的同侧像素才会互相加权平均；一旦窗口跨越明暗边界导致 $|f(p)-f(q)|$ 很大，异侧的灰度相似权重 $w_r$ 立刻骤降趋近于 $0$，将乘积权重 $w_s\cdot w_r$ 沿物体边界利落地切开，自动切断跨边界混色，从而在抚平平坦区高斯噪声的同时牢牢守住锐利的边缘：</p>
- ${cf('b-ch3-2-bilat-fig','ch3-2-bilateral-demo','普通高斯滤波与双边滤波的保边去噪对比（上排）及跨引脚边缘 9×9 窗口的双权重分解机理（下排）：灰度相似权重 wᵣ 自动屏蔽了暗引脚异侧像素')}</div>`);
+ ${cf('b-ch3-2-bilat-fig','ch3-2-bilateral-demo','普通高斯滤波与双边滤波的保边去噪对比（上排）及跨引脚边缘 9×9 窗口的双权重分解机理（下排）：灰度相似权重 wᵣ 自动屏蔽了暗引脚异侧像素')}
+ ${disclosure('扩展阅读：从双边滤波到 O(1) 实时保边平滑——引导滤波（Guided Filter）',H`
+ <p data-block-id="b-ch3-2-guided-p1">双边滤波直观好用，但在工业实时处理中有两处软肋：一是每个像素都要重新计算周围 $(2r+1)^2$ 个邻居的非线性灰度权重，大窗口下计算较慢；二是在利用 <a href="#sharpening">3-2.5 节的反锐化掩蔽与高提升滤波</a>思想、采用 $g = f + k(f - B)$ 做强细节增强时——人们原本希望<strong>用双边滤波代替普通高斯模糊来生成保边平滑基底 $B$</strong>（以免高斯模糊跨边混色产生亮暗光晕），不料<strong>双边滤波自身在斜坡过渡边缘处会使平滑基底 $B$ 反常变陡</strong>，代入增强公式后便会在边缘内侧翻出尴尬的<strong>“梯度翻转（Gradient Reversal）”假轮廓伪影</strong>。</p>
+ <p data-block-id="b-ch3-2-guided-ex">为什么会翻转？拿下方图 (a) 的一维过渡斜边 <code>[40, 40, 100, 160, 220, 220]</code> 具体算一下就明白了：对斜坡中下部像素 $x=0$（灰度 $100$）做双边滤波时，它离左侧暗台 $40$ 只差 $60$，离右侧亮台 $220$ 却差了 $120$，于是灰度权重一边倒地偏向左侧暗台，把平滑基底<strong>往下拽到了 $B(0)\approx 84.5$</strong>；同理，紧挨着的斜坡中上部像素 $x=1$（灰度 $160$）则一边倒地偏向右侧亮台，被<strong>往上拽到了 $B(1)\approx 175.5$</strong>——双边滤波算出的“平滑基底 $B$”在过渡带反而比原边缘更陡！一旦做 3 倍细节增强 $g = f + 3(f - B)$，$x=0$ 处暴涨至 $100 + 3\times 15.5 \approx \mathbf{147}$，而紧接着的 $x=1$ 处却暴跌至 $160 + 3\times(-15.5) \approx \mathbf{113}$：<strong>原本一路单调上升的亮边，在中间居然从 $147$ 反向倒跌回 $113$</strong>，反映在二维屋脊图像（图 b 上）上，就在亮边内侧翻出了一条刺眼的黑线与白晕假轮廓！</p>
+ <p data-block-id="b-ch3-2-guided-p2">何恺明等人（2010）提出的<strong>引导滤波（Guided Filter）</strong>从根源上化解了这两个难题：假设在任意局部小窗口 $\omega_k$ 内，滤波基底输出 $q$ 是引导图像 $I$（自引导平滑时直接取 $I=f$）的<strong>局部线性变换 $q_i = a_k I_i + b_k$</strong>。通过带正则项 $\epsilon$ 的最小二乘拟合，斜率解析解异常简洁：$a_k = \frac{\sigma_k^2}{\sigma_k^2 + \epsilon} \in [0, 1)$（其中 $\sigma_k^2$ 为窗口局部方差）。一方面，$\nabla q = a_k \nabla I$ 保证了平滑基底斜率与原图同向且绝不会比原边缘更陡（$1 - a_k \gt 0$），<strong>彻底根除了梯度翻转（图 a 绿线、图 b 下）</strong>；另一方面，平坦噪点区 $\sigma_k^2 \ll \epsilon \Rightarrow a_k \approx 0$ 退化为局部均值磨平噪声，强边缘区 $\sigma_k^2 \gg \epsilon \Rightarrow a_k \approx 1$ 原样守住锐利屋脊（图 c、d），且全程只需几次盒式均值计算（<strong>$O(1)$ 常数时间复杂度</strong>，耗时与窗口大小无关）：</p>
+ ${cf('b-ch3-2-guided-fig','ch3-2-guided-vs-bilateral','双边滤波细节增强“梯度翻转”具体数值实例与引导滤波对比：(a) 一维斜边 40→100→160→220 在双边细节增强下出现 147→113 反向倒跌；(b) 建筑斜屋脊细节增强局部放大（双边翻出假黑线 vs. 引导滤波干净自然）；(c) 引导滤波 O(1) 保边去噪；(d) 局部线性斜率 ā_k 分布')}
+ `,'b-ch3-2-guided-disclosure')}</div>`);
 
 cp('3-2','4','order-smoothing','统计排序平滑滤波器','中值滤波去椒盐噪声 · 最小值滤波去盐噪声 · 最大值滤波去椒噪声',H`
  <div class="reading"><p data-block-id="b-ch3-2-order-intro">上一节的盒式与高斯滤波器都是对邻域像素做固定权重的线性加权平均；而面对孤立极端的脉冲噪点——如灰度极高的<strong>盐噪声</strong>（纯白亮点 $255$）、灰度极低的<strong>椒噪声</strong>（纯黑暗点 $0$）或两者兼有的<strong>椒盐噪声</strong>——线性平均会把极端噪点分摊给周围正常像素。为此我们需要另一大家族：<strong>统计排序滤波器（Order-Statistic Filters）</strong>。它们完全抛开加权乘法，先把窗口内的像素按灰度大小排序，再直接选取特定排名的数值作为输出，属于典型的<strong>非线性空间滤波器</strong>。</p>
@@ -649,4 +656,65 @@ cp('3-2','5','sharpening','差分与拉普拉斯锐化','有限差分推导与�
  ${lab('sharpening-lab','月球环形山拉普拉斯锐化实验','拖动 α 调节锐化强度，同屏对比原图、4 邻域 L₄ 锐化与 8 邻域 L₈ 锐化（8 邻域一并纳入对角方向差分，边缘与细节反差更强）。')}
  <div class="reading"><p data-block-id="b-83e0c201ca014a2c">最后看一个很实用的合成技巧：既然原图本身等于和中心为 $1$ 的单位脉冲核 $\delta$ 做卷积，而卷积又满足线性分配律，那么“先算拉普拉斯、再从原图里减掉”这两步可以直接合并为<strong>一次空间卷积</strong>：</p>
  ${formula('b-1b6c957b2cd344b9','g=f-\\alpha(L_4*f)=(\\delta-\\alpha L_4)*f,\\qquad \\text{当 }\\alpha=1\\text{ 时合成核为 }\\begin{bmatrix}0&-1&0\\\\-1&5&-1\\\\0&-1&0\\end{bmatrix}')}
- <p data-block-id="b-sharp-sum-one">看一眼合成核的系数之和：$5 - 1 - 1 - 1 - 1 = 1$！这与 3-2.3 节讲的“核系数之和等于 $1$ 保持平坦区平均亮度不变”完美呼应——平坦区域经过该核后毫发无损，而在明暗交界处则自动完成了“中心放大、四周抑制”的边缘锐化。</p></div>`);
+ <p data-block-id="b-sharp-sum-one">看一眼合成核的系数之和：$5 - 1 - 1 - 1 - 1 = 1$！这与 3-2.3 节讲的“核系数之和等于 $1$ 保持平坦区平均亮度不变”完美呼应——平坦区域经过该核后毫发无损，而在明暗交界处则自动完成了“中心放大、四周抑制”的边缘锐化。</p>
+
+ <h2 data-block-id="b-ch3-2-usm-heading">5. 反锐化掩蔽（USM）与高提升滤波 *</h2>
+ <p data-block-id="b-ch3-2-usm-lead">除了直接计算拉普拉斯二阶差分，传统印刷制版与暗房工艺早就发明了另一种极具智慧的锐化套路——<strong>“用模糊图去锐化原图”</strong>，称为<strong>反锐化掩蔽（Unsharp Masking，简称 USM）</strong>。观察下方上排的一维边缘剖面拆解，它的三步逻辑一目了然：</p>
+ ${cf('b-ch3-2-usm-fig','ch3-2-usm-highboost','反锐化掩蔽（USM）与高提升滤波的一维边缘剖面三步拆解（上排）及月球图像锐化强度对比（下排）')}
+ <ol data-block-id="b-ch3-2-usm-steps">
+   <li><strong>平滑得模糊底图</strong>：先对原图 $f(x,y)$ 做一次高斯平滑滤波，得到抹去了细节与陡峭边缘的模糊图像 $\bar{f}(x,y)$；</li>
+   <li><strong>原图减模糊图提取细节掩膜</strong>：计算 $g_{\mathrm{mask}}(x,y) = f(x,y) - \bar{f}(x,y)$——平坦背景处 $f$ 与 $\bar{f}$ 相等、相减归零，唯独在明暗跳变的边缘两侧留下先负后正的双极波动（形态与负拉普拉斯响应如出一辙！）；</li>
+   <li><strong>按权重叠加回原图</strong>：将提取出的高频细节掩膜乘以正常数权重 $k$ 加回原图：</li>
+ </ol>
+ ${formula('b-ch3-2-usm-eq',H`g_{\mathrm{mask}}(x,y)=f(x,y)-\bar{f}(x,y),\qquad g(x,y)=f(x,y)+k\,g_{\mathrm{mask}}(x,y)`)}
+ <p data-block-id="b-ch3-2-usm-note">当权重取 <strong>$k = 1$</strong> 时即为标准的<strong>反锐化掩蔽（USM）</strong>；当取 <strong>$k \gt 1$</strong> 进一步放大边缘跳变反差时，则称为<strong>高提升滤波（Highboost Filtering）</strong>（若 $0 \lt k \lt 1$ 则仅做轻度柔和锐化）。日常在 Photoshop、Lightroom 等修图软件里最常用的“<strong>USM 锐化</strong>”滤镜正是这一公式的直接工程实现：其中的“<strong>半径</strong>”对应第一步高斯模糊的 $\sigma$（决定锐化边缘带的宽窄），“<strong>数量</strong>”对应叠加权重 $k$，而“<strong>阈值</strong>”则是为了防止平坦皮肤噪点被一并放大而设定的最小 $|g_{\mathrm{mask}}|$ 触发门限。此外从数学本质上看，第二步的“原图减高斯平滑图” $f - G_\sigma * f$ 恰是<strong>高斯差分（Difference of Gaussians, DoG）</strong> $(G_{\sigma_1} - G_{\sigma_2}) * f$ 在 $\sigma_1 \to 0$ 时的特例——由热扩散方程 $\frac{\partial G_\sigma}{\partial \sigma} = \sigma \nabla^2 G_\sigma$ 可知，两幅不同模糊程度的高斯图像相减天然近似于带尺度归一化的<strong>负拉普拉斯二阶导数 $-\sigma^2 \nabla^2 f$</strong>，这也正是上方 $g_{\mathrm{mask}}$ 与负拉普拉斯波形如出一辙、以及后续第 10 章边缘检测与第 11-2 章多尺度特征检测中常以 DoG 近似拉普拉斯算子的根本原因。</p>
+ ${codeExample('b-ch3-2-usm-code', {
+   title: '反锐化掩蔽（USM, k = 1）与高提升滤波（k > 1）核心实现',
+   matlab: {
+     filename: 'unsharp_highboost_demo.m',
+     key: H`f_blur = imgaussfilt(f, 2.0);        % 步骤 1：高斯平滑得到模糊图（半径 σ = 2）
+g_mask = f - f_blur;                 % 步骤 2：原图减模糊图得到高频细节掩膜
+g_usm  = f + 1.0 * g_mask;           % 步骤 3：k = 1 为 USM；k > 1（如 2.5）为高提升滤波`,
+     full: H`clear; close all;
+f = im2double(imread('input.png'));
+if size(f, 3) == 3, f = rgb2gray(f); end
+
+sigma = 2.0;
+f_blur = imgaussfilt(f, sigma);
+g_mask = f - f_blur;
+g_usm  = min(max(f + 1.0 * g_mask, 0), 1);
+g_hb   = min(max(f + 2.5 * g_mask, 0), 1);
+
+subplot(1,4,1); imshow(f);              title('输入原图 f');
+subplot(1,4,2); imshow(g_mask + 0.5);   title('细节掩膜 g_{mask}（零中心）');
+subplot(1,4,3); imshow(g_usm);          title('反锐化掩蔽 USM (k=1)');
+subplot(1,4,4); imshow(g_hb);           title('高提升滤波 (k=2.5)');`
+   },
+   python: {
+     filename: 'unsharp_highboost_demo.py',
+     env: '依赖 numpy, scipy, pillow, matplotlib：pip install numpy scipy pillow matplotlib',
+     key: H`f_blur = gaussian_filter(f, sigma=2.0)   # 步骤 1：高斯平滑得到模糊底图
+g_mask = f - f_blur                      # 步骤 2：相减提取高频细节掩膜
+g_usm  = np.clip(f + 1.0 * g_mask, 0, 1) # 步骤 3：k = 1 为 USM；改 k = 2.5 即高提升滤波`,
+     full: H`import numpy as np
+from PIL import Image
+from scipy.ndimage import gaussian_filter
+import matplotlib.pyplot as plt
+
+plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
+plt.rcParams['axes.unicode_minus'] = False
+
+f = np.asarray(Image.open('input.png').convert('L'), dtype=float) / 255.0
+f_blur = gaussian_filter(f, sigma=2.0)
+g_mask = f - f_blur
+g_usm  = np.clip(f + 1.0 * g_mask, 0, 1)
+g_hb   = np.clip(f + 2.5 * g_mask, 0, 1)
+
+fig, axes = plt.subplots(1, 4, figsize=(12, 3.4))
+for ax, im, ttl in zip(axes, [f, np.clip(g_mask + 0.5, 0, 1), g_usm, g_hb],
+                       ['输入原图 f', '细节掩膜（零中心）', '反锐化掩蔽 USM (k=1)', '高提升滤波 (k=2.5)']):
+    ax.imshow(im, cmap='gray', vmin=0, vmax=1)
+    ax.set_title(ttl); ax.axis('off')
+plt.tight_layout(); plt.show()`
+   }
+ })}</div>`);

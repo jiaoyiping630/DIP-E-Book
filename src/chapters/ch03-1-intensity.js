@@ -427,6 +427,7 @@ ${lab('equalization-image','256 级真实图像的直方图均衡化','切换不
    <li><strong>“削峰平摊”限幅裁剪（Clip Limit）</strong>：若某个局部子块恰好全落在纯黑背景上，直接做局部均衡仍会把块内微弱底噪拉满 <code>0–255</code>。为此 CLAHE 在累加求 CDF 之前先对局部直方图设定一道<strong>截断上限（Clip Limit）</strong>——将超出上限的尖峰像素全部削下，并<strong>均匀平摊到所有灰度级的底部</strong>（如下图左所示）。由于 CDF 的斜率正比于直方图高度，限制柱高上限就等价于限制了映射曲线的最大斜率，从而从根源上阻止了平坦背景噪声被过度放大：</li>
  </ul>
  ${cf('b-ch3-clahe-rescue-fig','ch3-clahe-rescue','CLAHE“削峰平摊”限幅原理（左）及同一幅暗背景表盘图像在全局均衡化（中）与 CLAHE（右）下的增强结果对比')}
+ ${reviewHeading('b-ch3-1-3-review')}
  ${exercise('ch3-l8-histeq', {
    badge: '典型计算与作图题',
    title: 'L = 8 离散图像的直方图均衡化手算与前后直方图绘制',
@@ -496,7 +497,7 @@ ${lab('equalization-image','256 级真实图像的直方图均衡化','切换不
  })}
  </div>`);
 
-cp('3-1','4','matching','直方图规定化 *','选学拓展 · 指定目标分布 · 双重 CDF 反查映射 · 跨批次色调对齐',H`
+cp('3-1','4','matching','直方图规定化 *','指定目标分布 · 双重 CDF 反查映射 · 跨批次色调对齐',H`
  <div class="reading"><p data-block-id="b-5effc1b8e35e4b95">直方图均衡化一视同仁地追求把直方图铺平，但在很多实际应用里，“铺平”并不是我们想要的结果。看看下方的病理组织切片案例：你在甲医院的切片图像（左图）上训练好了一个肿瘤识别模型，实际部署时乙医院送来的切片（中图）由于染色液批次或扫描仪光照差异，整体色调偏淡偏亮。此时如果把中图直接做均衡化，对比度会变得过于浓烈失真；我们真正希望的是<strong>指定左图的灰度分布为模板，把待处理图像的直方图调整得和参考图尽量一致</strong>——这就是<strong>直方图规定化（Histogram Specification）</strong>，也叫<strong>直方图匹配（Histogram Matching）</strong>。</p>
  <div class="image-triple"><figure data-block-id="b-850d7d3a297a4f77" class="figure-stage"><img data-asset="histologyA" alt="标准参考病理切片外观"><figcaption>建模时的标准参考切片</figcaption></figure><figure data-block-id="b-83094bb8eb7d4149" class="figure-stage"><img data-asset="histologyB" alt="待处理偏淡病理切片外观"><figcaption>新批次输入的偏淡切片</figcaption></figure><figure data-block-id="b-a0b0f199f30f4e3d" class="figure-stage"><img data-asset="histologyC" alt="直方图匹配后的切片结果"><figcaption>向参考分布匹配后的结果</figcaption></figure></div>
  <h2 data-block-id="b-match-bridge-heading">以“累积位置 CDF”作为中转桥梁</h2>
@@ -505,6 +506,7 @@ cp('3-1','4','matching','直方图规定化 *','选学拓展 · 指定目标分�
  <p data-block-id="rev-20261108-match-example">在离散灰度级上，查表过程极其简单直观：假设输入图中某个灰度级的累积比例是 $T(r)=0.60$，我们就去翻看参考图的 CDF 表，寻找累积比例最接近 $0.60$ 的那个灰度级 $z$（例如参考灰度 $80$ 对应 $G(80)=0.55$，灰度 $100$ 对应 $G(100)=0.65$，距离同为 $0.05$ 时按约定取较小灰度 $80$）。对 $0\sim 255$ 的每一个输入级都这样反查一次，就建成了一张完整的规定化查找表。注意这一过程只对齐两幅图的统计分布，完全不需要两张图的景物在空间位置上对齐。</p></div>
  ${lab('matching-lab','灰度直方图匹配实验','分别选择一张输入图像和一张提供目标灰度分布的参考图像，观察右侧输出图的 CDF（绿/棕曲线）是如何向参考图 CDF 靠拢的。')}
  <div class="reading">
+ ${reviewHeading('b-ch3-1-4-review')}
  ${quiz('match','对离散 8 位灰度图像做直方图规定化后，输出图像的直方图是否一定与参考图像的直方图逐级完全相等？',['一定完全相等','通常只是近似贴近，无法逐级严格相等'],1,'与均衡化同理，离散灰度级只能整桶映射而不能拆分像素，参考图的离散 CDF 也存在跳变台阶，因此得到的是在累积分布意义下最接近的离散近似匹配。')}</div>`);
 
 cp('3-1','5','arithmetic','图像算术与渐变混合','逐像素四则运算 · 正片叠底 · 空间渐变遮罩混合',H`
@@ -537,4 +539,5 @@ cp('3-1','5','arithmetic','图像算术与渐变混合','逐像素四则运算 �
 ${lab('arithmetic-lab','双图线性混合与空间渐变遮罩','默认选中较简单的“常数权重”（调节固定透明度 m），随后可切换为“横向渐变遮罩”，观察下方权重遮罩图 m(x,y) 如何控制两幅图像的融合比例。')}
  <div class="reading">
  <p data-block-id="b-eca26508839645de"><strong>从上篇走向下篇：为什么只看单点还不够？</strong>回顾上篇学过的所有灰度变换与直方图方法，它们都有一个共同局限：只要两个像素原来的灰度相等（比如同为 220），输出就必定相同。可如果其中一个 220 是暗背景里讨厌的孤立白噪点，另一个 220 却是电路板上重要的白色导电细线呢？想区分它们，就必须去看看这个像素周围的“邻居”长什么样——这正是下篇“空间滤波”要解决的核心问题。</p>
+ ${reviewHeading('b-ch3-1-5-review')}
  ${quiz('blend','在线性混合公式 C = m·A + (1 − m)·B 中，当某像素处的遮罩权重 m = 0.25 时，输出像素中图 A 与图 B 的贡献占比分别是多少？',['图 A 占 75%，图 B 占 25%','图 A 占 25%，图 B 占 75%'],1,'直接代入 m = 0.25 得 C = 0.25A + 0.75B，因此图 A 贡献四分之一，图 B 贡献四分之三。')}</div>`);

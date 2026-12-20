@@ -688,6 +688,17 @@ window.BOOK_READING_REFS={
       "note": "原书该节重点推导 Harris–Stephens 角点检测器。"
     }
   ],
+  "sift-features": [
+    {
+      "id": "11-08",
+      "section": "11.6：尺度不变特征变换（SIFT）",
+      "pages": [
+        876,
+        886
+      ],
+      "note": ""
+    }
+  ],
   "image-transforms": [
     {"id": "7-01", "section": "7.1–7.3；7.5", "pages": [464, 484], "note": ""}
   ],

@@ -112,6 +112,104 @@ window.registerTransformsCompressionLabs=function(A){
   onControls(root,update);update();
  };
 
+ // ==================== 7.1 真实照片 8×8 局部取块与“基图像瓷砖”逐步拼图实验 ====================
+ initializers['patch-tile-puzzle-lab']=async section=>{
+  const root=mount(section,`<div class="controls">${select('ptp-img','真实照片（点击画面任选 8×8 局部）',[['C10-2-064-00','摄影师与三脚架'],['C10-1-046-00','屋顶与砖墙建筑'],['building','古典穹顶与廊柱']],'C10-2-064-00')}${select('ptp-kind','选用的 64 块标准瓷砖（正交基）',[['dct','DCT 平滑余弦瓷砖'],['wht','WHT 正负方波瓷砖'],['haar','Haar 多尺度局部阶跃瓷砖'],['standard','逐像素单点脉冲（A = I）']],'dct')}${range('ptp-k','只拿权重最大的前 K 块瓷砖拼图',1,64,1,6)}</div><div class="image-pair">${figure('ptp-photo','点击照片任意边缘或纹理处抓取 8×8 小块','橙色方框标出当前抓取的 8×8 像素区域。')}${figure('ptp-detail','原始 8×8 像素块 vs. 前 K 块瓷砖拼合结果','下方列出权重最大的前 6 块基图像瓷砖及其系数。')}</div><div class="result-strip" id="ptp-info" aria-live="polite"></div>`);
+  let bx=13,by=8,curSrc='',im=null,serial=0;
+  const photoCv=g(root,'ptp-photo'),detailCv=g(root,'ptp-detail');
+  photoCv.classList.add('clickable');
+
+  async function update(){
+   const id=++serial,src=value(root,'ptp-img'),kind=value(root,'ptp-kind'),K=num(root,'ptp-k');
+   if(curSrc!==src||!im){
+    const loaded=await imageData(src,256);if(id!==serial)return;
+    curSrc=src;im=loaded;
+    bx=src==='C10-2-064-00'?13:Math.floor(im.w/16);
+    by=src==='C10-2-064-00'?8:Math.floor(im.h/16);
+   }
+   const ox=C.clamp(bx*8,0,Math.max(0,im.w-8)),oy=C.clamp(by*8,0,Math.max(0,im.h-8));
+   paint(photoCv,im.gray,im.w,im.h);
+   const pctx=photoCv.getContext('2d');
+   pctx.strokeStyle='#bb653e';pctx.lineWidth=2.2;
+   pctx.strokeRect(ox-0.5,oy-0.5,9,9);
+   pctx.strokeStyle='rgba(255,255,255,0.85)';pctx.lineWidth=1;
+   pctx.strokeRect(ox-2,oy-2,12,12);
+
+   const N=8,A8=T.basisMatrix(kind,N),patch=new Float64Array(64);
+   for(let y=0;y<8;y++)for(let x=0;x<8;x++)patch[y*8+x]=im.gray[(oy+y)*im.w+ox+x];
+   // Compute T = A * F * A^T via inner products with outer-product tiles
+   const items=[];
+   let totalE=0;
+   for(let u=0;u<N;u++)for(let v=0;v<N;v++){
+    const tile=T.basisImage(A8,N,u,v);
+    let coef=0;for(let i=0;i<64;i++)coef+=patch[i]*tile[i];
+    totalE+=coef*coef;
+    items.push({u,v,coef,e:coef*coef,tile});
+   }
+   items.sort((a,b)=>b.e-a.e);
+   const rec=new Float64Array(64);
+   let keptE=0;
+   for(let i=0;i<K;i++){
+    keptE+=items[i].e;
+    const c=items[i].coef,tl=items[i].tile;
+    for(let p=0;p<64;p++)rec[p]+=c*tl[p];
+   }
+   let mse=0;for(let p=0;p<64;p++){const d=patch[p]-rec[p];mse+=d*d;}
+   mse/=64;
+
+   const W=340,H=300;detailCv.width=W;detailCv.height=H;
+   const dc=detailCv.getContext('2d');
+   dc.fillStyle='#fbfcfa';dc.fillRect(0,0,W,H);
+   const drawPatch=(vals,px,py,cell,title)=>{
+    dc.font='600 11px Segoe UI, sans-serif';dc.fillStyle='#1c3039';dc.textAlign='center';
+    dc.fillText(title,px+cell*4,py-7);
+    for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+     const lum=C.clamp(Math.round(vals[y*8+x]),0,255);
+     dc.fillStyle=`rgb(${lum},${lum},${lum})`;
+     dc.fillRect(px+x*cell,py+y*cell,cell,cell);
+     dc.strokeStyle='rgba(180,192,186,0.35)';dc.lineWidth=0.6;
+     dc.strokeRect(px+x*cell,py+y*cell,cell,cell);
+    }
+    dc.strokeStyle='#1c3039';dc.lineWidth=1.4;dc.strokeRect(px,py,cell*8,cell*8);
+   };
+   drawPatch(patch,20,24,16,'真实 8×8 原块');
+   drawPatch(rec,192,24,16,`前 ${K} 块瓷砖拼合`);
+   dc.fillStyle='#176d67';dc.font='700 14px Segoe UI, sans-serif';
+   dc.fillText('≈',170,92);
+
+   // Bottom strip: top 6 basis tiles sorted by |T(u,v)|
+   dc.font='600 10.5px Segoe UI, sans-serif';dc.fillStyle='#4e625b';dc.textAlign='left';
+   dc.fillText('贡献最大的前 6 块瓷砖（绿框表示已纳入当前前 K 块）：',14,176);
+   for(let i=0;i<6;i++){
+    const it=items[i],tx=14+i*53,ty=188,cs=5.5;
+    let pk=1e-6;for(const v of it.tile)pk=Math.max(pk,Math.abs(v));
+    for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+     const val=it.tile[y*8+x];
+     const lum=kind==='standard'?Math.round(val*255):Math.round(128+120*(val/pk));
+     dc.fillStyle=`rgb(${lum},${lum},${lum})`;
+     dc.fillRect(tx+x*cs,ty+y*cs,Math.ceil(cs),Math.ceil(cs));
+    }
+    dc.strokeStyle=i<K?'#176d67':'#cbd5cf';
+    dc.lineWidth=i<K?2:1;
+    dc.strokeRect(tx-0.5,ty-0.5,8*cs+1,8*cs+1);
+    dc.font='10px Consolas, monospace';dc.fillStyle=i<K?'#176d67':'#7b8b84';dc.textAlign='center';
+    dc.fillText(`(${it.u},${it.v})`,tx+4*cs,ty+8*cs+13);
+    dc.fillText(`${it.coef>=0?'+':''}${Math.round(it.coef)}`,tx+4*cs,ty+8*cs+25);
+   }
+   dc.textAlign='start';
+   const pctE=(100*keptE/(totalE||1)).toFixed(2);
+   g(root,'ptp-info').textContent=`已抓块左上坐标 (${ox}, ${oy})｜仅用前 ${K}/64 块瓷砖就收拢了该块 ${pctE}% 的总平方能量，拼图均方误差 MSE = ${mse.toFixed(1)}（均方根误差 ${Math.sqrt(mse).toFixed(1)} 灰阶）。`;
+   root.dataset.ready='true';
+  }
+  photoCv.onclick=e=>{
+   if(!im)return;
+   const r=photoCv.getBoundingClientRect();
+   const px=(e.clientX-r.left)/r.width*im.w,py=(e.clientY-r.top)/r.height*im.h;
+   bx=Math.floor(px/8);by=Math.floor(py/8);update();
+  };
+  onControls(root,update);await update();
+ };
+
  // ==================== 7.2 DFT / WHT / DCT 能量紧致化对比 ====================
  initializers['transform-compaction-lab']=async section=>{
   const root=mount(section,`<div class="controls">${select('tc-img','测试图像',[['building','现代建筑立面'],['moon','月球北极环形山'],['dance','低对比度舞者'],['spine','脊柱 MRI 影像']],'building')}${range('tc-keep','每块保留最大系数比例 (%)',3,50,1,10)}</div><div class="image-triple">${figure('tc-dft','8×8 分块 DFT 截断重建')}${figure('tc-wht','8×8 分块 WHT 截断重建')}${figure('tc-dct','8×8 分块 DCT 截断重建')}</div><div class="result-strip" id="tc-info" aria-live="polite"></div>`);
@@ -269,37 +367,63 @@ window.registerTransformsCompressionLabs=function(A){
  window.addEventListener('book:rendered',mountWaveletSweepFigure);
  setTimeout(mountWaveletSweepFigure,0);
 
- // ==================== 7.4 一维信号在 Haar / db2 / db4 下的多级快速小波分解 ====================
+ // ==================== 7.4 真实照片扫描行与合成信号在 Haar / db2 / db4 下的多级快速小波分解 ====================
  initializers['fwt-1d-lab']=async section=>{
-  const root=mount(section,`<div class="controls">${select('fw1-wave','正交小波滤波器组',[['haar','Haar 小波（2 抽头方波，1 阶消失矩）'],['db2','Daubechies db2（4 抽头平滑，2 阶消失矩）'],['db4','Daubechies db4（8 抽头平滑，4 阶消失矩）']],'db2')}${range('fw1-lvl','分解层数 J',1,3,1,3)}</div><canvas class="plot" id="fw1-canvas" role="img" aria-label="一维多级快速小波分解子带波形"></canvas><div class="result-strip" id="fw1-info" aria-live="polite"></div>`);
-  // Construct a clean 128-point 1D signal: [0..47] linear ramp (tests vanishing moments!), [48..87] step plateau, [88..127] smooth cosine + sharp impulse at n=106
-  const N=128,sig=new Float64Array(N);
+  const root=mount(section,`<div class="controls">${select('fw1-src','一维信号来源',[['C10-2-064-00','真实照片扫描行：摄影师与三脚架（点击左图任选一行）'],['C10-1-046-00','真实照片扫描行：屋顶与砖墙建筑（点击左图任选一行）'],['synth','理想合成测试波（线性斜坡 + 台阶 + 单点尖峰，检验消失矩）']],'C10-2-064-00')}${select('fw1-wave','小波滤波器组',[['haar','Haar（2 抽头方波，平缓斜坡仍有残差）'],['db2','Daubechies db2（4 抽头平滑，线性斜坡归零）'],['db4','Daubechies db4（8 抽头更光滑）']],'db2')}${range('fw1-lvl','分解层数 J',1,3,1,3)}</div><div id="fw1-photo-wrap" style="display:grid;grid-template-columns:minmax(180px,224px) 1fr;gap:14px;align-items:start">${figure('fw1-photo','点击照片上下移动橙色扫描线','扫描线穿过天空、大衣与三脚架边缘时的亮度起伏即为右侧输入信号 f[n]。')}<div><canvas class="plot" id="fw1-canvas" role="img" aria-label="一维多级快速小波分解子带波形"></canvas></div></div><div class="result-strip" id="fw1-info" aria-live="polite"></div>`);
+  const N=128,synthSig=new Float64Array(N);
   for(let n=0;n<N;n++){
-   if(n<48)sig[n]=20+2.5*n;            // pure linear ramp! Haar has nonzero d1, db2/db4 vanish in interior!
-   else if(n<88)sig[n]=45;             // step drop at n=48 then constant plateau
-   else sig[n]=75+30*Math.cos((n-88)*0.16);
-   if(n===106)sig[n]+=95;              // single-pixel sharp spike at n=106
+   if(n<48)synthSig[n]=20+2.5*n;
+   else if(n<88)synthSig[n]=45;
+   else synthSig[n]=75+30*Math.cos((n-88)*0.16);
+   if(n===106)synthSig[n]+=95;
   }
+  let scanRow=56,curSrc='',im=null,serial=0;
+  const photoCv=g(root,'fw1-photo'),photoFig=photoCv.closest('figure'),wrap=g(root,'fw1-photo-wrap');
+  photoCv.classList.add('clickable');
 
-  function update(){
-   const wave=value(root,'fw1-wave'),J=num(root,'fw1-lvl');
+  async function update(){
+   const id=++serial,src=value(root,'fw1-src'),wave=value(root,'fw1-wave'),J=num(root,'fw1-lvl');
+   let sig=synthSig,sigTitle='合成信号 f[n]（0–47 线性斜坡｜48 阶跃｜106 尖峰）';
+   if(src==='synth'){
+    photoFig.hidden=true;
+    wrap.style.gridTemplateColumns='1fr';
+   }else{
+    photoFig.hidden=false;
+    wrap.style.gridTemplateColumns='minmax(175px,220px) 1fr';
+    if(curSrc!==src||!im){
+     const loaded=await imageData(src,N);if(id!==serial)return;
+     curSrc=src;im=loaded;scanRow=Math.floor(im.h*0.44);
+    }
+    const y=C.clamp(scanRow,0,im.h-1);
+    sig=new Float64Array(N);
+    for(let x=0;x<N;x++){
+     const sx=C.clamp(Math.round(x*(im.w-1)/(N-1)),0,im.w-1);
+     sig[x]=im.gray[y*im.w+sx];
+    }
+    paint(photoCv,im.gray,im.w,im.h);
+    const pctx=photoCv.getContext('2d');
+    pctx.strokeStyle='#bb653e';pctx.lineWidth=2.2;
+    pctx.beginPath();pctx.moveTo(0,y+0.5);pctx.lineTo(im.w,y+0.5);pctx.stroke();
+    sigTitle=`照片第 y = ${y} 行真实灰度曲线 f[n]（共 ${N} 点，与左图橙线逐列对应）`;
+   }
+
    const dec=T.fwt1d(sig,wave,J),rec=T.ifwt1d(dec);
    const tracks=[
-    {title:`原始扫描行信号 f[n]（128 点：0–47 线性斜坡｜48 阶跃｜106 尖峰）`,vals:sig,color:'#1c3039',zeroCenter:false},
-    {title:`第 ${J} 级低频近似系数 cA_${J}（${dec.approx.length} 点，保留平滑主轮廓）`,vals:dec.approx,color:'#176d67',zeroCenter:false}
+    {title:sigTitle,vals:sig,color:'#1c3039',zeroCenter:false},
+    {title:`第 ${J} 级粗略轮廓 cA_${J}（浓缩为 ${dec.approx.length} 个点，留住背景明暗大走势）`,vals:dec.approx,color:'#176d67',zeroCenter:false}
    ];
    for(let j=1;j<=J;j++){
     const d=dec.details[j-1];
-    tracks.push({title:`第 ${j} 级高频细节系数 cD_${j}（${d.length} 点，局部突变位置立起尖峰）`,vals:d,color:'#bb653e',zeroCenter:true});
+    tracks.push({title:`第 ${j} 级边缘细节 cD_${j}（${d.length} 点：平坦区归零，仅在物体边界立起尖峰）`,vals:d,color:'#bb653e',zeroCenter:true});
    }
-   const rowH=66,H=tracks.length*rowH+16,W=680,ox=48,pw=W-68;
+   const rowH=64,H=tracks.length*rowH+14,W=560,ox=40,pw=W-56;
    const cv=g(root,'fw1-canvas');cv.width=W;cv.height=H;
    const ctx=cv.getContext('2d');ctx.fillStyle='#fbfcfa';ctx.fillRect(0,0,W,H);
    tracks.forEach((tr,idx)=>{
-    const top=idx*rowH+10,h=rowH-22,vals=tr.vals,M=vals.length;
-    ctx.font='600 11px Segoe UI, sans-serif';ctx.fillStyle='#4e625b';
+    const top=idx*rowH+8,h=rowH-20,vals=tr.vals,M=vals.length;
+    ctx.font='600 10.5px Segoe UI, sans-serif';ctx.fillStyle='#4e625b';
     ctx.fillText(tr.title,ox,top+11);
-    const plotTop=top+17,plotH=h-12;
+    const plotTop=top+16,plotH=h-11;
     ctx.fillStyle='#f4f7f4';ctx.fillRect(ox,plotTop,pw,plotH);
     let lo=Infinity,hi=-Infinity;for(const v of vals){lo=Math.min(lo,v);hi=Math.max(hi,v);}
     if(tr.zeroCenter){const m=Math.max(1,Math.abs(lo),Math.abs(hi));lo=-m;hi=m;}
@@ -310,21 +434,32 @@ window.registerTransformsCompressionLabs=function(A){
      const bw=pw/M;ctx.fillStyle=tr.color;
      for(let i=0;i<M;i++){
       const x=ox+(i+0.5)*bw,y=Y(vals[i]),y0=Y(0);
-      ctx.fillRect(x-Math.max(1,bw*0.26),Math.min(y,y0),Math.max(2,bw*0.52),Math.max(1.2,Math.abs(y-y0)));
+      ctx.fillRect(x-Math.max(1,bw*0.28),Math.min(y,y0),Math.max(2,bw*0.56),Math.max(1.2,Math.abs(y-y0)));
      }
     }else{
-     ctx.strokeStyle=tr.color;ctx.lineWidth=2;ctx.beginPath();
+     ctx.strokeStyle=tr.color;ctx.lineWidth=1.9;ctx.beginPath();
      for(let i=0;i<M;i++){const x=ox+(M===1?pw/2:i/(M-1)*pw),y=Y(vals[i]);i?ctx.lineTo(x,y):ctx.moveTo(x,y);}
      ctx.stroke();
     }
    });
-   // Measure interior ramp detail energy (k=4..18 of cD_1, avoiding boundary wrap)
-   let rampAbs=0;for(let k=4;k<=18;k++)rampAbs+=Math.abs(dec.details[0][k]);
+   const allD=[];for(const d of dec.details)for(const v of d)allD.push(Math.abs(v));
+   const nearZero=allD.filter(v=>v<3.0).length;
    const maxRecErr=Math.max(...sig.map((v,i)=>Math.abs(v-rec[i])));
-   g(root,'fw1-info').textContent=`${g(root,'fw1-wave').selectedOptions[0].textContent} · ${J} 级分解｜左侧线性斜坡内部（cD₁ 第 4–18 项）细节绝对值均值 = ${(rampAbs/15).toFixed(4)}${wave==='haar'?'（Haar 仅对常数归零，线性斜坡仍有非零台阶差）':'（高阶消失矩使线性斜坡细节精确归零！）'}；逆变换误差 ${maxRecErr.toExponential(1)}。`;
+   if(src==='synth'){
+    let rampAbs=0;for(let k=4;k<=18;k++)rampAbs+=Math.abs(dec.details[0][k]);
+    g(root,'fw1-info').textContent=`${g(root,'fw1-wave').selectedOptions[0].textContent} · ${J} 级分解｜斜坡段内部（cD₁ 第 4–18 项）平均残差 = ${(rampAbs/15).toFixed(4)}${wave==='haar'?'（方波 Haar 在斜坡上仍有台阶差）':'（平滑小波让线性斜坡细节直接归零！）'}；逆变换还原误差 ${maxRecErr.toExponential(1)}。`;
+   }else{
+    g(root,'fw1-info').textContent=`当前扫描照片第 y = ${C.clamp(scanRow,0,im.h-1)} 行 · ${J} 级 ${wave} 分解｜全部 ${allD.length} 个高频细节系数中有 ${nearZero} 个幅值不足 3（占比 ${(100*nearZero/allD.length).toFixed(1)}%，对应平缓天空与衣物内部），逆变换还原误差 ${maxRecErr.toExponential(1)}。`;
+   }
    root.dataset.ready='true';
   }
-  onControls(root,update);update();
+  photoCv.onclick=e=>{
+   if(!im)return;
+   const r=photoCv.getBoundingClientRect();
+   scanRow=Math.round((e.clientY-r.top)/r.height*(im.h-1));
+   update();
+  };
+  onControls(root,update);await update();
  };
 
  // ==================== 7.5 二维多级小波塔式分解与方向子带重构 ====================
@@ -582,6 +717,82 @@ window.registerTransformsCompressionLabs=function(A){
   g(root,'ar-case').onchange=()=>{const N=arithCases[value(root,'ar-case')].seq.length;g(root,'ar-step').max=N;g(root,'ar-step').value=N;ranges(root);update();};
   g(root,'ar-step').oninput=()=>{ranges(root);update();};
   update();
+ };
+
+ // ==================== 8.2 8×8 图像块 LZW 动态建词与多像素打包可视化 ====================
+ const lzwPatterns={
+  edge:Array.from({length:64},(_,i)=>(i%8)<4?39:126),
+  icon:(()=>{
+   const a=new Array(64).fill(240);
+   for(let x=1;x<=6;x++){a[1*8+x]=30;a[2*8+x]=30;}
+   for(let y=3;y<=6;y++){a[y*8+3]=30;a[y*8+4]=30;}
+   return a;
+  })(),
+  stripes:Array.from({length:64},(_,i)=>Math.floor(i/8)%2===0?50:210),
+  unique:Array.from({length:64},(_,i)=>(i*37+19)%256)
+ };
+ initializers['lzw-image-lab']=async section=>{
+  const root=mount(section,`<div class="controls">${select('lz-pat','8×8 图像图案（64 像素 = 512 bit）',[['edge','左暗右亮竖直边缘块（39 / 126，教材例 8.7 扩展）'],['icon','白底黑字 T 形图标块（大片重复背景 + 笔画）'],['stripes','明暗交替横条纹块（跨行长词组飞快合并）'],['unique','反例：杂乱无重复数值块（验证无重复时 9-bit 反而膨胀！）']],'edge')}${range('lz-pix','逐像素推进扫描位置',4,64,1,64)}</div><div class="image-pair">${figure('lz-canvas','LZW 多像素词组打包切分图','同色连通条带表示被单个 9-bit 字典码字一次性打包输出的连续像素串。')}<div class="data-wrap" style="max-height:275px;overflow:auto"><table class="data-table" id="lz-table"></table></div></div><div class="result-strip" id="lz-info" aria-live="polite"></div>`);
+
+  function runLzw(arr,limit){
+   const dict=new Map();
+   for(let i=0;i<256;i++)dict.set(String(i),i);
+   let nextCode=256,P=String(arr[0]),pStart=0;
+   const tokens=[],learned=[];
+   for(let i=1;i<limit;i++){
+    const Csym=String(arr[i]),PC=P+'-'+Csym;
+    if(dict.has(PC)){
+     P=PC;
+    }else{
+     const code=dict.get(P);
+     tokens.push({start:pStart,len:i-pStart,code,phrase:P});
+     dict.set(PC,nextCode);
+     learned.push({slot:nextCode,phrase:PC,at:i});
+     nextCode++;
+     P=Csym;pStart=i;
+    }
+   }
+   tokens.push({start:pStart,len:limit-pStart,code:dict.get(P),phrase:P});
+   return {tokens,learned};
+  }
+
+  function update(){
+   const pat=lzwPatterns[value(root,'lz-pat')],limit=num(root,'lz-pix');
+   const {tokens,learned}=runLzw(pat,limit);
+   const cv=g(root,'lz-canvas'),S=272,pad=16,cell=(S-pad*2)/8;
+   cv.width=S;cv.height=S;
+   const ctx=cv.getContext('2d');
+   ctx.fillStyle='#fbfcfa';ctx.fillRect(0,0,S,S);
+   for(let i=0;i<64;i++){
+    const x=i%8,y=Math.floor(i/8),gx=pad+x*cell,gy=pad+y*cell,v=pat[i];
+    ctx.fillStyle=i<limit?`rgb(${v},${v},${v})`:'#eef2ef';
+    ctx.fillRect(gx,gy,cell,cell);
+    ctx.strokeStyle='#d4ddd8';ctx.lineWidth=0.8;ctx.strokeRect(gx,gy,cell,cell);
+    if(i<limit){
+     ctx.font='9.5px Consolas, monospace';
+     ctx.fillStyle=v>135?'#1c3039':'#f7faf8';
+     ctx.textAlign='center';ctx.fillText(String(v),gx+cell/2,gy+cell/2+3.5);
+    }
+   }
+   const palette=['#176d67','#bb653e','#2f6f9f','#8c5a9c','#7a8b2e','#b84a62'];
+   tokens.forEach((tk,ti)=>{
+    if(tk.len<=1)return;
+    const col=palette[ti%palette.length];
+    for(let k=0;k<tk.len;k++){
+     const idx=tk.start+k,x=idx%8,y=Math.floor(idx/8),gx=pad+x*cell,gy=pad+y*cell;
+     ctx.strokeStyle=col;ctx.lineWidth=2.6;
+     ctx.strokeRect(gx+2,gy+2,cell-4,cell-4);
+    }
+   });
+   ctx.textAlign='start';
+   const showRows=learned.slice(-10);
+   g(root,'lz-table').innerHTML=`<thead><tr><th>新词槽位</th><th>刚学会的多像素词组</th><th>词长</th></tr></thead><tbody>${showRows.length?showRows.map(r=>`<tr><td><strong>#${r.slot}</strong></td><td>${r.phrase}</td><td>${r.phrase.split('-').length} 像素</td></tr>`).join(''):'<tr><td colspan="3">前几个像素尚在积累首条新词</td></tr>'}</tbody>`;
+   const rawBits=limit*8,lzwBits=tokens.length*9,cr=rawBits/Math.max(1,lzwBits);
+   const maxLen=Math.max(...tokens.map(t=>t.len));
+   g(root,'lz-info').textContent=`已扫描 ${limit} 个像素（原始 ${rawBits} bit）→ 仅输出 ${tokens.length} 个 9-bit 码字（共 ${lzwBits} bit，压缩率 ${cr.toFixed(2)} : 1）｜字典已自动新学 ${learned.length} 条多像素词组，最长一码打包了连续 ${maxLen} 个像素${cr<1?'（注意：完全无重复时 9-bit 码字反而比原 8-bit 略长！）':''}。`;
+   root.dataset.ready='true';
+  }
+  onControls(root,update);update();
  };
 
  // ==================== 8.3 格雷码位平面与 DPCM 空间预测降熵 ====================

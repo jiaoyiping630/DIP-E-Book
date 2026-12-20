@@ -242,6 +242,11 @@ ${cf('b-ch2-image-acquisition','ch2-image-acquisition','光学成像与数字图
 <figcaption>拜耳滤光片阵列（Bayer Filter Array）通过 2×2 RGGB 周期滤色使“只认光强”的光传感器能够分波段采集彩色信息</figcaption>
 </figure>
 <p data-block-id="b-ch2-bayer-why-green">在每个 $2\times 2$ 拜耳单元中，绿色（G）滤光片占了 $2$ 格（$50\%$），红色（R）和蓝色（B）各占 $1$ 格（各 $25\%$）——这是因为人眼视网膜对中波段绿光的亮度细节最为敏感。每个像素先只测出对应颜色的单通道光强（相机原始 RAW 图像本质上就是一张单通道马赛克矩阵），随后由图像信号处理器（ISP）结合周围邻居的红、绿、蓝读数执行<strong>去马赛克（Demosaicing）</strong>插值，最终合成每个像素都拥有完整 $(R, G, B)$ 三分量的彩色图像。</p>
+${disclosure('扩展阅读：拜耳阵列“去马赛克（Demosaicing）”与彩虹伪彩摩尔纹',H`
+<p data-block-id="b-ch2-demosaic-p1">由于拜耳阵列每个像素只实测了 R、G、B 中的一种波段，其余三分之二的色彩分量全部缺失：最基础的<strong>双线性去马赛克</strong>在缺失处直接取周围同色邻居的平均值（例如在红光像素位置取上下左右 4 个绿邻居的平均作为 $G$、取四个对角蓝邻居的平均作为 $B$）。</p>
+<p data-block-id="b-ch2-demosaic-p2">但这也埋下了一个经典的采样隐患：当拍摄斑马细纹、细密织物、纱窗或建筑百叶窗等<strong>空间变化快于红/蓝隔行子网格采样极限的纯黑白高频条纹</strong>时，如下方真实斑马照片所示，红、绿、蓝三组错位像素恰好踩在黑白条纹的不同明暗相位上，独立插值后原本纯黑白的斑马细纹就会凭空冒出红蓝黄交替的<strong>伪彩拉链与彩色摩尔纹（Color Moiré）</strong>！现代相机一方面在传感器前加装微弱双折射光学低通滤镜，另一方面在 ISP 中采用沿边缘方向插值（先判别梯度走向、避免跨边缘混色）的高阶自适应去马赛克算法来抑制伪彩：</p>
+${cf('b-ch2-bayer-demosaic-fig','ch2-bayer-demosaic','真实斑马照片上的拜耳 RGGB 采样与去马赛克伪彩实证：(a) 真实彩色照片原图（暖黄草地背景与纯黑白斑马条纹）；(b) 橙框处拜耳 RGGB 单通道测量矩阵；(c) 双线性去马赛克重建图像；(d) 细密条纹像素级放大对比（左为原图纯黑白条纹，右为插值越界冒出的彩虹伪彩摩尔纹）')}
+`,'b-ch2-demosaic-disclosure')}
 
 <h2 data-block-id="b-95b5bdd961e34847">空间采样与灰度量化</h2>
 <p data-block-id="b-c272c858bde74f0b">从连续光场 $f_c(x,y)$ 到数字图像 $f[m,n]$，离散化同时发生在“位置”和“亮度”两个维度上：</p>
@@ -252,6 +257,11 @@ ${cf('b-ch2-quant-levels-fig','ch2-quant-levels','不同量化比特位数（3/4
 <p data-block-id="rev-20261108-sampling-observe">如果空间采样太稀疏，或者灰度量化位数太少，画面会分别出现什么失真？在下面的花束实验中，中间图只减少采样网格密度，右侧图只减少灰度量化位数，试着分别拖动两个滑块观察两者的典型现象。</p>
 `)+lab('sampling-lab','对比空间下采样与灰度级量化','先拖动“采样长边”滑块观察中间图花瓣轮廓的变化；再拖动“灰度位数”滑块（如降到 3 位或 2 位），观察右侧图平滑背景与花瓣渐变处出现的现象。')+reading(H`
 <p data-block-id="b-1d993bcd99b04390">实验现象对比非常鲜明：当空间采样点数不足时，原本细腻的花蕊与弧形边缘会退化成块状锯齿（棋盘格效应）；而当空间网格足够密、但灰度量化级数过少（例如从 256 级降到 8 级或 4 级）时，原本柔和过渡的背景与花瓣表面会断裂成一圈圈像等高线一样的阶梯条带，这种现象称为<strong>伪轮廓（False Contouring）</strong>。1 位量化（$L=2$）则是极端情况，整幅图只剩下纯黑与纯白两级，即二值图像。</p>
+${disclosure('扩展阅读：报纸如何用黑白两色印出不同灰度',H`
+<p data-block-id="b-ch2-dither-p1">黑白报纸印刷、激光打印机以及电子墨水屏阅读器（如早期 1-bit 墨水屏）的每个墨点往往只能呈现“纯黑（$0$）”或“纯白（$255$）”两种状态。如果直接按阈值 $128$ 一刀切二值化，大片中灰色衣服和天空瞬间塌成死黑或死白，层次荡然无存。</p>
+<p data-block-id="b-ch2-dither-p2">1976 年提出的 <strong>Floyd-Steinberg 误差扩散抖动（Error-Diffusion Dithering）</strong>用四行算术巧妙化解了这一难题：按从左到右、从上到下的顺序扫描像素，若某像素原灰度为 $100$，被就近量化为 $0$ 后多扣掉了 $e = 100 - 0 = +100$ 的亮度误差——<strong>不要丢弃这笔误差，而是按 $\frac{7}{16}、\frac{3}{16}、\frac{5}{16}、\frac{1}{16}$ 的权重（总和恰为 $1$）分摊加到右方和下一行尚未扫描的 4 个邻居头上！</strong>这样右侧邻居账面灰度涨到 $100 + 43.75 = 143.75 \ge 128$，下一步就会被判为白点 $255$（并产生负误差继续向后平衡）。局部平均墨点密度因此精确守恒，人眼隔开正常阅读距离观看时，视网膜的空间低通效应会自动把密集的黑白微点融合成细腻连续的灰阶：</p>
+${cf('b-ch2-dither-fig','ch2-floyd-steinberg','Floyd-Steinberg 误差扩散抖动原理与 1-bit 二值视觉效果对比：(a) 量化误差向未扫描四邻域的分摊比例；(b) 8-bit 灰度原图；(c) 1-bit 固定阈值二值化；(d) 1-bit 误差扩散抖动（全图同样仅含 0 与 255 两种像素值）')}
+`,'b-ch2-dithering-disclosure')}
 ${quiz('c2-10bit','选购显示器时，若参数标注其支持 10-bit（每通道）色彩，那么单通道 10-bit 可以表示的整数灰度级取值范围是什么？',['0 ~ 1000（共 1001 级）','0 ~ 1023（共 1024 级）','1 ~ 1024（共 1024 级）','0 ~ 1024（共 1025 级）'],1,'每通道 10 位二进制共可编码 L = 2¹⁰ = 1024 个离散灰度级；整数灰度值从 0 起算至 L − 1，因此取值范围为 0 ~ 1023。')}
 <h2 data-block-id="b-a492196efd954e42">分辨率与物理极限：像素越多一定越清晰吗？</h2>
 <p data-block-id="b-c6ec992723a844f9">日常交流中人们常把“$1920\times 1080$”称为分辨率，但严格来说，这只是图像的<strong>像素尺寸（Pixel Dimensions）</strong>。真正的<strong>空间分辨率</strong>衡量的是图像分辨真实世界细小结构的能力（例如每毫米能区分多少对明暗线条，或印刷排版中每英寸包含多少个点 <strong>DPI</strong>）。同样宽 1000 像素的两张照片，一张拍摄 1 厘米宽的微距芯片，另一张拍摄 100 米宽的广场，前者每个像素代表 10 微米，后者每个像素代表 10 厘米，两者的物理分辨能力显然天差地别。</p>
@@ -259,6 +269,63 @@ ${quiz('c2-10bit','选购显示器时，若参数标注其支持 10-bit（每通
 <div class="image-pair" style="max-width:650px;margin:20px auto;gap:18px">${cf('b-ch2-watch-930','watch-dpi-930','(a) 930 dpi：精细印刷分辨率，外圈秒针细分刻度与微缩文字清晰锐利')}${cf('b-ch2-watch-300','watch-dpi-300','(b) 300 dpi：常规激光打印分辨率，整体依旧清晰，极细微字母边缘略软化')}${cf('b-ch2-watch-150','watch-dpi-150','(c) 150 dpi：指针斜边与表圈圆弧开始出现肉眼可见的锯齿阶梯')}${cf('b-ch2-watch-72','watch-dpi-72','(d) 72 dpi：低采样密度，细小刻度与表盘文字淹没在粗大像素方格中')}</div>
 <p data-block-id="b-9971ecd70aab46ba">一个值得深思的问题是：<strong>既然采样网格越密越能捕捉细节，在一块手机传感器上把像素无限做小、做密，就能获得无限清晰的图像吗？</strong>答案是否定的。一方面，传感器总面积固定时，单个像素做得太小会导致进光面积急剧缩水，光子噪声掩盖真实信号；另一方面，任何光学镜头都受制于光的波动衍射，存在物理上的<strong>瑞利衍射极限</strong>（$r = 0.61\lambda / \mathrm{NA}$，其中 $\lambda$ 为波长，$\mathrm{NA}$ 为数值孔径）。一个理想物点经过镜头后本身就会弥散成直径有限的艾里斑，当像素尺寸已经远小于光学弥散斑时，再盲目堆砌像素数量就只是对模糊光斑做过度采样，无法提供新的物理细节。</p>
 ${quiz('c2-bits','保持图像的空间行列尺寸 M×N 不变，将 8 位灰度图量化为 4 位灰度图，直接减少的是什么？',['像素的总个数','可表示的离散灰度级数（由 256 级降为 16 级）','每个像素对应的实际物理视场面积'],1,'空间网格 M×N 未变，像素总数与物理视场均保持原样；4 位二进制最多编码 2⁴ = 16 个灰度级，减少的是灰度量化精度（强度分辨率）。')}
+
+<h2 data-block-id="b-ch2-interp-heading">图像重采样插值：最近邻、双线性与双三次插值 *</h2>
+<p data-block-id="b-ch2-interp-lead">当我们把一张小图放大（Zooming）、缩小或旋转一定角度时，输出画布上的新像素反算回原图坐标系，往往会落在四个整数网格像素之间的<strong>小数位置 $(i+v,\; j+u)$</strong>（其中 $i,j$ 为左上邻点整数行列号，$u,v \in [0,1)$ 为横向与纵向小数偏移）。原图在小数缝隙处并没有现成读数，用已知整数邻点估算该处灰度的过程就称为<strong>图像插值（Image Interpolation）</strong>：</p>
+${cf('b-ch2-interp-fig','ch2-interpolation-compare','双线性插值分步线性加权几何示意及花束图像局部放大 8 倍下的三种经典插值算法效果对比')}
+<ul data-block-id="b-ch2-interp-list">
+  <li><strong>最近邻插值（Nearest-Neighbor）</strong>：最简单省力，直接把距离小数点最近的那个整数网格像素值原样抄过来（四舍五入取整）。计算最快且绝不捏造新灰度值（非常适合放大离散类别标签图或二值掩膜），但在普通照片大幅放大时会把每个原像素撑成显眼的方形色块，斜边呈严重<strong>马赛克锯齿</strong>。</li>
+  <li><strong>双线性插值（Bilinear Interpolation）</strong>：利用周围最近的 <strong>$2\times 2 = 4$ 个邻点</strong>，如上图 (a) 所示拆成“两次横向一维线性插值 + 一次纵向一维线性插值”——先在顶边和底边按横向比例 $u$ 算出过渡点 $R_1 = (1-u)f(i,j)+u\,f(i,j+1)$ 与 $R_2 = (1-u)f(i+1,j)+u\,f(i+1,j+1)$，再沿竖直方向按比例 $v$ 插值合成为最终灰度：
+  ${formula('b-ch2-bilinear-eq',H`\hat{f}(i+v,\,j+u)=(1-v)(1-u)f(i,j)+(1-v)u\,f(i,j+1)+v(1-u)f(i+1,j)+uv\,f(i+1,j+1)`)}
+  画面彻底消除了方块马赛克，过渡柔和连续，计算开销也很小，只是四点加权平均会让锐利边缘略微变柔。</li>
+  <li><strong>双三次插值（Bicubic Interpolation）</strong>：进一步把考察范围扩大到周围 <strong>$4\times 4 = 16$ 个邻点</strong>，用带轻微负旁瓣的分段三次多项式拟合局部灰度曲面（不仅保证灰度连续，还保证一阶导数斜率光滑连续）。如上图 (d) 所示，双三次插值比双线性保留了更紧致的边缘锐度，是目前摄影修图软件与标准图像缩放函数（如 MATLAB <code>imresize</code>、Python Pillow <code>Image.resize</code>）最常用的高质量默认选项（记住：任何数学插值都只是在已知采样点间光滑拟合，无法突破前文所述的光学衍射与原始采样极限凭空恢复已丢失的高频物理细节）。</li>
+</ul>
+${codeExample('b-ch2-interp-code', {
+  kind: 'library',
+  title: '图像缩放重采样中的插值方式选择',
+  matlab: {
+    filename: 'image_interpolation_demo.m',
+    key: H`I_zoom = imresize(I, 4.0, 'bilinear');  % 放大 4 倍；插值可选：'nearest' | 'bilinear' | 'bicubic'（默认）`,
+    full: H`clear; close all;
+I = imread('input.png');
+crop = I(40:100, 60:120, :);                 % 截取一小块细节区域观察放大差异
+
+J_near = imresize(crop, 6.0, 'nearest');
+J_bil  = imresize(crop, 6.0, 'bilinear');
+J_bic  = imresize(crop, 6.0, 'bicubic');
+
+subplot(1,3,1); imshow(J_near); title('最近邻 nearest（方块锯齿）');
+subplot(1,3,2); imshow(J_bil);  title('双线性 bilinear（平滑过渡）');
+subplot(1,3,3); imshow(J_bic);  title('双三次 bicubic（边缘更紧致）');`
+  },
+  python: {
+    filename: 'image_interpolation_demo.py',
+    env: '依赖 pillow, matplotlib：pip install pillow matplotlib',
+    key: H`H, W = img.height * 4, img.width * 4
+# 重采样可选：Image.Resampling.NEAREST | BILINEAR | BICUBIC
+img_zoom = img.resize((W, H), resample=Image.Resampling.BILINEAR)`,
+    full: H`from PIL import Image
+import matplotlib.pyplot as plt
+
+plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
+plt.rcParams['axes.unicode_minus'] = False
+
+img = Image.open('input.png')
+crop = img.crop((60, 40, 120, 100))
+sz = (crop.width * 6, crop.height * 6)
+
+modes = [
+    (Image.Resampling.NEAREST,  '最近邻 NEAREST（方块锯齿）'),
+    (Image.Resampling.BILINEAR, '双线性 BILINEAR（平滑过渡）'),
+    (Image.Resampling.BICUBIC,  '双三次 BICUBIC（边缘更紧致）'),
+]
+fig, axes = plt.subplots(1, 3, figsize=(10.5, 3.6))
+for ax, (m, ttl) in zip(axes, modes):
+    ax.imshow(crop.resize(sz, resample=m))
+    ax.set_title(ttl); ax.axis('off')
+plt.tight_layout(); plt.show()`
+  }
+})}
 `));
 
 cp('2','2','pixel-relations','坐标、距离与连通性','数组与平面坐标 · 三种离散距离 · 4/8/m 邻接连通性',reading(H`
@@ -532,6 +599,7 @@ ${disclosure('拓展阅读：消除混合通路歧义的 m-邻接及其工程用
 </svg>
 <figcaption>二值连通区域的内边界（深青色，前景像素）与外边界（橙点，背景像素）直观对照</figcaption>
 </figure>
+${reviewHeading('b-ch2-2-review')}
 ${quiz('c2-neighbor','二值图像中有两个前景像素仅在对角线方向接触，且周围邻域全为背景 0。关于它们的连通性，下列说法正确的是？',['在 4 连通与 8 连通下都属于同一连通分量','仅在 8 连通（及 m 连通）下属于同一连通分量','在两种连通定义下都互不连通'],1,'4 邻域只允许水平与垂直移动，周围又没有可借道的桥接像素，因此在 4 连通下分成两个分量；8 邻域包含对角位置，因此合并为一个分量。')}
 `));
 

@@ -14,7 +14,10 @@ const COURSE_CHAPTERS = [
   ['8','图像压缩与数字水印'],
   ['9','形态学运算'],
   ['10','图像分割'],
-  ['11','特征提取']
+  ['11-1','边界、轮廓与形状'],
+  ['11-2','关键点检测与描述'],
+  ['11-3','图像全局特征'],
+  ['11-4','特征匹配']
 ].map(([id, title]) => ({id, title}));
 
 const COURSE_NEW = [];
@@ -131,7 +134,8 @@ function codeExample(bid, spec = {}) {
     `</section>`;
 }
 
-// 库函数调用专用快捷宏与兼容别名
+// 库函数调用专用快捷宏、课后复习栏目标题与兼容别名
 const libraryCode = (bid, spec = {}) => codeExample(bid, { ...spec, kind: 'library' });
 const keyCode = (bid, title, code, note = '') => codeExample(bid, { title, matlab: { key: code, note } });
+const reviewHeading = (bid = 'b-section-review') => `<h2 data-block-id="${bid}" class="review-heading">课后复习</h2>`;
 const reading = s => `<div class="reading">${s}</div>`;

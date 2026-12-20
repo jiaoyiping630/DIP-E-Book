@@ -582,4 +582,70 @@ imshowpair(mask, region, 'montage'); % 左：全图灰度相似像素；右：�
     env: '代码需要 Image Processing Toolbox。'
   }
 })}
+
+<h2 data-block-id="b-ch10-superpixel-heading">特征空间聚类分割与 SLIC 超像素 *</h2>
+<p data-block-id="b-ch10-slic-lead">面对色彩与纹理丰富的自然照片，除了在二维图像平面上做种子生长或四叉树切分，还可以把每个像素看作特征空间里的一个数据点，用无监督<strong>K 均值聚类（K-means Clustering）</strong>自动归类：先随机给定 $K$ 个聚类中心 $\boldsymbol{\mu}_1,\ldots,\boldsymbol{\mu}_K$，反复迭代“① 将每个像素归入距离最近的聚类中心；② 用簇内像素均值更新各聚类中心”直至收敛。但如果像下图 (b) 那样<strong>只在三维颜色空间中做全局 K-means</strong>，由于完全忽略了像素的空间位置 $(x,y)$，远处水草与近处砂砾中颜色碰巧相近的像素会被划进同一簇，产生大量零散孤岛。</p>
+${cf('b-ch10-slic-fig','ch10-kmeans-slic','纯颜色空间 K-means 聚类分割（K=5）与结合第 6 章 CIELAB 感知均匀色差和空间坐标的五维 SLIC 超像素过分割对比')}
+<p data-block-id="b-ch10-slic-explain">Achanta 等人提出的 <strong>SLIC（Simple Linear Iterative Clustering）超像素算法</strong>（Gonzalez 第四版第 10 章重点收录）与第 6.2 节学过的 <strong>CIELAB 感知均匀颜色空间</strong>擦出了绝妙火花：它把每个像素表示为<strong>“感知颜色 + 空间位置”五维特征向量 $\mathbf{z}=[L^*,\,a^*,\,b^*,\,x,\,y]^T$</strong>，按步长 $S=\sqrt{N/K}$ 均匀撒下初始种子，并且规定<strong>每个中心只在周围 $2S\times 2S$ 的局部邻域内搜索归属像素</strong>（使总复杂度从 $O(KN)$ 骤降至与超像素个数无关的 <strong>$O(N)$ 线性时间</strong>！），综合距离定义为：</p>
+${formula('b-ch10-slic-eq',H`D=\sqrt{d_{\mathrm{lab}}^2+\left(\frac{m}{S}\right)^2 d_{xy}^2},\qquad d_{\mathrm{lab}}=\sqrt{(L_i^*-L_k^*)^2+(a_i^*-a_k^*)^2+(b_i^*-b_k^*)^2},\quad d_{xy}=\sqrt{(x_i-x_k)^2+(y_i-y_k)^2}`)}
+<p data-block-id="b-ch10-slic-note">其中紧致度参数 $m$ 平衡颜色贴合度与形状规整度。如上图 (c)(d) 所示，SLIC 把原本几万甚至几百万个离散像素聚合成几百个大小均匀、边缘严丝合缝贴紧鱼鳍与鳞片轮廓的<strong>超像素（Superpixels）</strong>，作为后续目标分割与图模型推理的高效基本单元。</p>
+${codeExample('b-ch10-slic-code', {
+  kind: 'library',
+  title: '调用标准库生成 SLIC 超像素分割与区域均值图',
+  matlab: {
+    filename: 'slic_superpixels_demo.m',
+    env: '需要 Image Processing Toolbox（提供 superpixels 与 boundarymask）。',
+    key: H`[L, numLabs] = superpixels(I, 200);          % 将彩色图像 I 划分为约 200 个 SLIC 超像素
+BW = boundarymask(L);                        % 提取超像素网格边界掩膜
+imshow(imoverlay(I, BW, 'yellow'));`,
+    full: H`clear; close all;
+I = imread('input_color.jpg');
+[L, N] = superpixels(I, 200, 'Compactness', 15);
+BW = boundarymask(L);
+
+J = zeros(size(I), 'like', I);
+idx = label2idx(L);
+for k = 1:N
+    for c = 1:3
+        ch = I(:,:,c);
+        ch_out = J(:,:,c);
+        ch_out(idx{k}) = mean(ch(idx{k}));
+        J(:,:,c) = ch_out;
+    end
+end
+subplot(1,2,1); imshow(imoverlay(I, BW, 'yellow')); title('SLIC 超像素网格边界');
+subplot(1,2,2); imshow(J);                          title('超像素区域均值着色');`
+  },
+  python: {
+    filename: 'slic_superpixels_demo.py',
+    env: '依赖 numpy, pillow, scikit-image, matplotlib：pip install numpy pillow scikit-image matplotlib',
+    key: H`from skimage.segmentation import slic, mark_boundaries
+from skimage.color import label2rgb
+labels = slic(img, n_segments=200, compactness=15.0, start_label=1)
+mesh = mark_boundaries(img, labels, color=(1, 0.95, 0.3))`,
+    full: H`import numpy as np
+from PIL import Image
+from skimage.segmentation import slic, mark_boundaries
+from skimage.color import label2rgb
+import matplotlib.pyplot as plt
+
+plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
+plt.rcParams['axes.unicode_minus'] = False
+
+img = np.asarray(Image.open('input_color.jpg').convert('RGB'), dtype=float) / 255.0
+labels = slic(img, n_segments=200, compactness=15.0, start_label=1)
+mesh = mark_boundaries(img, labels, color=(1, 0.95, 0.3))
+mean_img = label2rgb(labels, img, kind='avg')
+
+fig, axes = plt.subplots(1, 2, figsize=(9, 3.8))
+axes[0].imshow(mesh);     axes[0].set_title('SLIC 超像素网格边界'); axes[0].axis('off')
+axes[1].imshow(mean_img); axes[1].set_title('超像素区域均值着色'); axes[1].axis('off')
+plt.tight_layout(); plt.show()`
+  }
+})}
+${disclosure('扩展阅读：画一个框就能自动抠图——图割（Graph Cut / GrabCut）全局能量最小化思想',H`
+<p data-block-id="b-ch10-grabcut-p1">在 Office 文档或修图软件里点击“删除背景”，用户往往只需在目标外围随手拉一个矩形框，算法就能顺着复杂的鱼尾边缘把前景干净抠出来——背后的经典功臣正是基于图论最大流/最小割定理的 <strong>Graph Cut 与 GrabCut（Rother 等，2004）</strong>。</p>
+<p data-block-id="b-ch10-grabcut-p2">它把整幅图像构造成一张带权网络图：除每个像素节点外，额外设立“前景源点 $S$”与“背景汇点 $T$”。两类边共同编码分割能量：① <strong>终端边（t-links，数据项）</strong>连接每个像素与 $S, T$，边权取决于该像素颜色与前景/背景高斯混合颜色模型（GMM）的匹配概率；② <strong>邻域边（n-links，边界平滑项）</strong>连接相邻像素，颜色相近的平坦内部边权极粗（难割断，避免碎片孤岛），而颜色突变的高梯度边缘处边权极细（易割断）。求解将 $S$ 与 $T$ 完全分开且被切断边权总和最小的<strong>全局最小割（Min-Cut）</strong>，割线便会自动沿着物体高反差轮廓利落闭合：</p>
+${cf('b-ch10-grabcut-fig','ch10-graphcut-demo','s-t 网络图割（Graph Cut）能量建模示意与 GrabCut 单矩形框交互前景自动提取效果')}
+`,'b-ch10-grabcut-disclosure')}
 `));

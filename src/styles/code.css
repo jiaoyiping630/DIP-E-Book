@@ -102,6 +102,35 @@
 .quiz-question p{font-size:13px;margin:0 0 10px}
 .quiz-question .curve-card{max-width:240px;margin:12px 0}
 
+/* ==================== 节末统一“课后复习”栏目分隔标题 ==================== */
+.reading h2.review-heading,h2.review-heading{
+ margin:44px 0 16px;
+ padding:18px 0 8px;
+ border-top:2px solid #cbd9d1;
+ font-size:18px;
+ color:#1c3039;
+ display:flex;
+ align-items:center;
+ gap:9px;
+}
+.reading h2.review-heading::before,h2.review-heading::before{
+ content:"";
+ display:inline-block;
+ width:5px;
+ height:18px;
+ border-radius:3px;
+ background:#176d67;
+ flex-shrink:0;
+}
+.review-heading + .quiz{
+ border-top:none;
+ margin-top:6px;
+ padding-top:4px;
+}
+.review-heading + .exercise{
+ margin-top:12px;
+}
+
 @media(max-width:560px){
  .code-card-head,.code-modal-head{align-items:flex-start;flex-direction:column;gap:8px}
  #code-modal-pre .code-line::before{width:32px;padding-right:8px;margin-right:8px}
