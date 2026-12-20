@@ -26,16 +26,16 @@
 #ann-body,#ann-reply{display:block;width:100%;resize:vertical;margin:6px 0 10px;min-height:115px;line-height:1.7}#ann-reply{min-height:65px}
 .ann-preview{background:#fff;padding:10px;border:1px dashed #d1dbd3;border-radius:4px;min-height:40px;font-size:13px;overflow:auto}.ann-preview:empty:before{content:'内容预览';color:#8a958d}.ann-preview .katex-display,.ann-reply .katex-display{overflow-x:auto;overflow-y:hidden}
 .ann-edit-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:10px;font-size:12px}.ann-edit-controls>select{font-size:12px}
-#annotation-panel #ann-delete{color:#9c483b}.ann-reply{margin-top:12px;border-top:1px solid #dce3dd;padding-top:8px;font-size:13px}.ann-reply small{color:#748077}
-#annotation-panel #ann-archive{color:#5e6856;display:inline-flex;align-items:center;justify-content:center;padding:6px 8px}
+#annotation-panel #ann-delete{color:#9c483b;display:inline-flex;align-items:center;justify-content:center;padding:6px 8px}#annotation-panel #ann-delete:hover{background:#fdf0ed;border-color:#d8a39a;color:#872e20}.ann-reply{margin-top:12px;border-top:1px solid #dce3dd;padding-top:8px;font-size:13px}.ann-reply small{color:#748077}
+#annotation-panel #ann-archive{color:#9a6700;background:#fffbeb;border-color:#e3c567;display:inline-flex;align-items:center;justify-content:center;padding:6px 8px}#annotation-panel #ann-archive:hover{background:#fef1bf;border-color:#cfa02e;color:#784f00}
 #ann-history{margin-top:14px}#ann-history-body{white-space:pre-wrap;font-size:11px;max-height:180px;overflow:auto}
 .ann-filters{display:flex;gap:8px;margin:15px 0}.ann-filters select{flex:1;font-size:12px!important}
 #annotation-panel .ann-list-title{font-size:14px;font-weight:600;margin:21px 0 8px;padding-top:15px;border-top:1px solid #d4dfd6}
 #annotation-panel .ann-card{position:relative;display:block;width:100%;text-align:left;padding:11px 11px 31px;margin:0 0 9px;background:white;border:1px solid #d6dfd8;box-shadow:none;cursor:pointer}
 #annotation-panel .ann-card.ann-can-archive .ann-card-meta{padding-right:28px}
-#annotation-panel .ann-card-archive-top{position:absolute;top:7px;right:8px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:23px;padding:0;border:1px solid #cbd6ce;border-radius:4px;background:#ffffffd9;color:#4f665a;opacity:.82;transition:opacity .12s ease,background .12s ease,border-color .12s ease}
+#annotation-panel .ann-card-archive-top{position:absolute;top:7px;right:8px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:23px;padding:0;border:1px solid #e3c567;border-radius:4px;background:#fffdf2;color:#9a6700;opacity:.92;transition:opacity .12s ease,background .12s ease,border-color .12s ease,color .12s ease}
 #annotation-panel .ann-card:hover .ann-card-archive-top,#annotation-panel .ann-card-archive-top:focus-visible{opacity:1}
-#annotation-panel .ann-card-archive-top:hover,#annotation-panel .ann-card-archive-top:focus-visible{background:#eaf1eb;border-color:#8eaa98;color:#1f4739;outline:none}
+#annotation-panel .ann-card-archive-top:hover,#annotation-panel .ann-card-archive-top:focus-visible{background:#fef0ba;border-color:#cc9c2b;color:#754c00;outline:none}
 #annotation-panel .ann-card.ann-status-open{background:#fffaf0}
 #annotation-panel .ann-card.ann-status-review{background:#f0faf9}
 #annotation-panel .ann-card.ann-status-resolved{background:#f2faf3}
@@ -48,9 +48,10 @@
 .ann-unlocated-warning{position:absolute;top:7px;left:8px;width:15px;height:14px;display:flex!important;align-items:flex-end;justify-content:center;padding-bottom:1px;background:#d2ab43;color:#fff;font:bold 10px/1 Arial,sans-serif;clip-path:polygon(50% 0,100% 100%,0 100%);pointer-events:none}
 #annotation-panel .ann-card-actions{position:absolute;right:8px;bottom:6px;display:flex;gap:4px;opacity:0;pointer-events:none;transition:opacity .12s ease}
 #annotation-panel .ann-card:hover .ann-card-actions,#annotation-panel .ann-card:focus-within .ann-card-actions{opacity:1;pointer-events:auto}
-#annotation-panel .ann-card-actions button{display:inline-flex;align-items:center;justify-content:center;width:24px;height:23px;padding:0;border:1px solid #cbd6ce;border-radius:4px;background:#fff;color:#496457;font-size:15px;line-height:1}
+#annotation-panel .ann-card-actions button{display:inline-flex;align-items:center;justify-content:center;width:24px;height:23px;padding:0;border:1px solid #cbd6ce;border-radius:4px;background:#fff;color:#356854;font-size:13px;line-height:1}
 #annotation-panel .ann-card-actions button:hover,#annotation-panel .ann-card-actions button:focus-visible{background:#eaf1eb;border-color:#8eaa98;outline:none}
-#annotation-panel .ann-card-actions button[data-card-delete]{color:#9c483b}
+#annotation-panel .ann-card-actions button[data-card-delete]{color:#a44637}
+#annotation-panel .ann-card-actions button[data-card-delete]:hover,#annotation-panel .ann-card-actions button[data-card-delete]:focus-visible{background:#fdf0ed;border-color:#d8a39a;color:#872e20}
 #annotation-panel .ann-card-actions button[data-card-archive]{color:#756b3f;width:28px}
 #annotation-panel .ann-card-actions button:disabled{opacity:.45;cursor:default}
 #annotation-panel .ann-needs-location{border-left:3px solid #d2b15b}.ann-empty,.ann-storage{color:#758078;font-size:12px}.ann-storage{margin-top:22px}

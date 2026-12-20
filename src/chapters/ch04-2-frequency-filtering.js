@@ -9,7 +9,7 @@ cp('4-2',"1","spectrum","二维 DFT 与频谱解释","二维平面波基函数 �
 <h2 data-block-id="b-spectrum-basis-heading">1. 频谱上的一个点 $(u,v)$，在图像空间里究竟长什么样？</h2>
 <p data-block-id="b-spectrum-basis-description">这是读懂图像频谱最关键的一步：<strong>频谱矩阵 $F[u,v]$ 里某一个坐标 $(u,v)$ 上的数字，绝不是原图 $(u,v)$ 那个位置的像素亮度，而是代表整幅图像里含有多少“$(u,v)$ 号二维平面条纹波”！</strong>在上面的逆变换公式中，我们若只取某个 $F[u,v] = 1$、其余全部取 $0$，就可以直接观察到 $(u,v)$ 这个频率点在熟悉的空间域里对应的图案模式。取二维基函数的实部来看：</p>
 <div data-block-kind="formula" class="formula" data-block-id="b-spectrum-real-basis">\[B_{u,v}[x,y]=\cos\!\left[2\pi\left(\frac{ux}{N}+\frac{vy}{M}\right)\right]\]</div>
-<p data-block-id="rev-20261108-basis-observe">一维正弦波只有变化快慢之分，而二维平面波既有<strong>疏密快慢</strong>，又有<strong>倾斜方向</strong>：当 $(u,v)=(2,0)$ 时，相位只随横坐标 $x$ 变化、与 $y$ 无关，画出来是左右明暗交替的<strong>竖直条纹</strong>；当 $(u,v)=(0,2)$ 时，则是上下交替的<strong>水平条纹</strong>；当 $u, v$ 同时非零时，就形成斜向条纹，且<strong>频率向量 $(u/N, v/M)$ 所指的方向，恰好垂直于等亮度条纹的延伸方向（即指向明暗起伏最剧烈的法线方向）</strong>。在下方 $80\times 60$ 网格实验里亲手拖动频点 $(u,v)$ 看一看：</p>
+<p data-block-id="rev-20261108-basis-observe">一维正弦波只有变化快慢之分，而二维平面波既有<strong>疏密快慢</strong>，又有<strong>倾斜方向</strong>：当 $(u,v)=(2,0)$ 时，相位只随横坐标 $x$ 变化、与 $y$ 无关，画出来是左右明暗交替的<strong>竖直条纹</strong>；当 $(u,v)=(0,2)$ 时，则是上下交替的<strong>水平条纹</strong>；当 $u, v$ 同时非零时，就形成斜向条纹，且<strong>频率向量 $(u/N, v/M)$ 所指的方向，恰好垂直于等亮度条纹的延伸方向（即指向明暗起伏最剧烈的法线方向）</strong>。在下方实验中改变频率坐标 $(u,v)$，观察对应的二维平面波条纹：</p>
 ${lab("basis2d-lab","二维频率点 (u, v) 与对应的平面条纹基函数","在左图频率平面上直接拖动圆点（或点击预设按钮），观察右图对应的二维余弦条纹是如何随 (u, v) 改变方向与疏密的。")}
 
 <h2 data-block-id="b-8657824c29ac490d">2. 幅度谱、相位谱与对数显示（为什么直接画 $|F|$ 一片漆黑？）</h2>
@@ -33,7 +33,7 @@ ${lab("magnitude2d-lab","幅度谱的线性显示 vs. 对数显示","点击按�
 <figure class="reading-figure" data-block-id="b-spectrum-noise-image"><img data-asset="sp-noise" alt="柏油路原图"><figcaption>柏油路原图</figcaption></figure>
 <figure class="reading-figure" data-block-id="b-spectrum-noise-spectrum"><img data-asset="sp-noise-spectrum" alt="柏油路中心化对数幅度谱"><figcaption>中心化对数幅度谱（外围高频广泛分布）</figcaption></figure>
 <figure class="reading-figure" data-block-id="b-spectrum-noise-detail"><img data-asset="sp-noise-detail" alt="柏油路局部放大图"><figcaption>局部放大可见密集随机砂砾</figcaption></figure></div></div>
-${lab("spectrum-upload-lab","动手查看任意图像的中心化频谱","既可切换内置的四类典型图像，也可点击“本机图片”读取你电脑里的一张照片（纯本地浏览器计算），观察它的边缘走向如何反映在频谱亮线上。")}
+${lab("spectrum-upload-lab","动手查看任意图像的中心化频谱","既可切换内置的四类典型图像，也可点击“本机图片”读取本地照片，观察它的边缘走向如何反映在频谱亮线上。")}
 
 <h2 data-block-id="b-431f6754feb84e9a">4. 二维 DFT 的核心性质：平移、旋转与“相位的决定性作用”</h2>
 <ul>
@@ -42,7 +42,7 @@ ${lab("spectrum-upload-lab","动手查看任意图像的中心化频谱","既可
 <li><span data-block-id="b-spectrum-property-translation"><strong>平移性质（空域移位只改相位、不改幅度；空域调制对应频域移位）</strong>：将图像在周期画布上平移 $(x_0, y_0)$，频谱只乘上一个线性相位因子，<strong>幅度谱 $|F(u,v)|$ 纹丝不动</strong>（说明<strong>物体的空间位置信息主要编码在相位谱里</strong>）；对称地，在空域乘以复指数调制因子，则将频谱平移 $(u_0, v_0)$：</span>${formula('b-spectrum-translation-formula',H`f[x-x_0,y-y_0]\;\Longleftrightarrow\; F[u,v]\,e^{-j2\pi(ux_0/N+vy_0/M)},\qquad f[x,y]\,e^{j2\pi(u_0 x/N+v_0 y/M)}\;\Longleftrightarrow\; F[u-u_0,v-v_0]`)}</li>
 <li><span data-block-id="b-spectrum-property-rotation"><strong>旋转性质（空域转多少度，频谱就同步转多少度）</strong>：把原图旋转角度 $\theta_0$，图像中边缘的法线方向随之旋转 $\theta_0$，对应的频谱亮线也会绕中心旋转完全相同的角度 $\theta_0$。</span>${formula('b-spectrum-rotation-formula',H`f(r,\theta+\theta_0)\quad\Longleftrightarrow\quad F(\omega,\varphi+\theta_0)`)}</li>
 </ul>
-<p data-block-id="iq-20261108-phase-link">在下面两个连续实验中，先按住原图拖动体验“循环平移时幅度谱稳如泰山、相位谱条纹飞速流转”，并点开里面的<strong>“探究：幅度谱完全不变、只扰乱相位”</strong>（哪怕保留原图 100% 精确的幅度谱，只要把相位打乱，高楼大厦也会瞬间瓦解！）；随后在第二个实验中旋转图像，观察频谱亮十字如何跟着一起旋转：</p>
+<p data-block-id="iq-20261108-phase-link">下面两个实验分别验证二维频谱的平移性质与旋转性质：图像循环平移时幅度谱保持不变而相位谱随之改变（若保持幅度谱不变、仅将相位随机打乱，空间结构便会彻底瓦解）；图像旋转时，频谱的主能量方向同步旋转相同角度：</p>
 ${lab("spectrum-shift-lab","实验 A：循环平移与相位信息的重要性","在左上“处理用原图”上按住鼠标拖动平移，点击“显示相位谱”对比幅度与相位的变化；强烈推荐点开底部“探究：幅度谱不变，图像还能认出来吗？”拖动相位扰动滑块。")}
 ${lab("spectrum-rotate-lab","实验 B：图像旋转与频谱同步旋转","拖动旋转角度滑块，观察建筑边缘倾斜时，幅度谱中的十字亮线是如何以相同角度同步旋转的。")}
 ${disclosure('为何正负交替因子能够将低频移至中央',H`
@@ -276,7 +276,7 @@ ${disclosure('扩展阅读：为什么本章的传递函数 $H(u,v)$ 都是实�
 <h2 data-block-id="b-low-pass-heading">2. 三种经典径向低通滤波器（ILPF、BLPF、GLPF）</h2>
 <p data-block-id="b-bcf2ee18147f4077">因为图像里的平缓色块集中在中心低频，尖锐边缘和噪点分布在四周高频，所以<strong>保留中心低频、衰减外围高频的低通滤波器（Lowpass Filter）</strong>就能起到平滑去噪的作用。设频点 $(u,v)$ 到频谱中心的距离为 $D(u,v)$，以截止频率 $D_0$ 控制通带半径，最常用的三种低通滤波器（理想、巴特沃斯、高斯）响应都只取决于半径 $D$ 而与角度无关，因此统称为<strong>径向滤波器</strong>。其中理想低通的形式最简单、最容易理解——你可以把它想象成平面上的矩形门函数绕着纵轴旋转一周扫出来的圆柱台；而巴特沃斯（由阶数 $n$ 控制陡峭度）和高斯低通则是边缘平滑滑落的钟形曲面：</p>
 ${formula('b-ed84970a8edb40e0',H`H_{\mathrm{ILPF}}(D)=\begin{cases}1,&D\le D_0\\0,&D > D_0\end{cases},\qquad H_{\mathrm{BLPF}}(D)=\frac{1}{1+(D/D_0)^{2n}},\qquad H_{\mathrm{GLPF}}(D)=e^{-D^2/(2D_0^2)}`)}
-<p data-block-id="b-d9798c7e41954d13">注意在恰好等于截止半径 $D=D_0$ 的圆周上：理想低通从 $1$ 垂直断崖跳到 $0$；巴特沃斯低通不论阶数 $n$ 取多少，响应恒为半功率点 $0.5$；高斯低通则平滑衰减至 $e^{-0.5}\approx 0.607$。先通过下方三维可旋转视图直观对比三者的二维曲面地形 $H(u,v)$ 与一维径向剖面 $H(D)$，再把高斯低通代入标准六步流程写出代码骨架，并在图像滤波实验中观察三者处理字符测试图时的奇特差异：</p>
+<p data-block-id="b-d9798c7e41954d13">注意在恰好等于截止半径 $D=D_0$ 的圆周上：理想低通从 $1$ 垂直断崖跳到 $0$；巴特沃斯低通不论阶数 $n$ 取多少，响应恒为半功率点 $0.5$；高斯低通则平滑衰减至 $e^{-0.5}\approx 0.607$。先通过下方的传递函数三维曲面 $H(u,v)$ 与一维径向剖面 $H(D)$ 对比三者的衰减形态，再把高斯低通代入标准六步流程写出代码骨架，并在图像滤波实验中观察三者处理字符测试图时的奇特差异：</p>
 ${lab('lowpass-transfer-3d-lab','三种径向低通传递函数的三维地形与一维剖面','按住第一行任意三维地形图拖拽即可旋转变换视角（三图同步联动），调节截止频率 D₀ 与巴特沃斯阶数 n，对照观察理想圆柱台（ILPF）与平滑钟形曲面（BLPF、GLPF）的截断过渡特性。')}
 ${codeExample('b-code-frequency-filter-core', {
   title: '标准六步频率域滤波骨架（以高斯低通 GLPF 为例）',

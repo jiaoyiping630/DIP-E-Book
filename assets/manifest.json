@@ -1981,10 +1981,10 @@
     "file": "ch5-inverse-freq-3d.png",
     "mime": "image/png",
     "format": "png",
-    "width": 2496,
-    "height": 784,
-    "bytes": 791054,
-    "sha256": "7c03e7c5597a83801fe044f7e25accad57acd156892011f786d9dee43e55d38c",
+    "width": 2280,
+    "height": 1365,
+    "bytes": 1382505,
+    "sha256": "1f2f50e27483dee477068f5e7cfdb6f36ff4ab596ae64b256790b442c941ffb0",
     "label": "直接逆滤波频域崩解机理三维对照：(a) 退化图像频谱幅值 |G(u,v)|（中心直流峰 10⁷，四角存在非零浮点舍入残差）；(b) 湍流退化传递函数 H(u,v)（四角衰减至 10⁻²⁰）；(c) 直接逆滤波频谱 |G(u,v)/H(u,v)|（四角残差被极小分母反除暴涨至 10⁹ 量级）"
   }
 ]

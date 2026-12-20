@@ -27,7 +27,7 @@ ${formula('b-0418c22453f54160',H`E(u,v) = \sum_{x,y} w(x,y)\bigl[I(x+u, y+v) - I
 </ul>
 <p data-block-id="b-a8e41e7f115a47fd">为了免去逐像素开平方求特征值的计算开销，Harris 巧妙利用线性代数恒等式 $\det M = \lambda_1\lambda_2$ 与 $\operatorname{tr} M = \lambda_1 + \lambda_2$，直接定义<strong>角点响应函数 $R$</strong>：</p>
 ${formula('ch11-4-harris-r',H`R = \det M - k\,(\operatorname{tr} M)^2 = \lambda_1\lambda_2 - k(\lambda_1 + \lambda_2)^2,\qquad k \in [0.04,\, 0.06]`)}
-<p data-block-id="ch11-4-harris-lead">当两特征值都大时 $\det M$ 占优，$R$ 呈现很大的正峰（<strong>$R \gg 0$ 判为角点</strong>）；当仅有一个特征值大时第二项占优，<strong>$R \lt 0$ 判为边缘</strong>；当两者都小时 $|R|$ 接近 $0$（<strong>平坦区</strong>）。从不变性角度看：① 矩阵特征值在坐标系旋转下严格不变，因此 <strong>Harris 角点天然具有旋转不变性</strong>；② 求偏导 $I_x, I_y$ 自动消去了常数亮度偏移 $I + b$，因此对<strong>加性光照偏移不变</strong>；③ <strong>但 Harris 不具备尺度不变性</strong>——当把图像大幅放大后，原本装在一个小窗口里的尖锐直角会被拉大成一段平缓圆弧或单侧直边，在原尺寸检测窗口眼里就退化成了普通边缘！在下方实验中点击建筑图不同部位读取 $(\lambda_1, \lambda_2)$，并可展开窗口平移误差曲面探究：</p>
+<p data-block-id="ch11-4-harris-lead">当两特征值都大时 $\det M$ 占优，$R$ 呈现很大的正峰（<strong>$R \gg 0$ 判为角点</strong>）；当仅有一个特征值大时第二项占优，<strong>$R \lt 0$ 判为边缘</strong>；当两者都小时 $|R|$ 接近 $0$（<strong>平坦区</strong>）。从不变性角度看：① 矩阵特征值在坐标系旋转下严格不变，因此 <strong>Harris 角点天然具有旋转不变性</strong>；② 求偏导 $I_x, I_y$ 自动消去了常数亮度偏移 $I + b$，因此对<strong>加性光照偏移不变</strong>；③ <strong>但 Harris 不具备尺度不变性</strong>——当把图像大幅放大后，原本装在一个小窗口里的尖锐直角会被拉大成一段平缓圆弧或单侧直边，在原尺寸检测窗口眼里就退化成了普通边缘！在下方实验中对比建筑图像平坦区、边缘与角点处的局部窗口平移误差曲面 $E(u,v)$ 及结构张量特征值 $(\lambda_1, \lambda_2)$：</p>
 `)+lab('harris-lab','建筑图像的 Harris 角点响应','调节统计窗口与响应阈值，点击图像读取局部结构张量特征值 (λ₁, λ₂)，并对照窗口平移灰度差探究。')+reading(H`
 ${codeExample('b-second-corners-core', {
   kind: 'library',

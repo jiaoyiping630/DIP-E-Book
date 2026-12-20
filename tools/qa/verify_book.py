@@ -16,8 +16,12 @@ ROOT = Path(__file__).resolve().parents[2]
 
 FORBIDDEN_NAME_TOKENS = ['题库', '试卷', '真题', 'paper-20', 'annotations.json', '写作约定', 'provenance.json']
 FORBIDDEN_CONTENT_TOKENS = ['dip-original']
-# 全书术语与文风一致性门禁（单极脉冲统一称“盐噪声/椒噪声”，禁用非规范别名与口语化 AI 词汇）
-FORBIDDEN_SRC_STYLE_TOKENS = ['胡椒', '白盐', '亮盐', '暗椒', '黑椒', '钉死', '写死', '死死', '切中要害']
+# 全书术语与文风一致性门禁（单极脉冲统一称“盐噪声/椒噪声”，禁用非规范别名、口语化 AI 词汇与交互自夸话术）
+FORBIDDEN_SRC_STYLE_TOKENS = [
+    '胡椒', '白盐', '亮盐', '暗椒', '黑椒', '钉死', '写死', '死死', '切中要害',
+    '支持按住鼠标', '纯本地浏览器计算', '单文件页面', '在浏览器内实时运行', '底部状态栏还实时',
+    '公平对决台', '交互推演台', '水印攻防实验台', '精简交互实验', '高分辨率实验', '高分辨率粘连圆盘',
+]
 
 
 def fail(msg: str):

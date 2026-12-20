@@ -723,8 +723,8 @@ initializers['degradation-lab']=async section=>{
  };
 
 initializers['restoration-lab']=async section=>{
- const r=mount(section,`<div class="controls">${select('restore-method','复原方法',[['inverse','逆滤波'],['wiener','Wiener 滤波']],'wiener')}${range('restore-length','假定运动长度（像素）',1,25,1,8)}${range('restore-angle','运动方向（度）',-90,90,5,35)}${range('restore-logk','log₁₀ K',-5,0,.25,-2)}</div><div class="image-pair">${figure('restore-in','运动模糊照片')}${figure('restore-out','当前复原结果')}</div><div class="source-credit" id="restore-credit"></div><div class="result-strip" id="restore-info"></div>`),im=await imageData('C5-076-00',256),s=X.spectrum(im.gray,im.w,im.h,true);
- function update(){const method=value(r,'restore-method'),K=10**num(r,'restore-logk'),out=X.restore(s,num(r,'restore-length'),num(r,'restore-angle'),K,method);r.querySelector('[data-control="restore-logk"]').hidden=method==='inverse';paint(g(r,'restore-in'),im.gray,im.w,im.h);paint(g(r,'restore-out'),out,im.w,im.h);g(r,'restore-credit').textContent=credit(im);g(r,'restore-info').textContent=`${g(r,'restore-method').selectedOptions[0].textContent}${method==='wiener'?'；K='+K.toPrecision(3):'（仅对 |H|>10⁻³ 频点直接求倒数，不含抑制项 K）'}。运动核用居中的离散线段近似（系数和为 1，正角向右下），补零至 ${s.n}×${s.n} 计算，显示时截断 ${out.reduce((n,v)=>n+(v<0||v>255),0)} 个越界像素。可对照胡须细节清晰度与边缘重影评估参数匹配程度。`;finish(r,out);}onControls(r,update);update();};
+ const r=mount(section,`<div class="controls">${range('restore-length','假定运动长度 L（像素）',1,25,1,8)}${range('restore-angle','运动方向 θ（度）',-90,90,5,35)}${range('restore-logk','维纳参数 log₁₀ K',-5,0,.25,-2)}</div><div class="image-pair">${figure('restore-in','运动模糊原图')}${figure('restore-out','维纳滤波复原结果')}</div><div class="source-credit" id="restore-credit"></div><div class="result-strip" id="restore-info"></div>`),im=await imageData('C5-076-00',256),s=X.spectrum(im.gray,im.w,im.h,true);
+ function update(){const logK=num(r,'restore-logk'),K=10**logK,L=num(r,'restore-length'),ang=num(r,'restore-angle'),out=X.restore(s,L,ang,K,'wiener');paint(g(r,'restore-in'),im.gray,im.w,im.h);paint(g(r,'restore-out'),out,im.w,im.h);g(r,'restore-credit').textContent=credit(im);g(r,'restore-info').textContent=`维纳滤波：假定运动长度 L = ${L} 像素，方向 θ = ${ang}°，K = 10^(${logK}) = ${K.toPrecision(3)}。运动核采用居中的离散线段近似（系数和为 1，正角向右下），补零至 ${s.n}×${s.n} 计算，显示时截断 ${out.reduce((n,v)=>n+(v<0||v>255),0)} 个越界像素。`;finish(r,out);}onControls(r,update);update();};
 
  initializers['color-mix-lab']=section=>{
   const r=mount(section,`<div class="controls">${select('mix-model','模型',[['rgb','RGB 加色'],['cmy','CMY 减色']],'rgb')}${range('mix-1','R / C',0,1,.01,.8)}${range('mix-2','G / M',0,1,.01,.2)}${range('mix-3','B / Y',0,1,.01,.1)}</div><div class="image-pair"><figure class="figure-stage"><span class="figure-label">当前混合色</span><div id="mix-swatch" style="height:220px;border-radius:12px;border:1px solid #d4ded6"></div><figcaption id="mix-caption"></figcaption></figure><figure class="figure-stage"><span class="figure-label">RGB 颜色立方体</span><img id="mix-reference" alt="RGB 颜色立方体与顶点"><figcaption>RGB 立方体顶点：原点为黑，(1,1,1) 为白，其余顶点对应红、绿、蓝与青、品红、黄。</figcaption></figure></div><div class="result-strip" id="mix-info"></div>`);g(r,'mix-reference').src=BOOK_ASSETS['C6-026-00'].src;
@@ -930,10 +930,11 @@ function bindSyncSurfaceOrbit(canvases,view,onRotate){
 
 const loadSquare512=key=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>{const n=512,cv=document.createElement('canvas');cv.width=cv.height=n;const ctx=cv.getContext('2d',{willReadFrequently:true});ctx.fillStyle='white';ctx.fillRect(0,0,n,n);ctx.drawImage(img,0,0,n,n);const rgb=ctx.getImageData(0,0,n,n).data,gray=new Float64Array(n*n);for(let i=0;i<gray.length;i++)gray[i]=C.byte(.299*rgb[i*4]+.587*rgb[i*4+1]+.114*rgb[i*4+2]);resolve({w:n,h:n,gray});};img.onerror=()=>reject(Error('原图未能载入：'+key));img.src=BOOK_ASSETS[key].src;});
 initializers['known-restoration-lab']=async section=>{
+ const D0_STOPS=[15,20,25,30,35,40,50,60,75,90,115,150,200,300,400,512];
  const r=mount(section,
-  `<div class="controls">${range('known-kturb','湍流退化系数 k',.0005,.0025,.0005,.0025)}${range('known-noise','加性高斯噪声 σ（灰度级）',0,10,.5,0)}${range('known-d0','巴特沃斯截止半径 D₀',15,120,5,40)}</div>`+
-  `<div class="image-triple">${figure('known-g','退化观测图 g（512×512）')}${figure('known-out','全频带直接逆滤波 G / H')}${figure('known-cut','10 阶巴特沃斯带截止逆滤波')}</div>`+
-  `<div class="image-triple" style="margin-top:12px">${figure('known-surf-g','滤波前频谱 |G(u,v)| 曲面（可拖拽旋转）')}${figure('known-surf-inv','直接逆滤波频谱 |G / H| 曲面')}${figure('known-surf-cut','带截止逆滤波频谱 |(G / H)·H_BLPF| 曲面')}</div>`+
+  `<div class="controls">${range('known-kturb','湍流退化系数 k',.0005,.0025,.0005,.0025)}${range('known-noise','加性高斯噪声 σ（灰度级）',0,10,.5,0)}${range('known-d0','巴特沃斯截止半径 D₀',0,D0_STOPS.length-1,1,5)}</div>`+
+  `<div class="image-triple">${figure('known-g','退化观测图 g')}${figure('known-out','全频带直接逆滤波 G / H')}${figure('known-cut','10 阶巴特沃斯带截止逆滤波')}</div>`+
+  `<div class="image-triple" style="margin-top:12px">${figure('known-surf-g','滤波前频谱 |G(u,v)| 曲面')}${figure('known-surf-inv','直接逆滤波频谱 |G / H| 曲面')}${figure('known-surf-cut','带截止逆滤波频谱 |(G / H)·H_BLPF| 曲面')}</div>`+
   `<div id="known-info" class="result-strip"></div>`
  );
  const im=await loadSquare512('aerial-reference'),n=512,N=n*n,M=33,F0=X.spectrum(im.gray,n,n,false);
@@ -972,7 +973,8 @@ initializers['known-restoration-lab']=async section=>{
  bindSyncSurfaceOrbit(surfCanvases,view,drawSurfaces);
 
  function update(){
-  const k=num(r,'known-kturb'),sigma=num(r,'known-noise'),D0=num(r,'known-d0');
+  const k=num(r,'known-kturb'),sigma=num(r,'known-noise'),D0=D0_STOPS[num(r,'known-d0')]||40;
+  const d0Out=g(r,'known-d0-value');if(d0Out)d0Out.textContent=String(D0);
   ensureBlur(k);
   const obs=new Float64Array(N),gr=new Float64Array(N),gi=new Float64Array(N);
   for(let i=0;i<N;i++){const v=gClean[i]+sigma*unitNoise[i];obs[i]=v;gr[i]=v;}

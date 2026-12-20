@@ -280,8 +280,8 @@ ${formula('ch7-3-haar-pair',H`c = \frac{a + b}{\sqrt{2}},\qquad d = \frac{a - b}
 </ol>
 <p data-block-id="ch7-3-haar-matrix">把最后留下的四个数 $\mathbf{t} = \bigl[1,\; 4,\; -\frac{3}{\sqrt{2}},\; -\frac{3}{\sqrt{2}}\bigr]^T$ 写成 7.1 节的矩阵乘法 $\mathbf{t} = \mathbf{A}_H \mathbf{f}$，你会惊喜地发现 $4 \times 4$ <strong>Haar 正交矩阵 $\mathbf{A}_H$</strong> 长得如此直白——第 3 行后半截全为 $0$（只盯左半段），第 4 行前半截全为 $0$（只盯右半段），这不就是活生生的局部放大镜吗！</p>
 ${formula('ch7-3-haar4-mat',H`\mathbf{A}_H = \frac{1}{2}\begin{bmatrix}1 & 1 & 1 & 1 \\ 1 & 1 & -1 & -1 \\ \sqrt{2} & -\sqrt{2} & 0 & 0 \\ 0 & 0 & \sqrt{2} & -\sqrt{2}\end{bmatrix},\qquad \mathbf{A}_H\begin{bmatrix}1\\4\\-3\\0\end{bmatrix} = \begin{bmatrix}1 \\ 4 \\ -3/\sqrt{2} \\ -3/\sqrt{2}\end{bmatrix}`)}
-<p data-block-id="ch7-3-lab-lead">在下方 8 点交互推演台里，试着切换不同波形或自己改几个数字，亲眼看着平坦区域的细节系数成片归零、而单点尖峰被局部差值稳稳逮住：</p>
-`)+lab('haar-1d-lab','8 点序列的三级 Haar“求均留概貌 + 求差抓跳变”手算核对台','切换预设序列（或直接在输入框填入任意 8 个数字），逐级对照表格里的近似序列 cⱼ 与局部差值 dⱼ，验证平坦区自动归零、总平方能量恒定以及逆变换分毫不差还原。')+reading(H`
+<p data-block-id="ch7-3-lab-lead">在下方实验中切换不同离散序列或修改样本数值，观察平坦区域的细节系数如何归零、局部突变尖峰又如何被高频差值捕捉：</p>
+`)+lab('haar-1d-lab','三级 Haar 分解：求均值留概貌与求差值捕跳变','切换预设序列（或直接在输入框填入任意 8 个数字），逐级对照表格里的近似序列 cⱼ 与局部差值 dⱼ，验证平坦区自动归零、总平方能量恒定以及逆变换分毫不差还原。')+reading(H`
 ${reviewHeading('b-ch7-3-review')}
 ${quiz('ch7-3-quiz','对 8 点序列 [10, 10, 10, 10, 10, 10, 50, 10]（前 6 点平坦，仅第 7 个点有一根尖峰）做第一级 Haar 分解，算出的 4 个细尺度细节系数 d₁ 中有几个非零值？',['全部 4 个都非零','只有第 4 个细节系数 (50−10)/√2 非零，前 3 对平坦像素相减全为 0','全部为 0'],1,'前 3 对相邻像素均为 [10, 10]，差值严格为 0；只有第 4 对 [50, 10] 恰好框住了尖峰所在位置，因此仅第 4 个细节系数非零，一眼锁定尖峰位于第 7～8 点区间。')}
 `));
@@ -442,7 +442,7 @@ ${cf('ch7-5-den-fig','ch7-5-wavelet-shrinkage-real','小波阈值收缩去噪实
 
 <p data-block-id="ch7-5-denoise-eq-lead">看懂了图（b），多诺霍（David Donoho）提出的大名鼎鼎的<strong>小波阈值收缩（Wavelet Shrinkage）</strong>就只剩三步极其简单的操作：① 左上角顶层缩略图 <code>LL</code> 原封不动留着；② 给各级细节子带定一道门槛 $\tau \gt 0$，凡是绝对值跨不过门槛 $|d| \le \tau$ 的小毛刺一律当成噪声清零；③ 跨过门槛的大系数留下来，最后逆变换拼回全图：</p>
 ${formula('ch7-5-shrink-eq',H`\eta_{\mathrm{hard}}(d,\tau) = \begin{cases}d, & |d| \gt \tau \\ 0, & |d| \le \tau\end{cases},\qquad \eta_{\mathrm{soft}}(d,\tau) = \begin{cases}\operatorname{sgn}(d)\bigl(|d| - \tau\bigr), & |d| \gt \tau \\ 0, & |d| \le \tau\end{cases}`,'左式叫“硬阈值”（够大就原样留着，不够就砍成 0）；右式叫“软阈值”（留下来的大系数也统一往零缩减 τ，使 ±τ 门口平滑过渡不跳变，画面更干净柔和）。')}
-<p data-block-id="ch7-5-denoise-lead">在下方去噪实验台里亲手拉动门槛 $\tau$：观察门槛从 $0$ 慢慢推高时，原本麻麻赖赖的雪花背景如何迅速褪去，而环形山与建筑边缘依然锋利挺拔：</p>
+<p data-block-id="ch7-5-denoise-lead">在下方实验中调节软阈值门限 $\tau$，观察门限逐步提高时雪花背景噪声如何消退、环形山与建筑边缘如何保留：</p>
 `)+lab('wavelet-denoise-lab','真实图像二维小波硬阈值 vs. 软阈值保边去噪实验','调节高斯噪声强度 σ 与细节剃除门限 τ，切换软阈值与硬阈值，观察细节子带小系数被清零的比例、边缘清晰度以及 PSNR 的显著跃升。')+reading(H`
 ${codeExample('ch7-5-code', {
   kind: 'library',

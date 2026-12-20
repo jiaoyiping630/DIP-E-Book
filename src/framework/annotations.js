@@ -12,7 +12,9 @@ const uuid = () => (typeof crypto !== 'undefined' && typeof crypto.randomUUID ==
       return (ch === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
     });
 const now = () => new Date().toISOString();
-const ARCHIVE_ICON_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="2.2" width="13" height="3.1" rx="0.8"/><path d="M2.8 5.3v7.2a1 1 0 0 0 1 1h8.4a1 1 0 0 0 1-1V5.3"/><path d="M8 7.4v4.2M6.2 9.8 8 11.6l1.8-1.8"/></svg>';
+const ARCHIVE_ICON_SVG = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 5.2h10.8v7.3a1.1 1.1 0 0 1-1.1 1.1H3.7a1.1 1.1 0 0 1-1.1-1.1V5.2Z" fill="#fde99b"/><rect x="1.5" y="2.2" width="13" height="3" rx="0.8" fill="#f5ca44"/><path d="M6.3 8.1h3.4"/></svg>';
+const TRASH_ICON_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.2h11"/><path d="M5.6 4.2V2.8c0-.4.3-.7.7-.7h3.4c.4 0 .7.3.7.7v1.4"/><path d="M3.8 4.2l.6 8.6c0 .6.5 1.1 1.1 1.1h5c.6 0 1.1-.5 1.1-1.1l.6-8.6"/><path d="M6.6 6.8v4.5M9.4 6.8v4.5"/></svg>';
+const CHECK_ICON_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4l3.1 3.1 6.5-6.8"/></svg>';
 const labels = {open: '待处理', review: '待复核', resolved: '已解决'};
 
 let doc = null, backend = 'browser', storagePath = '', ready = false;
@@ -121,7 +123,7 @@ document.body.insertAdjacentHTML('beforeend', `
    <blockquote id="ann-quote"></blockquote><p id="ann-anchor-state"></p>
    <label for="ann-body">批注内容</label><textarea id="ann-body" placeholder="支持段落、列表、**粗体**、行内代码及 $公式$、$$独立公式$$。输入后自动保存。"></textarea>
    <div class="ann-preview" id="ann-preview" aria-label="批注预览"></div>
-   <div class="ann-edit-controls"><label for="ann-status">状态</label><select id="ann-status"><option value="open">待处理</option><option value="review">待复核</option><option value="resolved">已解决</option></select><button id="ann-locate" type="button">定位原文</button><button id="ann-reanchor" type="button">重新定位</button><button id="ann-archive" type="button" title="归档批注（不再显示）" aria-label="归档批注" hidden>${ARCHIVE_ICON_SVG}</button><button id="ann-delete" type="button">删除</button></div>
+   <div class="ann-edit-controls"><label for="ann-status">状态</label><select id="ann-status"><option value="open">待处理</option><option value="review">待复核</option><option value="resolved">已解决</option></select><button id="ann-locate" type="button">定位原文</button><button id="ann-reanchor" type="button">重新定位</button><button id="ann-archive" type="button" title="归档批注（不再显示）" aria-label="归档批注" hidden>${ARCHIVE_ICON_SVG}</button><button id="ann-delete" type="button" title="删除批注" aria-label="删除批注">${TRASH_ICON_SVG}</button></div>
    <div id="ann-replies"></div><label for="ann-reply">备注 / 修订记录</label><textarea id="ann-reply" placeholder="记录修订说明或后续补充，支持公式。"></textarea><button id="ann-add-reply" type="button">添加记录</button>
    <details id="ann-history"><summary>原文定位历史</summary><div id="ann-history-body"></div></details>
   </section>
@@ -360,8 +362,8 @@ function list() {
       '<span class="ann-card-quote">' + esc(a.target.segments.map(s => s.exact).join(' ').slice(0, 100)) + '</span>' +
       (missing ? '<small>待重新定位</small>' : '') +
       '<span class="ann-card-actions">' +
-      '<button type="button" data-card-resolve="' + a.id + '" title="标记为已解决" aria-label="标记为已解决"' + (a.status === 'resolved' ? ' disabled' : '') + '>✓</button>' +
-      '<button type="button" data-card-delete="' + a.id + '" title="删除批注" aria-label="删除批注">×</button>' +
+      '<button type="button" data-card-resolve="' + a.id + '" title="标记为已解决" aria-label="标记为已解决"' + (a.status === 'resolved' ? ' disabled' : '') + '>' + CHECK_ICON_SVG + '</button>' +
+      '<button type="button" data-card-delete="' + a.id + '" title="删除批注" aria-label="删除批注">' + TRASH_ICON_SVG + '</button>' +
       '</span></article>';
   }).join('') : '<p class="ann-empty">当前筛选范围内暂无批注。划选正文文字即可添加批注。</p>';
 

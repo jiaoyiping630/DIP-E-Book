@@ -43,7 +43,7 @@ cp('6','0','ch6-intro','彩色图像处理导读','三通道视觉机理 · 色�
 
 <h2 data-block-id="b-ch6-intro-sections">全章四节的内容安排</h2>
 <p data-block-id="b-ch6-intro-s1">前两节解决<strong>“色彩怎么用数学坐标表示”</strong>：<a href="#color-models">6.1 节</a>从可见光谱与人眼红、绿、蓝三类视锥细胞的响应重叠机理讲起，阐明显示器发光叠加的 <strong>RGB 加色模型</strong>与打印机油墨吸收白光的 <strong>CMY / CMYK 减色模型</strong>；<a href="#hsv">6.2 节</a>顺着 RGB 立方体的黑白对角灰轴做连续几何形变，把明暗高度与离轴色度拆开，导出符合人类调色直觉的<strong>色相（H）、饱和度（S）、明度（I / V）</strong>空间，以及欧氏距离与人眼主观色差相匹配的 <strong>CIELAB</strong> 感知均匀空间。</p>
-<p data-block-id="b-ch6-intro-s2">后两节解决<strong>“面对具体任务该怎样处理彩色数据”</strong>，对应彩色图像处理的两个经典分支：一是<strong>真彩色处理（<a href="#color-space">6.3 节</a>）</strong>，输入本身就是三通道彩色照片，通过将平滑、锐化、线性提亮与直方图均衡化四类运算放在“RGB 逐通道处理”与“仅处理 HSV 明度通道 V”下同屏比对，划清何时两者近似等价、何时必须锁定色相与饱和度；二是<strong>伪彩色处理（<a href="#pseudocolor">6.4 节</a>）</strong>，输入其实只有单通道灰度值（如医学 X 光、地形高度、分割标签或误差分布图），人为按灰度切片或连续色表赋予鲜明色彩并以半透明方式叠回原图，帮助人眼迅速捕捉异常区域。</p>
+<p data-block-id="b-ch6-intro-s2">后两节解决<strong>“面对具体任务该怎样处理彩色数据”</strong>，对应彩色图像处理的两个经典分支：一是<strong>真彩色处理（<a href="#color-space">6.3 节</a>）</strong>，输入本身就是三通道彩色照片，通过将平滑、锐化、线性提亮与直方图均衡化四类运算放在“RGB 逐通道处理”与“仅处理 HSV 明度通道 V”下对比，划清何时两者近似等价、何时必须锁定色相与饱和度；二是<strong>伪彩色处理（<a href="#pseudocolor">6.4 节</a>）</strong>，输入其实只有单通道灰度值（如医学 X 光、地形高度、分割标签或误差分布图），人为按灰度切片或连续色表赋予鲜明色彩并以半透明方式叠回原图，帮助人眼迅速捕捉异常区域。</p>
 
 <h2 data-block-id="b-ch6-intro-goals">本章核心掌握目标</h2>
 <ul>
