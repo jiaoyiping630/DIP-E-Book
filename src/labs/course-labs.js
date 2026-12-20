@@ -345,12 +345,249 @@ const frequencyLab=async(section,fixedPass=null)=>{
  };
 
  initializers['noise-lab']=async section=>{
- const r=mount(section,`<div class="controls">${select("noise-source","输入与统计对象",[["known-flat","已知灰度 100 + 可重复高斯扰动"],["C5-016-01","高斯含噪测试图（仅统计左上图像区）"],["C5-017-01","椒盐含噪测试图（仅统计右上图像区）"],["C5-023-01","含噪肖像图"]],"known-flat")}${range("noise-sigma","自制扰动的标准差",0,40,1,15)}</div><div class="image-pair">${figure("noise-image","原始输入 / 全图区域")}${figure("noise-view","含噪图 / 提取的统计区域")}</div><div class="plots">${plot("noise-hist","显示灰度直方图")}${plot("noise-dev","噪声或相对均值的偏差（前128点）")}</div><p class="note" id="noise-note"></p><div class="result-strip" id="noise-info"></div>`);let serial=0;
- async function update(){const run=++serial,key=value(r,'noise-source'),known=key==='known-flat',sigma=num(r,'noise-sigma');g(r,'noise-sigma').closest('[data-control]').hidden=!known;let a,w,h,base,im,crop;
- if(known){w=h=64;base=new Float64Array(w*h).fill(100);a=new Float64Array(w*h);let seed=20261108;const random=()=>{seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return ((seed>>>0)+.5)/4294967296;};for(let i=0;i<a.length;i++)a[i]=100+sigma*Math.sqrt(-2*Math.log(random()))*Math.cos(2*Math.PI*random());paint(g(r,'noise-image'),base,w,h);g(r,'noise-note').textContent='64×64 常量合成图（真值灰度为 100）；固定随机种子，每次调节标准差时使用同一组标准化正态扰动。';}
- else{im=await imageData(key,1300);if(run!==serial)return;crop=key==='C5-016-01'?[7,11,409,413]:key==='C5-017-01'?[835,11,1237,413]:[0,0,im.w,im.h];w=crop[2]-crop[0];h=crop[3]-crop[1];a=new Float64Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)a[y*w+x]=im.gray[(crop[1]+y)*im.w+crop[0]+x];paint(g(r,'noise-image'),im.gray,im.w,im.h);const c=g(r,'noise-image').getContext('2d');c.strokeStyle='#ff9c4c';c.lineWidth=5;c.strokeRect(crop[0],crop[1],w,h);g(r,'noise-note').textContent='橙框标出实际参与统计的图像子区域 ['+crop.join(', ')+')，已排除下方的直方图排版区。';}
- const mean=a.reduce((v,x)=>v+x,0)/a.length,variance=a.reduce((v,x)=>v+(x-mean)**2,0)/a.length,dev=Float64Array.from(a,v=>v-(known?100:mean)),clipped=a.reduce((n,v)=>n+(v<0||v>255),0);paint(g(r,'noise-view'),a,w,h);chart(g(r,'noise-hist'),[{values:C.histogram(a),label:'显示灰度频数'}],{bars:true});chart(g(r,'noise-dev'),[{values:Array.from(dev.slice(0,128)),label:known?'观测 − 真值100':'观测 − 区域均值',color:'#bb754c'}]);g(r,'noise-info').textContent=(known?'已知真值，右图偏差即实际加入的噪声；有限样本均值不必恰好为零。':'当前统计的是含噪场景灰度，混合了目标与背景，不能把该直方图当成噪声分布。')+' 样本数 '+a.length+'；观测均值 '+mean.toFixed(3)+'，方差 '+variance.toFixed(3)+'；偏差均值 '+(dev.reduce((v,x)=>v+x,0)/dev.length).toFixed(3)+'。显示截断 '+clipped+' 个值，数值统计保留未截断数据。';r.dataset.sampleCount=a.length;r.dataset.mean=mean;r.dataset.variance=variance;finish(r,a);}
- onControls(r,update);await update();
+  const im=await imageData('sp-building-gray',256);
+  const W=im.w,H=im.h,N=W*H;
+  // Pre-generate reproducible standard uniform & normal random arrays so slider dragging is smooth & deterministic
+  let seed=20261220;
+  const rnd=()=>{seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return ((seed>>>0)+0.5)/4294967296;};
+  const u1=new Float64Array(N),u2=new Float64Array(N),zNorm=new Float64Array(N);
+  for(let i=0;i<N;i++){
+   const a=rnd(),b=rnd();
+   u1[i]=a;u2[i]=b;
+   zNorm[i]=Math.sqrt(-2*Math.log(a))*Math.cos(2*Math.PI*b);
+  }
+
+  const r=mount(section,
+   `<div class="controls" style="align-items:flex-end;gap:12px">${
+    select('noise-kind','叠加噪声类型',[
+     ['gaussian','高斯噪声（对称钟形）'],
+     ['uniform','均匀噪声（平顶矩形）'],
+     ['rayleigh','瑞利噪声（右偏单峰、均值右移）'],
+     ['exponential','指数噪声（单侧指数衰减）'],
+     ['salt','单极盐噪声（255 端单尖刺）'],
+     ['pepper','单极椒噪声（0 端单尖刺）'],
+     ['saltpepper','双极椒盐噪声（0 与 255 双端尖刺）']
+    ],'gaussian')
+   }${
+    range('noise-level','噪声强度档位',4,32,2,16)
+   }<div style="display:flex;flex-direction:row;gap:6px;align-items:center;flex-wrap:nowrap">`+
+    `<button type="button" id="nl-roi-sky" class="primary" style="white-space:nowrap">平坦天空区</button>`+
+    `<button type="button" id="nl-roi-edge" style="white-space:nowrap">跨边缘阳台区</button>`+
+   `</div></div>`+
+   `<div class="image-pair">${
+    figure('noise-image','含噪真实建筑照片（在图上按住鼠标拖拽可框选任意小矩形）','右上天空原本灰度平坦（均值约 114），下方阳台含剧烈明暗边缘。')
+   }${
+    figure('noise-hist-cv','所选矩形区域的灰度直方图（0–255，右上角附选区放大图）','平坦选区的直方图直接反映噪声概率分布 p(z)，跨边缘选区则混入景物跳变。')
+   }</div><div class="result-strip" id="noise-info" aria-live="polite"></div>`
+  );
+
+  // Default ROI: clean flat mid-gray sky in upper-right of sp-building-gray
+  const skyBox={x:Math.round(W*0.66),y:Math.round(H*0.05),w:Math.round(W*0.28),h:Math.round(H*0.22)};
+  const edgeBox={x:Math.round(W*0.26),y:Math.round(H*0.34),w:Math.round(W*0.32),h:Math.round(H*0.26)};
+  let roi={...skyBox};
+
+  const imgCv=g(r,'noise-image'),histCv=g(r,'noise-hist-cv');
+  imgCv.classList.add('clickable');
+
+  function synthesizeNoisy(kind,lvl){
+   const out=new Float64Array(N),eta=new Float64Array(N);
+   for(let i=0;i<N;i++){
+    const f=im.gray[i];
+    let v=f,e=0;
+    if(kind==='gaussian'){
+     e=lvl*zNorm[i];v=f+e;
+    }else if(kind==='uniform'){
+     const half=Math.sqrt(3)*lvl; // matching std ≈ lvl
+     e=(u1[i]*2-1)*half;v=f+e;
+    }else if(kind==='rayleigh'){
+     // Rayleigh with scale sqrt(b), std = sqrt(b*(4-pi)/4) ≈ lvl => sqrt(b) = lvl / sqrt(1 - pi/4)
+     const sb=lvl/Math.sqrt(1-Math.PI/4);
+     e=sb*Math.sqrt(-Math.log(u1[i]));v=f+e;
+    }else if(kind==='exponential'){
+     // Exponential with mean = std = lvl
+     e=-lvl*Math.log(u1[i]);v=f+e;
+    }else if(kind==='salt'){
+     const p=lvl*0.008; // 4..32 -> 3.2%..25.6%
+     if(u1[i]<p){v=255;e=255-f;}
+    }else if(kind==='pepper'){
+     const p=lvl*0.008;
+     if(u1[i]<p){v=0;e=-f;}
+    }else{
+     const p=lvl*0.008;
+     if(u1[i]<p*0.5){v=0;e=-f;}
+     else if(u1[i]<p){v=255;e=255-f;}
+    }
+    out[i]=C.clamp(v,0,255);
+    eta[i]=out[i]-f;
+   }
+   return {out,eta};
+  }
+
+  function update(){
+   const kind=value(r,'noise-kind'),lvl=num(r,'noise-level');
+   const lblNode=r.querySelector('label[for="noise-level"]');
+   if(lblNode){
+    const isImp=(kind==='salt'||kind==='pepper'||kind==='saltpepper');
+    const txt=isImp?`脉冲污染比例 (${Math.round(lvl*0.8)}%)`:`噪声尺度 / 标准差 σ`;
+    lblNode.childNodes[0].nodeValue=txt;
+   }
+   const {out,eta}=synthesizeNoisy(kind,lvl);
+
+   // 1. Paint noisy image + amber sampling rectangle
+   paint(imgCv,out,W,H);
+   const ic=imgCv.getContext('2d');
+   ic.save();
+   ic.strokeStyle='#ffb703';ic.lineWidth=2.2;
+   ic.strokeRect(roi.x+0.5,roi.y+0.5,roi.w,roi.h);
+   ic.fillStyle='rgba(255, 183, 3, 0.14)';
+   ic.fillRect(roi.x,roi.y,roi.w,roi.h);
+   // Corner handles
+   ic.fillStyle='#ffb703';
+   for(const [cx,cy] of [[roi.x,roi.y],[roi.x+roi.w,roi.y],[roi.x,roi.y+roi.h],[roi.x+roi.w,roi.y+roi.h]]){
+    ic.fillRect(cx-2.5,cy-2.5,5,5);
+   }
+   ic.restore();
+
+   // 2. Collect ROI statistics on observed patch, clean patch, and injected noise
+   const bins=new Uint32Array(256);
+   let cnt=0,sObs=0,sObs2=0,sClean=0,sClean2=0,sEta=0,sEta2=0;
+   const patchBuf=new Uint8ClampedArray(roi.w*roi.h*4);
+   for(let dy=0;dy<roi.h;dy++){
+    const yy=roi.y+dy;
+    for(let dx=0;dx<roi.w;dx++){
+     const xx=roi.x+dx,idx=yy*W+xx;
+     const gv=out[idx],fv=im.gray[idx],ev=eta[idx];
+     const b=C.clamp(Math.round(gv),0,255);
+     bins[b]++;cnt++;
+     sObs+=gv;sObs2+=gv*gv;
+     sClean+=fv;sClean2+=fv*fv;
+     sEta+=ev;sEta2+=ev*ev;
+     const p=(dy*roi.w+dx)*4;
+     patchBuf[p]=patchBuf[p+1]=patchBuf[p+2]=b;patchBuf[p+3]=255;
+    }
+   }
+   const muObs=sObs/cnt,varObs=Math.max(0,sObs2/cnt-muObs*muObs),stdObs=Math.sqrt(varObs);
+   const muClean=sClean/cnt,varClean=Math.max(0,sClean2/cnt-muClean*muClean);
+   const muEta=sEta/cnt,varEta=Math.max(0,sEta2/cnt-muEta*muEta),stdEta=Math.sqrt(varEta);
+
+   // 3. Render clean Histogram + ROI zoomed inset on histCv
+   const CW=340,CH=Math.max(240,Math.round(340*H/W));
+   histCv.width=CW;histCv.height=CH;
+   const hc=histCv.getContext('2d');
+   hc.fillStyle='#fbfcfa';hc.fillRect(0,0,CW,CH);
+   const padL=36,padR=14,padT=24,padB=32;
+   const pw=CW-padL-padR,ph=CH-padT-padB;
+
+   let maxBin=1;
+   for(let b=0;b<256;b++)if(bins[b]>maxBin)maxBin=bins[b];
+
+   // Grid lines
+   hc.strokeStyle='#e6eeea';hc.lineWidth=1;
+   for(let k=1;k<=3;k++){
+    const gy=padT+ph*(1-k/4);
+    hc.beginPath();hc.moveTo(padL,gy);hc.lineTo(padL+pw,gy);hc.stroke();
+   }
+
+   // Mean ± 1 std shaded band
+   const xLo=padL+C.clamp((muObs-stdObs)/255,0,1)*pw;
+   const xHi=padL+C.clamp((muObs+stdObs)/255,0,1)*pw;
+   hc.fillStyle='rgba(23, 109, 103, 0.08)';
+   hc.fillRect(xLo,padT,Math.max(1,xHi-xLo),ph);
+
+   // Histogram bars (0..255)
+   const barW=Math.max(1.15,pw/256);
+   for(let b=0;b<256;b++){
+    if(!bins[b])continue;
+    const bh=(bins[b]/maxBin)*(ph-8);
+    const bx=padL+(b/255)*pw;
+    hc.fillStyle=(b===0||b===255)?'#c95b2b':'#176d67';
+    hc.fillRect(bx-barW*0.5,padT+ph-bh,barW,bh);
+   }
+
+   // Sample mean dashed line
+   const xMu=padL+C.clamp(muObs/255,0,1)*pw;
+   hc.strokeStyle='#d95f30';hc.lineWidth=1.6;hc.setLineDash([4,3]);
+   hc.beginPath();hc.moveTo(xMu,padT+4);hc.lineTo(xMu,padT+ph);hc.stroke();
+   hc.setLineDash([]);
+
+   // Axes & ticks
+   hc.strokeStyle='#526861';hc.lineWidth=1.3;
+   hc.beginPath();hc.moveTo(padL,padT);hc.lineTo(padL,padT+ph);hc.lineTo(padL+pw,padT+ph);hc.stroke();
+   hc.fillStyle='#4e625b';hc.font='10px Segoe UI, Microsoft YaHei, sans-serif';hc.textAlign='center';
+   for(const tk of [0,64,128,192,255]){
+    const tx=padL+(tk/255)*pw;
+    hc.beginPath();hc.moveTo(tx,padT+ph);hc.lineTo(tx,padT+ph+4);hc.stroke();
+    hc.fillText(String(tk),tx,padT+ph+15);
+   }
+   hc.fillText('像素灰度值 z (0–255)',padL+pw/2,CH-4);
+   hc.textAlign='left';hc.font='600 10.5px Microsoft YaHei, Segoe UI, sans-serif';hc.fillStyle='#1c3039';
+   hc.fillText(`选区样本数 N = ${cnt} ｜ 橙虚线 μ̂ = ${muObs.toFixed(1)}`,padL,15);
+
+   // Top-right zoomed ROI patch thumbnail inset
+   const iw=58,ih=Math.max(36,Math.min(64,Math.round(58*roi.h/roi.w)));
+   const ix=CW-padR-iw-4,iy=padT+4;
+   const tmp=document.createElement('canvas');tmp.width=roi.w;tmp.height=roi.h;
+   tmp.getContext('2d').putImageData(new ImageData(patchBuf,roi.w,roi.h),0,0);
+   hc.save();
+   hc.imageSmoothingEnabled=false;
+   hc.fillStyle='#fff';hc.fillRect(ix-2,iy-2,iw+4,ih+16);
+   hc.strokeStyle='#ffb703';hc.lineWidth=1.6;hc.strokeRect(ix-2,iy-2,iw+4,ih+16);
+   hc.drawImage(tmp,ix,iy,iw,ih);
+   hc.fillStyle='#5c4710';hc.font='600 9.5px Microsoft YaHei, sans-serif';hc.textAlign='center';
+   hc.fillText('选区放大',ix+iw/2,iy+ih+11);
+   hc.restore();
+
+   const isFlat=varClean<45;
+   const verdict=isFlat
+    ?`✓ <strong>平坦区估计可靠</strong>：该选区原图背景方差仅 <code>${varClean.toFixed(1)}</code>，直方图清晰显露噪声本身的分布轮廓，估计方差 <strong>${varObs.toFixed(1)}</strong> 与真实噪声方差 <strong>${varEta.toFixed(1)}</strong> 高度接近！`
+    :`⚠ <strong>选区混入景物结构</strong>：该选区原图自身方差高达 <code>${varClean.toFixed(1)}</code>，阳台明暗边界掩盖了噪声分布形状，并使估计方差虚高至 <strong>${varObs.toFixed(1)}</strong>（真实噪声方差仅 <strong>${varEta.toFixed(1)}</strong>）。`;
+   g(r,'noise-info').innerHTML=
+    `选区 <code>[${roi.x}, ${roi.y}, ${roi.w}×${roi.h}]</code>：观测均值 $\\hat{\\mu}_S=$<strong>${muObs.toFixed(1)}</strong>，`+
+    `估计标准差 $\\hat{\\sigma}_S=$<strong>${stdObs.toFixed(1)}</strong>（方差 <strong>${varObs.toFixed(1)}</strong>）｜`+
+    `真实噪声标准差 $\\sigma_\\eta=$<code>${stdEta.toFixed(1)}</code>。<br>${verdict}`;
+   if(window.renderMathInElement)window.renderMathInElement(g(r,'noise-info'),{delimiters:[{left:'$',right:'$',display:false}],throwOnError:false});
+   finish(r,out);
+  }
+
+  // Interactive mouse drag to draw or move a rectangular ROI on imgCv
+  let dragging=false,sx=0,sy=0;
+  function toImgCoords(e){
+   const b=imgCv.getBoundingClientRect();
+   const scale=Math.min(b.width/W,b.height/H);
+   const ox=(b.width-scale*W)/2,oy=(b.height-scale*H)/2;
+   return [
+    C.clamp(Math.round((e.clientX-b.left-ox)/scale),0,W-1),
+    C.clamp(Math.round((e.clientY-b.top-oy)/scale),0,H-1)
+   ];
+  }
+  imgCv.onpointerdown=e=>{
+   dragging=true;imgCv.setPointerCapture(e.pointerId);
+   [sx,sy]=toImgCoords(e);
+  };
+  imgCv.onpointermove=e=>{
+   if(!dragging)return;
+   const [cx,cy]=toImgCoords(e);
+   const x0=Math.min(sx,cx),y0=Math.min(sy,cy);
+   const w=Math.max(16,Math.abs(cx-sx)),h=Math.max(16,Math.abs(cy-sy));
+   roi={x:C.clamp(x0,0,W-w),y:C.clamp(y0,0,H-h),w:Math.min(w,W),h:Math.min(h,H)};
+   update();
+  };
+  imgCv.onpointerup=e=>{
+   if(!dragging)return;
+   dragging=false;
+   const [cx,cy]=toImgCoords(e);
+   // If simple click without drag, center a 56x48 box at click position
+   if(Math.hypot(cx-sx,cy-sy)<6){
+    const bw=56,bh=48;
+    roi={x:C.clamp(cx-Math.floor(bw/2),0,W-bw),y:C.clamp(cy-Math.floor(bh/2),0,H-bh),w:bw,h:bh};
+    update();
+   }
+  };
+  imgCv.onpointercancel=()=>{dragging=false;};
+
+  g(r,'nl-roi-sky').onclick=()=>{roi={...skyBox};g(r,'nl-roi-sky').classList.add('primary');g(r,'nl-roi-edge').classList.remove('primary');update();};
+  g(r,'nl-roi-edge').onclick=()=>{roi={...edgeBox};g(r,'nl-roi-edge').classList.add('primary');g(r,'nl-roi-sky').classList.remove('primary');update();};
+  onControls(r,update);ranges(r);update();
  };
 
 initializers['degradation-lab']=async section=>{
@@ -359,13 +596,131 @@ initializers['degradation-lab']=async section=>{
  };
 
  initializers['noise-filter-lab']=async section=>{
-  const r=mount(section,`<div class="controls">${select('noise-filter-source','含噪测试图',[['C5-023-01','含噪肖像图'],['C5-017-01','多种脉冲与椒盐噪声对照图'],['cat','含噪小猫图像'],['board','含椒盐噪声电路板']],'C5-023-01')}${select('noise-filter-mode','滤波方法',[['median','中值'],['alphatrim','修正阿尔法均值（掐头去尾）'],['mean','算术均值'],['gaussian','高斯'],['min','最小值'],['max','最大值']],'median')}${select('noise-filter-size','窗口大小',[['3','3×3'],['5','5×5'],['7','7×7']],'3')}</div><div class="image-pair">${figure('noise-filter-in','含噪输入图像','点击图像可查看局部像素。')}${figure('noise-filter-out','滤波结果')}</div><div class="source-credit" id="noise-filter-credit"></div><div class="result-strip" id="noise-filter-info"></div><div class="calc" id="noise-filter-calc"></div>`);let im,point,serial=0;
-  async function update(){const run=++serial,loaded=await imageData(value(r,'noise-filter-source'),360);if(run!==serial)return;if(loaded!==im){im=loaded;point={x:Math.floor(im.w*.5),y:Math.floor(im.h*.5)};}const mode=value(r,'noise-filter-mode'),n=num(r,'noise-filter-size'),half=n<=3?1:n<=5?3:6,out=C.smooth(im.gray,im.w,im.h,mode,n,1,30),idx=point.y*im.w+point.x;paint(g(r,'noise-filter-in'),im.gray,im.w,im.h,point);paint(g(r,'noise-filter-out'),out,im.w,im.h,point);g(r,'noise-filter-in').classList.add('clickable');pixelClick(g(r,'noise-filter-in'),im,(x,y)=>{point={x,y};update();});g(r,'noise-filter-credit').textContent=credit(im);g(r,'noise-filter-info').textContent=`${g(r,'noise-filter-mode').selectedOptions[0].textContent} · ${n}×${n}；选中像素（列${point.x}，行${point.y}）：${im.gray[idx].toFixed(1)} → ${out[idx].toFixed(1)}。边界采用对称延拓；计算结果保留浮点数，显示时才截断到 0–255。`;const rr=(n-1)/2,win=[];for(let j=-rr;j<=rr;j++)for(let i=-rr;i<=rr;i++)win.push(C.sample(im.gray,im.w,im.h,point.x+i,point.y+j));win.sort((a,b)=>a-b);const mid=win.slice(half,win.length-half);g(r,'noise-filter-calc').textContent=mode==='median'?`当前窗口排序后：${win.map(v=>Math.round(v)).join('、')}；中位数为 ${win[Math.floor(win.length/2)].toFixed(1)}。`:mode==='alphatrim'?`排序后共 ${win.length} 个样本，对称剪除首尾各 ${half} 个极值（d = ${2*half}），对中间 ${mid.length} 个样本求平均：(${mid.map(v=>Math.round(v)).join(' + ')}) / ${mid.length} = ${(mid.reduce((s,v)=>s+v,0)/mid.length).toFixed(1)}。`:mode==='mean'?`当前窗口均值：(${win.map(v=>v.toFixed(1)).join(' + ')}) / ${win.length} = ${(win.reduce((s,v)=>s+v,0)/win.length).toFixed(1)}。`:'当前窗口最小值 '+win[0].toFixed(1)+'，最大值 '+win[win.length-1].toFixed(1)+'。';finish(r,out);}onControls(r,update);await update();
- };
+  const r=mount(section,
+   `<div class="controls" style="margin-bottom:14px">${
+    select('noise-filter-source','含噪测试图',[
+     ['C5-023-01','含高斯随机噪声的人像'],
+     ['board','含椒盐噪声的电路板'],
+     ['ch3-2-circuit-salt','含盐噪声的电路板'],
+     ['ch3-2-circuit-pepper','含椒噪声的电路板'],
+     ['cat','含混合随机噪声的猫咪照片']
+    ],'C5-023-01')
+   }${
+    select('noise-filter-size','窗口大小',[['3','3×3'],['5','5×5'],['7','7×7']],'3')
+   }</div>`+
+   `<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:end;margin-bottom:14px">`+
+    figure('nf-in','含噪输入原图（点击选取窗口）')+
+    figure('nf-box','① 盒式滤波（算术均值）')+
+    figure('nf-gauss','② 高斯滤波')+
+    figure('nf-median','③ 中值滤波')+
+    `<div aria-hidden="true"></div>`+
+    figure('nf-min','④ 最小值滤波')+
+    figure('nf-max','⑤ 最大值滤波')+
+    `<div style="display:flex;flex-direction:column;gap:6px;min-width:0">`+
+     `<div style="background:#f4f7f3;border:1px solid #d5e0da;border-radius:5px;padding:5px 9px">`+
+      `<label for="nf-trim-d" style="display:flex;justify-content:space-between;font-size:11.5px;font-weight:600;color:#1d4e49;margin-bottom:2px">`+
+       `<span>剪除极值总数 d</span><output id="nf-trim-d-val">2</output>`+
+      `</label>`+
+      `<input id="nf-trim-d" type="range" min="0" max="8" step="2" value="2" style="width:100%;margin:0">`+
+     `</div>`+
+     figure('nf-alpha','⑥ 修正阿尔法均值滤波')+
+    `</div>`+
+   `</div>`+
+   `<div class="source-credit" id="noise-filter-credit"></div>`+
+   `<div class="calc" id="noise-filter-calc"></div>`+
+   `<div class="result-strip" id="noise-filter-info"></div>`
+  );
+  const panelIds=['nf-in','nf-box','nf-gauss','nf-median','nf-min','nf-max','nf-alpha'];
+  let curKey='',curSize=0,im=null,point=null,cache=null,sortedWins=null,serial=0;
 
- initializers['notch-lab']=async section=>{
- const r=mount(section,`<div class="controls">${range('notch-x','凹口横向频率',0,.45,.005,.1)}${range('notch-y','凹口纵向频率',-.45,.45,.005,.12)}${range('notch-width','凹口宽度 σ',.005,.1,.005,.015)}</div><div class="image-pair">${figure('notch-in','含周期噪声原图')}${figure('notch-out','当前陷波结果')}</div><div class="image-pair">${figure('notch-spectrum','移位幅度谱（对数）')}${figure('notch-h','一对对称凹口')}</div><div class="source-credit" id="notch-credit"></div><div class="result-strip" id="notch-info"></div>`),im=await imageData('C5-038-00',256),s=X.spectrum(im.gray,im.w,im.h,true);
- function update(){const res=X.frequency(s,{kind:'notch',dx:num(r,'notch-x'),dy:num(r,'notch-y'),width:num(r,'notch-width')});paint(g(r,'notch-in'),im.gray,im.w,im.h);paint(g(r,'notch-out'),res.values,im.w,im.h);paint(g(r,'notch-spectrum'),X.spectrumView(s),s.n,s.n);paint(g(r,'notch-h'),res.transfer,s.n,s.n);g(r,'notch-credit').textContent=credit(im);g(r,'notch-info').textContent=`频率单位为周期/像素，纵向正频率在移位图中心下方。补零至 ${s.n}×${s.n}。凹口与其中心对称位置同时抑制；位置接近原点时也会损伤低频。结果保持 0–255 显示。`;finish(r,res.values);}onControls(r,update);update();};
+  function computeAlpha(d,m){
+   const half=d>>1,keep=m-d,N=im.w*im.h,out=new Float64Array(N);
+   for(let idx=0;idx<N;idx++){
+    let sum=0;const base=idx*m;
+    for(let k=half;k<m-half;k++)sum+=sortedWins[base+k];
+    out[idx]=sum/keep;
+   }
+   return out;
+  }
+
+  function precomputeAll(n){
+   const {gray,w,h}=im,N=w*h,m=n*n,rr=(n-1)/2,sigma=n/3;
+   const box=C.smooth(gray,w,h,'mean',n);
+   const gauss=C.smooth(gray,w,h,'gaussian',n,sigma);
+   const median=new Float64Array(N),minArr=new Float64Array(N),maxArr=new Float64Array(N);
+   sortedWins=new Float32Array(N*m);
+   const win=new Float64Array(m);
+   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    let t=0;
+    for(let j=-rr;j<=rr;j++)for(let i=-rr;i<=rr;i++)win[t++]=C.sample(gray,w,h,x+i,y+j);
+    win.sort((a,b)=>a-b);
+    const idx=y*w+x,base=idx*m;
+    for(let k=0;k<m;k++)sortedWins[base+k]=win[k];
+    minArr[idx]=win[0];
+    maxArr[idx]=win[m-1];
+    median[idx]=win[(m-1)>>1];
+   }
+   cache={box,gauss,median,min:minArr,max:maxArr,sigma};
+  }
+
+  function syncTrimSlider(n,resetDefault){
+   const slider=g(r,'nf-trim-d'),maxD=n*n-1,defD=n<=3?2:n<=5?6:12;
+   slider.max=String(maxD);
+   let d=resetDefault?defD:Number(slider.value);
+   if(d>maxD)d=maxD;
+   if(d%2!==0)d-=1;
+   slider.value=String(Math.max(0,d));
+  }
+
+  async function update(){
+   const run=++serial,key=value(r,'noise-filter-source'),n=num(r,'noise-filter-size');
+   const loaded=await imageData(key,260);
+   if(run!==serial)return;
+   const sizeChanged=n!==curSize,imgChanged=key!==curKey||loaded!==im;
+   if(imgChanged){
+    curKey=key;im=loaded;
+    point={x:Math.floor(im.w*.5),y:Math.floor(im.h*.5)};
+    panelIds.forEach(id=>{
+     const cv=g(r,id);cv.classList.add('clickable');
+     pixelClick(cv,im,(x,y)=>{point={x,y};renderCurrent();});
+    });
+   }
+   if(sizeChanged)syncTrimSlider(n,true);
+   if(imgChanged||sizeChanged){curSize=n;precomputeAll(n);}
+   renderCurrent();
+  }
+
+  function renderCurrent(){
+   if(!im||!cache)return;
+   const n=curSize,m=n*n,d=Number(g(r,'nf-trim-d').value),half=d>>1,keep=m-d;
+   g(r,'nf-trim-d-val').textContent=`${d}（首尾各去 ${half} 个）`;
+   const alpha=computeAlpha(d,m),idx=point.y*im.w+point.x;
+   paint(g(r,'nf-in'),im.gray,im.w,im.h,point);
+   paint(g(r,'nf-box'),cache.box,im.w,im.h,point);
+   paint(g(r,'nf-gauss'),cache.gauss,im.w,im.h,point);
+   paint(g(r,'nf-median'),cache.median,im.w,im.h,point);
+   paint(g(r,'nf-min'),cache.min,im.w,im.h,point);
+   paint(g(r,'nf-max'),cache.max,im.w,im.h,point);
+   paint(g(r,'nf-alpha'),alpha,im.w,im.h,point);
+   g(r,'noise-filter-credit').textContent=credit(im);
+   const base=idx*m,win=Array.from({length:m},(_,k)=>sortedWins[base+k]);
+   const trimmedL=win.slice(0,half).map(v=>Math.round(v)).join('、');
+   const keptM=win.slice(half,m-half).map(v=>Math.round(v)).join('、');
+   const trimmedR=win.slice(m-half).map(v=>Math.round(v)).join('、');
+   g(r,'noise-filter-calc').textContent=
+    `选中像素（列 ${point.x}，行 ${point.y}）的 ${n}×${n} 窗口排序结果（共 ${m} 个样本）：`+
+    (half>0?`[剪除低端 ${trimmedL}] ｜ 保留中间 ${keep} 个：${keptM} ｜ [剪除高端 ${trimmedR}]`:`全部保留：${keptM}`)+
+    `  ⇒  修正阿尔法均值 (d=${d}) = ${alpha[idx].toFixed(1)}（当 d=0 时退化为盒式均值，当 d=${m-1} 时退化为中值）。`;
+   g(r,'noise-filter-info').textContent=
+    `当前位置各方法输出对比 —— 输入原值：${im.gray[idx].toFixed(1)} ｜ ① 盒式：${cache.box[idx].toFixed(1)} ｜ ② 高斯 (σ=${cache.sigma.toFixed(2)})：${cache.gauss[idx].toFixed(1)} ｜ ③ 中值：${cache.median[idx].toFixed(1)} ｜ ④ 最小值：${cache.min[idx].toFixed(1)} ｜ ⑤ 最大值：${cache.max[idx].toFixed(1)} ｜ ⑥ 修正阿尔法均值：${alpha[idx].toFixed(1)}。`;
+   finish(r,alpha);
+  }
+
+  g(r,'noise-filter-source').onchange=update;
+  g(r,'noise-filter-size').onchange=update;
+  g(r,'nf-trim-d').oninput=renderCurrent;
+  await update();
+ };
 
 initializers['restoration-lab']=async section=>{
  const r=mount(section,`<div class="controls">${select('restore-method','复原方法',[['inverse','逆滤波'],['wiener','Wiener 滤波']],'wiener')}${range('restore-length','假定运动长度（像素）',1,25,1,8)}${range('restore-angle','运动方向（度）',-90,90,5,35)}${range('restore-logk','log₁₀ K',-5,0,.25,-2)}</div><div class="image-pair">${figure('restore-in','运动模糊照片')}${figure('restore-out','当前复原结果')}</div><div class="source-credit" id="restore-credit"></div><div class="result-strip" id="restore-info"></div>`),im=await imageData('C5-076-00',256),s=X.spectrum(im.gray,im.w,im.h,true);
@@ -461,35 +816,183 @@ initializers['harris-lab']=async section=>{
  const r=mount(section,`<div class="controls">${range('harris-radius','统计窗口半径',1,5,1,2)}${range('harris-th','正响应阈值比例',.005,.2,.005,.02)}${range('harris-k','Harris k',.04,.08,.005,.04)}</div><div class="image-pair">${figure('harris-in','建筑灰度原图','点击查看局部统计。')}${figure('harris-out','角点检测（橙色圆点）')}</div><div class="source-credit" id="harris-credit"></div><div class="result-strip" id="harris-info"></div>`),im=await imageData('C10-1-046-00',280);let p={x:Math.floor(im.w*.5),y:Math.floor(im.h*.45)};
  function update(){const res=X.harris(im.gray,im.w,im.h,num(r,'harris-radius'),num(r,'harris-k'),num(r,'harris-th'));paint(g(r,'harris-in'),im.gray,im.w,im.h,p);paint(g(r,'harris-out'),im.gray,im.w,im.h);const ctx=g(r,'harris-out').getContext('2d');ctx.strokeStyle='#ef9c4b';ctx.lineWidth=1;for(const q of res.points){ctx.beginPath();ctx.arc(q.x,q.y,2.5,0,2*Math.PI);ctx.stroke();}const i=p.y*im.w+p.x,tr=res.xx[i]+res.yy[i],disc=Math.sqrt((res.xx[i]-res.yy[i])**2+4*res.xy[i]**2),l1=(tr+disc)/2,l2=(tr-disc)/2;g(r,'harris-credit').textContent=credit(im);g(r,'harris-info').textContent=`检测 ${res.points.length} 个角点。选中点 λ₁=${fmt(l1,1)}，λ₂=${fmt(l2,1)}，R=${res.response[i].toExponential(2)}。Sobel 梯度，盒式局部平均，5×5 非极大值抑制；响应阈值按全图最大正响应的比例设置。`;finish(r,res.response);}pixelClick(g(r,'harris-in'),im,(x,y)=>{p={x,y};update();});g(r,'harris-in').classList.add('clickable');onControls(r,update);update();};
 
+// Shared 3D centered frequency-domain surface renderer (M×M grid, painter's algorithm + drag-to-orbit)
+function downsampleSpectrum3D(re,im,n,M){
+ const grid=new Float64Array(M*M),half=n>>1,scale=(M-1)/(n-1);
+ for(let y=0;y<n;y++){
+  const sy=(y+half)&(n-1),gy=Math.min(M-1,Math.round(sy*scale)),row=y*n,grow=gy*M;
+  for(let x=0;x<n;x++){
+   const sx=(x+half)&(n-1),gx=Math.min(M-1,Math.round(sx*scale));
+   const mag=im?Math.hypot(re[row+x],im[row+x]):Math.abs(re[row+x]);
+   if(mag>grid[grow+gx])grid[grow+gx]=mag;
+  }
+ }
+ return grid;
+}
+
+function drawSpectrumSurface3D(canvas,grid,M,view,opts={}){
+ const W=360,H=240;canvas.width=W;canvas.height=H;
+ const ctx=canvas.getContext('2d');
+ ctx.fillStyle='#fbfcfa';ctx.fillRect(0,0,W,H);
+ let peak=0;for(let i=0;i<grid.length;i++)if(grid[i]>peak)peak=grid[i];
+ const zScale=opts.fixedMax||peak||1;
+ const azR=view.az*Math.PI/180,elR=view.el*Math.PI/180;
+ const cosA=Math.cos(azR),sinA=Math.sin(azR),cosE=Math.cos(elR),sinE=Math.sin(elR);
+ const sXY=Math.min(W,H)*.62,sZ=Math.min(W,H)*.42,cy=H*.68;
+ const proj=(u,v,z)=>{
+  const rx=u*cosA-v*sinA,ry=u*sinA+v*cosA;
+  return [W*.49+rx*sXY,cy+ry*sinE*sXY-z*cosE*sZ,ry];
+ };
+ // Base grid box
+ ctx.strokeStyle='#dce5df';ctx.lineWidth=1;
+ const corners=[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]];
+ ctx.beginPath();
+ corners.forEach(([u,v],k)=>{const p=proj(u,v,0);k?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]);});
+ ctx.closePath();ctx.stroke();
+ for(const [u,v] of corners){
+  const p0=proj(u,v,0),p1=proj(u,v,1);
+  ctx.beginPath();ctx.moveTo(p0[0],p0[1]);ctx.lineTo(p1[0],p1[1]);ctx.stroke();
+ }
+ // Quads sorted back-to-front
+ const pts=new Array(M*M);
+ for(let r=0;r<M;r++){
+  const v=r/(M-1)-.5;
+  for(let c=0;c<M;c++){
+   const u=c/(M-1)-.5,zn=Math.min(1.05,Math.max(0,grid[r*M+c]/zScale));
+   pts[r*M+c]=[...proj(u,v,zn),zn];
+  }
+ }
+ const quads=[];
+ for(let r=0;r<M-1;r++)for(let c=0;c<M-1;c++){
+  const p00=pts[r*M+c],p10=pts[r*M+c+1],p11=pts[(r+1)*M+c+1],p01=pts[(r+1)*M+c];
+  quads.push({d:(p00[2]+p10[2]+p11[2]+p01[2])*.25,z:Math.max(p00[3],p10[3],p11[3],p01[3]),p00,p10,p11,p01});
+ }
+ quads.sort((a,b)=>a.d-b.d);
+ for(const q of quads){
+  const t=Math.min(1,q.z);
+  let rr,gg,bb;
+  if(opts.warnSpikes&&t>.55){
+   const k=(t-.55)/.45;
+   rr=Math.round(52+185*k);gg=Math.round(165-65*k);bb=Math.round(145-115*k);
+  }else{
+   rr=Math.round(62-24*t+155*t*t);
+   gg=Math.round(48+142*t-20*t*t);
+   bb=Math.round(118+36*t-95*t*t);
+  }
+  ctx.fillStyle=`rgb(${rr},${gg},${bb})`;
+  ctx.strokeStyle='rgba(255,255,255,0.16)';ctx.lineWidth=.45;
+  ctx.beginPath();
+  ctx.moveTo(q.p00[0],q.p00[1]);ctx.lineTo(q.p10[0],q.p10[1]);ctx.lineTo(q.p11[0],q.p11[1]);ctx.lineTo(q.p01[0],q.p01[1]);
+  ctx.closePath();ctx.fill();ctx.stroke();
+ }
+ // Highlight vertical stems at exact center DC and/or 4 corners when sharp single-bin spikes exist
+ const mid=M>>1,dcN=Math.min(1.05,grid[mid*M+mid]/zScale);
+ if(dcN>.08){
+  const b0=proj(0,0,0),b1=proj(0,0,dcN);
+  ctx.strokeStyle='#1d7874';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(b0[0],b0[1]);ctx.lineTo(b1[0],b1[1]);ctx.stroke();
+  ctx.fillStyle='#e05a2b';ctx.beginPath();ctx.arc(b1[0],b1[1],3,0,Math.PI*2);ctx.fill();
+ }
+ for(const [cr,cc,cu,cv] of [[0,0,-.5,-.5],[0,M-1,.5,-.5],[M-1,0,-.5,.5],[M-1,M-1,.5,.5]]){
+  const cn=Math.min(1.05,grid[cr*M+cc]/zScale);
+  if(cn>.12){
+   const b0=proj(cu,cv,0),b1=proj(cu,cv,cn);
+   ctx.strokeStyle='#d9480f';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(b0[0],b0[1]);ctx.lineTo(b1[0],b1[1]);ctx.stroke();
+  }
+ }
+ // Axis labels & numeric badges
+ ctx.fillStyle='#4a5e56';ctx.font='10.5px "Microsoft YaHei", sans-serif';
+ const pu=proj(.54,0,0),pv=proj(0,.54,0);
+ ctx.fillText('u',pu[0]-3,pu[1]+4);ctx.fillText('v',pv[0]-3,pv[1]+4);
+ ctx.fillStyle='rgba(255,254,249,0.92)';ctx.strokeStyle='#cfdcd5';ctx.lineWidth=1;
+ const b1Txt=opts.badge1||`峰值 Z_max = ${peak>=1e4||peak<1e-2?peak.toExponential(2):peak.toFixed(2)}`;
+ const b2Txt=opts.badge2||'';
+ const boxH=b2Txt?34:20,boxW=Math.min(W-16,Math.max(b1Txt.length,b2Txt.length)*6.8+16);
+ ctx.fillRect(8,7,boxW,boxH);ctx.strokeRect(8,7,boxW,boxH);
+ ctx.fillStyle=opts.warnSpikes?'#9c2f06':'#1d4e49';ctx.font='600 10.5px "Microsoft YaHei", sans-serif';
+ ctx.fillText(b1Txt,14,20);
+ if(b2Txt){ctx.fillStyle='#4d635b';ctx.font='10px "Microsoft YaHei", sans-serif';ctx.fillText(b2Txt,14,34);}
+}
+
+function bindSyncSurfaceOrbit(canvases,view,onRotate){
+ let drag=null;
+ canvases.forEach(cv=>{
+  cv.style.cursor='grab';cv.style.touchAction='none';
+  cv.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY,az:view.az,el:view.el};cv.style.cursor='grabbing';cv.setPointerCapture(e.pointerId);};
+  cv.onpointermove=e=>{
+   if(!drag)return;
+   view.az=((drag.az-(e.clientX-drag.x)*.6+540)%360)-180;
+   view.el=Math.max(10,Math.min(72,drag.el+(e.clientY-drag.y)*.45));
+   onRotate();
+  };
+  cv.onpointerup=cv.onpointercancel=()=>{drag=null;cv.style.cursor='grab';};
+ });
+}
+
 const loadSquare512=key=>new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>{const n=512,cv=document.createElement('canvas');cv.width=cv.height=n;const ctx=cv.getContext('2d',{willReadFrequently:true});ctx.fillStyle='white';ctx.fillRect(0,0,n,n);ctx.drawImage(img,0,0,n,n);const rgb=ctx.getImageData(0,0,n,n).data,gray=new Float64Array(n*n);for(let i=0;i<gray.length;i++)gray[i]=C.byte(.299*rgb[i*4]+.587*rgb[i*4+1]+.114*rgb[i*4+2]);resolve({w:n,h:n,gray});};img.onerror=()=>reject(Error('原图未能载入：'+key));img.src=BOOK_ASSETS[key].src;});
 initializers['known-restoration-lab']=async section=>{
- const r=mount(section,`<div class="controls">${range('known-kturb','湍流退化系数 k',.0005,.0025,.0005,.0025)}${range('known-noise','加性高斯噪声 σ（灰度级）',0,10,.5,0)}${range('known-d0','巴特沃斯截止半径 D₀',15,120,5,40)}</div><div class="image-triple">${figure('known-g','退化观测图 g（512×512）')}${figure('known-out','全频带直接逆滤波 G / H')}${figure('known-cut','10 阶巴特沃斯带截止逆滤波')}</div><div id="known-info" class="result-strip"></div>`);
- const im=await loadSquare512('aerial-reference'),n=512,N=n*n,F0=X.spectrum(im.gray,n,n,false);
+ const r=mount(section,
+  `<div class="controls">${range('known-kturb','湍流退化系数 k',.0005,.0025,.0005,.0025)}${range('known-noise','加性高斯噪声 σ（灰度级）',0,10,.5,0)}${range('known-d0','巴特沃斯截止半径 D₀',15,120,5,40)}</div>`+
+  `<div class="image-triple">${figure('known-g','退化观测图 g（512×512）')}${figure('known-out','全频带直接逆滤波 G / H')}${figure('known-cut','10 阶巴特沃斯带截止逆滤波')}</div>`+
+  `<div class="image-triple" style="margin-top:12px">${figure('known-surf-g','滤波前频谱 |G(u,v)| 曲面（可拖拽旋转）')}${figure('known-surf-inv','直接逆滤波频谱 |G / H| 曲面')}${figure('known-surf-cut','带截止逆滤波频谱 |(G / H)·H_BLPF| 曲面')}</div>`+
+  `<div id="known-info" class="result-strip"></div>`
+ );
+ const im=await loadSquare512('aerial-reference'),n=512,N=n*n,M=33,F0=X.spectrum(im.gray,n,n,false);
  const d2=new Float64Array(N),d56=new Float64Array(N),unitNoise=new Float64Array(N);
  for(let y=0;y<n;y++)for(let x=0;x<n;x++){const u=x<n/2?x:x-n,v=y<n/2?y:y-n,sq=u*u+v*v,i=y*n+x;d2[i]=sq;d56[i]=sq**(5/6);}
  {let s=17;const next=()=>{s=(1664525*s+1013904223)>>>0;return s/4294967296;};for(let i=0;i<N;i++){const u=Math.max(1e-9,next()),v=next();unitNoise[i]=Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}}
  let cachedK=-1,H=new Float64Array(N),gClean=new Float64Array(N),hMin=1;
+ let view={az:-42,el:28},surfG=null,surfInv=null,surfCut=null,lastMeta={};
+ const surfCanvases=['known-surf-g','known-surf-inv','known-surf-cut'].map(id=>g(r,id));
+
  function ensureBlur(k){
   if(k===cachedK)return;cachedK=k;hMin=1;
   const re=Float64Array.from(F0.re),ii=Float64Array.from(F0.im);
   for(let i=0;i<N;i++){const h=Math.exp(-k*d56[i]);H[i]=h;if(h<hMin)hMin=h;re[i]*=h;ii[i]*=h;}
   X.fft2(re,ii,n,true);gClean=re;
  }
+
+ function drawSurfaces(){
+  if(!surfG)return;
+  drawSpectrumSurface3D(surfCanvases[0],surfG,M,view,{
+   badge1:`中心直流 |G(0,0)| = ${lastMeta.dcG.toExponential(2)}`,
+   badge2:`四角 |G| ≈ ${lastMeta.cornerG.toExponential(1)} ｜ H_min = ${hMin.toExponential(1)}`
+  });
+  drawSpectrumSurface3D(surfCanvases[1],surfInv,M,view,{
+   warnSpikes:lastMeta.peak>lastMeta.dcG*2,
+   badge1:`全谱最大幅值 = ${lastMeta.peak.toExponential(2)}`,
+   badge2:lastMeta.peak>lastMeta.dcG*2?'四角极小 H 反除放大残差/噪声，淹没中心峰':'分母尚未下溢失控，中心直流峰主导'
+  });
+  drawSpectrumSurface3D(surfCanvases[2],surfCut,M,view,{
+   warnSpikes:lastMeta.cutPeak>lastMeta.dcG*1.8,
+   badge1:`截止后最大幅值 = ${lastMeta.cutPeak.toExponential(2)}`,
+   badge2:`10 阶 BLPF (D₀ = ${lastMeta.D0}) 削平外围病态尖刺`
+  });
+ }
+
+ bindSyncSurfaceOrbit(surfCanvases,view,drawSurfaces);
+
  function update(){
   const k=num(r,'known-kturb'),sigma=num(r,'known-noise'),D0=num(r,'known-d0');
   ensureBlur(k);
   const obs=new Float64Array(N),gr=new Float64Array(N),gi=new Float64Array(N);
   for(let i=0;i<N;i++){const v=gClean[i]+sigma*unitNoise[i];obs[i]=v;gr[i]=v;}
   X.fft2(gr,gi,n,false);
+  surfG=downsampleSpectrum3D(gr,gi,n,M);
+  const dcG=Math.hypot(gr[0],gi[0]),cornerIdx=(n>>1)*n+(n>>1),cornerG=Math.hypot(gr[cornerIdx],gi[cornerIdx]);
   const ir=new Float64Array(N),ii=new Float64Array(N),cr=new Float64Array(N),ci=new Float64Array(N),d02=D0*D0;
-  let peak=0;
+  let peak=0,cutPeak=0;
   for(let i=0;i<N;i++){
    const qr=gr[i]/H[i],qi=gi[i]/H[i],mag=Math.hypot(qr,qi);
    if(mag>peak)peak=mag;
    ir[i]=qr;ii[i]=qi;
    const blpf=1/(1+(d2[i]/d02)**10);
    cr[i]=qr*blpf;ci[i]=qi*blpf;
+   const cmag=mag*blpf;if(cmag>cutPeak)cutPeak=cmag;
   }
+  surfInv=downsampleSpectrum3D(ir,ii,n,M);
+  surfCut=downsampleSpectrum3D(cr,ci,n,M);
+  lastMeta={dcG,cornerG,peak,cutPeak,D0};
+  drawSurfaces();
   X.fft2(ir,ii,n,true);X.fft2(cr,ci,n,true);
   let mseFull=0,mseCut=0;
   for(let i=0;i<N;i++){mseFull+=(ir[i]-im.gray[i])**2;mseCut+=(cr[i]-im.gray[i])**2;}
@@ -498,6 +1001,86 @@ initializers['known-restoration-lab']=async section=>{
   paint(g(r,'known-g'),obs,n,n);paint(g(r,'known-out'),ir,n,n);paint(g(r,'known-cut'),cr,n,n);
   g(r,'known-info').textContent=`512×512 双精度（64 位浮点）湍流实验：H(u,v) = exp[−${k.toFixed(4)}·(u²+v²)^(5/6)]，四角最小传递函数 H_min = ${hMin.toExponential(2)}。${sigma===0?'当前外加噪声 σ = 0（纯浮点往返）：':'当前叠加噪声 σ = '+sigma+'：'}全频带直接逆滤波最大频谱幅值达 ${peak.toExponential(2)}，MSE = ${mseFull>1e5?mseFull.toExponential(2):mseFull.toFixed(2)}；右侧 10 阶巴特沃斯截止（D₀ = ${D0}）后 MSE = ${mseCut.toFixed(1)}，PSNR = ${psnrCut} dB。`;
   finish(r,cr.slice(0,256));
+ }
+ onControls(r,update);update();
+};
+
+initializers['wiener-k-lab']=async section=>{
+ const r=mount(section,
+  `<div class="controls">${range('wk-kturb','湍流退化系数 k',.0005,.0025,.0005,.0025)}${range('wk-noise','加性高斯噪声 σ（灰度级）',0,10,.5,2)}${range('wk-logk','维纳参数 log₁₀ K',-8,1,.25,-3)}</div>`+
+  `<div class="image-triple">${figure('wk-orig','清晰参考原图 f')}${figure('wk-obs','含噪湍流观测图 g')}${figure('wk-out','维纳滤波复原结果 f̂')}</div>`+
+  `<div class="image-triple" style="margin-top:12px">${figure('wk-surf-h','退化传递函数 H(u,v) 曲面（可拖拽旋转）')}${figure('wk-surf-w','维纳复原增益 W(u,v) = H* / (|H|² + K) 曲面')}${figure('wk-surf-f','维纳复原后频谱 |F̂(u,v)| 曲面')}</div>`+
+  `<div id="wk-info" class="result-strip"></div>`
+ );
+ const im=await imageData('aerial-reference',256),n=256,N=n*n,M=33,F0=X.spectrum(im.gray,n,n,false);
+ // Scale frequency u,v by 2 so n=256 spans the exact [-256, 254] turbulence frequency domain as 512×512 (matching Slide 71 kturb=0.0025)
+ const d56=new Float64Array(N),unitNoise=new Float64Array(N);
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){const u=(x<n/2?x:x-n)*2,v=(y<n/2?y:y-n)*2;d56[y*n+x]=(u*u+v*v)**(5/6);}
+ {let s=29;const next=()=>{s=(1664525*s+1013904223)>>>0;return s/4294967296;};for(let i=0;i<N;i++){const u=Math.max(1e-9,next()),v=next();unitNoise[i]=Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}}
+
+ let cachedKey='',H=new Float64Array(N),obs=new Float64Array(N),Gr=new Float64Array(N),Gi=new Float64Array(N),hMin=1;
+ let view={az:-42,el:28},surfH=null,surfW=null,surfF=null,meta={};
+ const surfCanvases=['wk-surf-h','wk-surf-w','wk-surf-f'].map(id=>g(r,id));
+
+ function ensureObservation(k,sigma){
+  const key=`${k}_${sigma}`;
+  if(key===cachedKey)return;
+  cachedKey=key;hMin=1;
+  const br=Float64Array.from(F0.re),bi=Float64Array.from(F0.im);
+  for(let i=0;i<N;i++){const h=Math.exp(-k*d56[i]);H[i]=h;if(h<hMin)hMin=h;br[i]*=h;bi[i]*=h;}
+  X.fft2(br,bi,n,true);
+  for(let i=0;i<N;i++){obs[i]=br[i]+sigma*unitNoise[i];Gr[i]=obs[i];Gi[i]=0;}
+  X.fft2(Gr,Gi,n,false);
+  surfH=downsampleSpectrum3D(H,null,n,M);
+ }
+
+ function drawSurfaces(){
+  if(!surfH)return;
+  drawSpectrumSurface3D(surfCanvases[0],surfH,M,view,{
+   fixedMax:1,
+   badge1:`中心 H(0,0) = 1.00`,
+   badge2:`四角 H_min = ${hMin.toExponential(2)}`
+  });
+  drawSpectrumSurface3D(surfCanvases[1],surfW,M,view,{
+   badge1:`最大补偿增益 W_max = ${meta.wMax>=100?meta.wMax.toExponential(2):meta.wMax.toFixed(2)}`,
+   badge2:`直流增益 W(0,0) = 1/(1+K) = ${meta.dcGain.toFixed(3)} ｜ 外围 → 0`
+  });
+  drawSpectrumSurface3D(surfCanvases[2],surfF,M,view,{
+   warnSpikes:meta.fPeak>meta.dcF*2.2,
+   badge1:`复原谱峰值 |F̂|_max = ${meta.fPeak.toExponential(2)}`,
+   badge2:meta.K<1e-6?'K 过小逼近直接逆滤波，高频噪声环突起':meta.K>=1?'K 过大同时压低直流与全谱，画面整体变暗':'中频适度抬升去模糊，外围高频平滑归零'
+  });
+ }
+
+ bindSyncSurfaceOrbit(surfCanvases,view,drawSurfaces);
+
+ function update(){
+  const k=num(r,'wk-kturb'),sigma=num(r,'wk-noise'),logK=num(r,'wk-logk'),K=10**logK;
+  ensureObservation(k,sigma);
+  const Wg=new Float64Array(N),fr=new Float64Array(N),fi=new Float64Array(N);
+  let wMax=0,fPeak=0;
+  for(let i=0;i<N;i++){
+   const h=H[i],w=h/(h*h+K);
+   Wg[i]=w;if(w>wMax)wMax=w;
+   fr[i]=Gr[i]*w;fi[i]=Gi[i]*w;
+   const fm=Math.hypot(fr[i],fi[i]);if(fm>fPeak)fPeak=fm;
+  }
+  const dcF=Math.hypot(fr[0],fi[0]),dcGain=1/(1+K);
+  surfW=downsampleSpectrum3D(Wg,null,n,M);
+  surfF=downsampleSpectrum3D(fr,fi,n,M);
+  meta={wMax,fPeak,dcF,dcGain,K};
+  drawSurfaces();
+
+  X.fft2(fr,fi,n,true);
+  let mse=0;
+  for(let i=0;i<N;i++)mse+=(fr[i]-im.gray[i])**2;
+  mse/=N;
+  const psnr=mse<1e-12?'∞':(10*Math.log10(255*255/mse)).toFixed(2);
+  paint(g(r,'wk-orig'),im.gray,n,n);
+  paint(g(r,'wk-obs'),obs,n,n);
+  paint(g(r,'wk-out'),fr,n,n);
+  g(r,'wk-info').textContent=`当前参数：k = ${k.toFixed(4)}，噪声 σ = ${sigma}，K = 10^(${logK}) = ${K.toExponential(2)}；零频直流增益 1/(1+K) = ${dcGain.toFixed(3)}，中频最大放大倍数 W_max = ${wMax>=100?wMax.toExponential(2):wMax.toFixed(2)}；复原均方误差 MSE = ${mse>1e5?mse.toExponential(2):mse.toFixed(1)}，PSNR = ${psnr} dB。`;
+  finish(r,fr.slice(0,256));
  }
  onControls(r,update);update();
 };
@@ -522,9 +1105,150 @@ initializers['noise-residual-lab']=async section=>{
  pixelClick(g(r,'residual-in'),im,(x,y)=>{p={x,y};update();});onControls(r,update);update();
 };
 initializers['restoration-window-lab']=async section=>{
- const r=mount(section,`<div class="controls">${range('window-q','反谐波阶数 Q',-2,2,.5,1)}</div>${figure('window-in','含噪输入图：点击选择 3×3 窗口')}<div id="window-values" class="calc"></div><div id="window-results" class="result-strip"></div>`),im=await imageData('C5-023-01',256);let p={x:Math.floor(im.w/2),y:Math.floor(im.h/2)};
- function update(){const a=[];for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++)a.push(C.sample(im.gray,im.w,im.h,p.x+x,p.y+y));const mean=a.reduce((s,v)=>s+v,0)/9,Q=num(r,'window-q'),zero=a.includes(0),geo=zero?0:Math.exp(a.reduce((s,v)=>s+Math.log(v),0)/9),harm=zero?null:9/a.reduce((s,v)=>s+1/v,0),den=a.reduce((s,v)=>s+v**Q,0),numr=a.reduce((s,v)=>s+v**(Q+1),0),counter=(zero&&Q<0)||!den?null:numr/den,show=v=>v===null?'此窗口含零值无定义':v.toFixed(2);paint(g(r,'window-in'),im.gray,im.w,im.h,p);g(r,'window-values').textContent=`3×3 邻域样本：[${a.join(', ')}]（中心像素 g = ${a[4]}）｜算术均值 = (${a.join(' + ')}) / 9 = ${mean.toFixed(2)}｜反谐波（Q = ${Q}）：Σg^(Q+1) / Σg^Q = ${numr.toExponential(3)} / ${den.toExponential(3)} = ${show(counter)}。`;g(r,'window-results').textContent=`四类均值同窗对比 → 算术均值：${mean.toFixed(2)} ｜ 几何均值：${show(geo)} ｜ 谐波均值（Q = −1）：${show(harm)} ｜ 反谐波均值（Q = ${Q}）：${show(counter)}。`;finish(r,[mean,geo,harm||0,counter||0]);}
- pixelClick(g(r,'window-in'),im,(x,y)=>{p={x,y};update();});g(r,'window-in').classList.add('clickable');onControls(r,update);update();
+ const r=mount(section,
+  `<div class="controls" style="margin-bottom:14px">${
+   select('rw-source','含噪输入图像',[
+    ['ch3-2-circuit-pepper','受椒噪声污染的电路板（验证 Q > 0 去椒噪声，几何/谐波遇 0 塌成黑块）'],
+    ['ch3-2-circuit-salt','受盐噪声污染的电路板（验证谐波与 Q < 0 去盐噪声，Q > 0 放大亮块）'],
+    ['C5-023-01','受高斯随机噪声污染的人像（对比算术均值与几何均值）']
+   ],'ch3-2-circuit-pepper')
+  }</div>`+
+  `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:end;margin-bottom:14px">`+
+   figure('rw-in','含噪输入原图 g（点击选取 3×3 窗口）')+
+   figure('rw-arith','① 算术均值滤波（Q = 0）')+
+   figure('rw-geom','② 几何均值滤波')+
+   `<div aria-hidden="true"></div>`+
+   figure('rw-harm','③ 谐波均值滤波（Q = −1）')+
+   `<div style="display:flex;flex-direction:column;gap:6px;min-width:0">`+
+    `<div style="background:#f4f7f3;border:1px solid #d5e0da;border-radius:5px;padding:6px 10px">`+
+     `<label for="window-q" style="display:flex;justify-content:space-between;font-size:11.5px;font-weight:600;color:#1d4e49;margin-bottom:2px">`+
+      `<span>反谐波阶数 Q</span><output id="window-q-value">1.5</output>`+
+     `</label>`+
+     `<input id="window-q" type="range" min="-2" max="2" step="0.5" value="1.5" style="width:100%;margin:0">`+
+    `</div>`+
+    figure('rw-contra','④ 反谐波均值滤波（阶数 Q）')+
+   `</div>`+
+  `</div>`+
+  `<div id="window-values" class="calc"></div><div id="window-results" class="result-strip"></div>`
+ );
+
+ let curKey='',im=null,arithImg=null,geomImg=null,harmImg=null,p={x:80,y:80},serial=0;
+
+ function precomputeFixedMeans(gray,w,h){
+  const N=w*h;
+  const ar=new Float64Array(N),ge=new Float64Array(N),ha=new Float64Array(N);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   let s=0,logS=0,invS=0,hasZero=false;
+   for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+    const v=C.sample(gray,w,h,x+dx,y+dy);
+    s+=v;
+    if(v<=0.5)hasZero=true;
+    else{logS+=Math.log(v);invS+=1/v;}
+   }
+   const idx=y*w+x;
+   ar[idx]=s/9;
+   ge[idx]=hasZero?0:Math.exp(logS/9);
+   ha[idx]=hasZero?0:9/invS;
+  }
+  return {ar,ge,ha};
+ }
+
+ function computeContraharmonic(gray,w,h,Q){
+  if(Math.abs(Q)<1e-9)return Float64Array.from(arithImg);
+  const N=w*h,out=new Float64Array(N);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   let numS=0,denS=0,hasZero=false;
+   for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+    const v=C.sample(gray,w,h,x+dx,y+dy);
+    if(v<=0.5){
+     hasZero=true;
+     if(Q>0){/* 0^Q = 0, contributes 0 */}
+    }else{
+     const vq=Math.pow(v,Q);
+     denS+=vq;numS+=vq*v;
+    }
+   }
+   const idx=y*w+x;
+   out[idx]=(hasZero&&Q<0)?0:(denS>1e-12?C.clamp(numS/denS,0,255):0);
+  }
+  return out;
+ }
+
+ function bindClick(cv){
+  cv.classList.add('clickable');
+  cv.onclick=e=>{
+   if(!im)return;
+   const b=cv.getBoundingClientRect();
+   const scale=Math.min(b.width/im.w,b.height/im.h);
+   const ox=(b.width-scale*im.w)/2,oy=(b.height-scale*im.h)/2;
+   p={
+    x:C.clamp(Math.floor((e.clientX-b.left-ox)/scale),0,im.w-1),
+    y:C.clamp(Math.floor((e.clientY-b.top-oy)/scale),0,im.h-1)
+   };
+   renderCurrent();
+  };
+ }
+ for(const id of ['rw-in','rw-arith','rw-geom','rw-harm','rw-contra'])bindClick(g(r,id));
+
+ function renderCurrent(){
+  if(!im)return;
+  const Q=num(r,'window-q');
+  const qOut=g(r,'window-q-value');
+  if(qOut)qOut.textContent=(Q>0?'+':'')+Q.toFixed(1);
+  const contraImg=computeContraharmonic(im.gray,im.w,im.h,Q);
+
+  paint(g(r,'rw-in'),im.gray,im.w,im.h,p);
+  paint(g(r,'rw-arith'),arithImg,im.w,im.h,p);
+  paint(g(r,'rw-geom'),geomImg,im.w,im.h,p);
+  paint(g(r,'rw-harm'),harmImg,im.w,im.h,p);
+  paint(g(r,'rw-contra'),contraImg,im.w,im.h,p);
+
+  const a=[];
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)a.push(Math.round(C.sample(im.gray,im.w,im.h,p.x+dx,p.y+dy)));
+  const idx=p.y*im.w+p.x;
+  const mean=arithImg[idx],geo=geomImg[idx],harm=harmImg[idx],contra=contraImg[idx];
+  const hasZero=a.some(v=>v<=0);
+  const harmTxt=hasZero?'0.00（含 0 塌缩）':harm.toFixed(2);
+  const contraTxt=(hasZero&&Q<0)?'0.00（Q<0 遇 0 塌缩）':contra.toFixed(2);
+
+  g(r,'window-values').textContent=
+   `选中位置 (列 ${p.x}, 行 ${p.y}) 的 3×3 邻域样本：[${a.join(', ')}]（中心像素 g = ${a[4]}）`;
+  g(r,'window-results').textContent=
+   `同窗四类均值输出 → ① 算术均值：${mean.toFixed(2)} ｜ ② 几何均值：${geo.toFixed(2)}${hasZero?'（含 0 归零）':''} ｜ ③ 谐波均值：${harmTxt} ｜ ④ 反谐波均值 (Q = ${(Q>0?'+':'')+Q.toFixed(1)})：${contraTxt}。`;
+  finish(r,[mean,geo,harm,contra]);
+ }
+
+ async function updateSource(){
+  const run=++serial,srcKey=value(r,'rw-source');
+  if(srcKey!==curKey){
+   const loaded=await imageData(srcKey,200);
+   if(run!==serial)return;
+   curKey=srcKey;im=loaded;
+   const fixed=precomputeFixedMeans(im.gray,im.w,im.h);
+   arithImg=fixed.ar;geomImg=fixed.ge;harmImg=fixed.ha;
+   // Pick a default point right on a pepper/salt dot if available so 3x3 difference is vivid immediately!
+   let best={x:Math.floor(im.w*0.5),y:Math.floor(im.h*0.5)};
+   if(srcKey==='ch3-2-circuit-pepper'){
+    for(let y=20;y<im.h-20;y++)for(let x=20;x<im.w-20;x++){
+     if(im.gray[y*im.w+x]===0&&im.gray[y*im.w+x+1]>120){best={x,y};y=im.h;break;}
+    }
+    g(r,'window-q').value='1.5';
+   }else if(srcKey==='ch3-2-circuit-salt'){
+    for(let y=20;y<im.h-20;y++)for(let x=20;x<im.w-20;x++){
+     if(im.gray[y*im.w+x]>=250&&im.gray[y*im.w+x+1]<140){best={x,y};y=im.h;break;}
+    }
+    g(r,'window-q').value='-1.5';
+   }else{
+    g(r,'window-q').value='0';
+   }
+   p=best;
+  }
+  renderCurrent();
+ }
+
+ g(r,'rw-source').addEventListener('change',updateSource);
+ g(r,'window-q').addEventListener('input',renderCurrent);
+ await updateSource();
 };
 initializers['adaptive-local-lab']=async section=>{
  const r=mount(section,`<div class="controls">${range('adap-var','估计噪声方差 σ²_η',0,1500,25,350)}${select('adap-size','窗口大小',[['5','5×5'],['7','7×7']],'7')}</div><div class="image-triple">${figure('adap-in','含噪输入图 g（点击像素）')}${figure('adap-mean','固定算术均值 m_L（边缘变糊）')}${figure('adap-out','自适应局部降噪 f̂（平滑且保边）')}</div><div class="source-credit" id="adap-credit"></div><div id="adap-calc" class="calc"></div><div id="adap-info" class="result-strip"></div>`),im=await imageData('C5-023-01',256);let p={x:Math.floor(im.w*0.52),y:Math.floor(im.h*0.42)};

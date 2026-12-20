@@ -1934,5 +1934,57 @@
     "bytes": 276788,
     "sha256": "b1d758c5d1f61491224053eaa33e4e23bcb1295e7f11d609d8ce73ae0417aea2",
     "label": "卡尔曼滤波（含短暂遮挡的运动预测与带噪观测方差加权融合）与粒子滤波（运动传播、双峰似然打分与重采样）原理对照"
+  },
+  {
+    "id": "ch5-newsprint-car-moire",
+    "kind": "image",
+    "file": "ch5-newsprint-car-moire.png",
+    "mime": "image/png",
+    "format": "png",
+    "label": "报纸网点印刷汽车采样摩尔纹图像",
+    "width": 167,
+    "height": 245,
+    "bytes": 34759,
+    "sha256": "2b8d244ca5adc363237873fbd43795fb7f5448b82c3a35e9298fe63acd90145d"
+  },
+  {
+    "id": "ch5-church-moire",
+    "kind": "image",
+    "file": "ch5-church-moire.png",
+    "mime": "image/png",
+    "format": "png",
+    "label": "砖墙建筑实拍摩尔纹图像（砖缝周期结构与相机传感器混叠）",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Doopsgezinde_kerk_at_the_Ds._Veenweg_61_in_De_Knipe_(the_Netherlands),_with_heavy_moir%C3%A9_effect.png",
+    "source_name": "Wikimedia Commons (CC BY 4.0)",
+    "width": 250,
+    "height": 189,
+    "bytes": 33079,
+    "sha256": "098ffd2e7cedbc72aee3e8d695d56a43bad76eb016621c23b2fe671edd144670"
+  },
+  {
+    "id": "ch5-bentham-moire",
+    "kind": "image",
+    "file": "ch5-bentham-moire.png",
+    "mime": "image/png",
+    "format": "png",
+    "label": "雕版印刷肖像扫描摩尔纹图像",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Bentham_head_-_moire_-_desaturated_luminance.png",
+    "source_name": "Wikimedia Commons (Public Domain)",
+    "width": 384,
+    "height": 346,
+    "bytes": 99150,
+    "sha256": "608d937a88f5845e33a370f264bcf60591051dd2e2b150bb93d92e1c6bf1e3d2"
+  },
+  {
+    "id": "ch5-inverse-freq-3d",
+    "kind": "image",
+    "file": "ch5-inverse-freq-3d.png",
+    "mime": "image/png",
+    "format": "png",
+    "width": 2496,
+    "height": 784,
+    "bytes": 791054,
+    "sha256": "7c03e7c5597a83801fe044f7e25accad57acd156892011f786d9dee43e55d38c",
+    "label": "直接逆滤波频域崩解机理三维对照：(a) 退化图像频谱幅值 |G(u,v)|（中心直流峰 10⁷，四角存在非零浮点舍入残差）；(b) 湍流退化传递函数 H(u,v)（四角衰减至 10⁻²⁰）；(c) 直接逆滤波频谱 |G(u,v)/H(u,v)|（四角残差被极小分母反除暴涨至 10⁹ 量级）"
   }
 ]

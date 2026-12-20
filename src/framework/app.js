@@ -258,16 +258,45 @@ if(window.registerTransformsCompressionLabs)window.registerTransformsCompression
 if(window.registerStructureRevisionLabs)window.registerStructureRevisionLabs({initializers,C,imageData,paint,pixelClick,chart,select,range,figure,plot,credit,mount,onControls,g,value,num,fmt,ranges});
 if(window.registerFeaturesCvLabs)window.registerFeaturesCvLabs({initializers,C,imageData,paint,pixelClick,chart,select,range,figure,plot,credit,mount,onControls,g,value,num,fmt,ranges});
 
-const searchText=new Map(BOOK_PAGES.map(p=>[p.id,(p.title+' '+p.body().replace(/<[^>]+>/g,' ')).toLowerCase()]));
-function renderNav(){const q=($('#book-search').value||'').trim().toLowerCase(),link=p=>`<a href="#${p.id}" data-page="${p.id}"><span class="num">${p.num}</span><span>${p.title}</span></a>`;let found=0;$('#navigation').innerHTML=link(BOOK_PAGES[0])+COURSE_CHAPTERS.map(c=>{const pages=BOOK_PAGES.filter(p=>p.chapter===c.id&&(!q||searchText.get(p.id).includes(q)));found+=pages.length;if(!pages.length)return '';return `<details class="nav-chapter" ${q||c.id===(BOOK_PAGES.find(p=>p.id===state.page)?.chapter)?'open':''}><summary>${'第'+c.id+'章　'+c.title}</summary>${pages.map(link).join('')}</details>`;}).join('')+(q&&!found?'<p class="nav-empty">没有匹配的小节。</p>':'');$$('#navigation a').forEach(el=>{const active=el.dataset.page===state.page;el.classList.toggle('active',active);if(active)el.setAttribute('aria-current','page');});}
+const PAGE_ALIASES={'ch3-intro':'intro','ch3-1-intro':'intro','ch3-2-intro':'intro','ch4-1-intro':'ch4-intro','ch4-2-intro':'ch4-intro','ch10-1-intro':'ch10-intro','ch10-2-intro':'ch10-intro','ch11-intro':'ch11-1-intro','ch11-2-intro':'ch11-1-intro','ch11-3-intro':'ch11-1-intro','ch11-4-intro':'ch11-1-intro'};
+const searchText=new Map(BOOK_PAGES.map(p=>[p.id,(p.title+' '+(p.navTitle||'')+' '+p.body().replace(/<[^>]+>/g,' ')).toLowerCase()]));
+function renderNav(){
+ const q=($('#book-search').value||'').trim().toLowerCase();
+ const cur=BOOK_PAGES.find(p=>p.id===state.page);
+ const link=(p,cls='')=>`<a href="#${p.id}" data-page="${p.id}"${cls?` class="${cls}"`:''}><span class="num">${p.num}</span><span>${p.navTitle||p.title}</span></a>`;
+ let found=0;
+ const tree=window.COURSE_TREE||COURSE_CHAPTERS;
+ $('#navigation').innerHTML=link(BOOK_PAGES[0])+tree.map(c=>{
+  if(c.subchapters&&c.subchapters.length){
+   const introPages=BOOK_PAGES.filter(p=>p.chapter===c.id&&(!q||searchText.get(p.id).includes(q)));
+   const subHtml=c.subchapters.map(sc=>{
+    const sp=BOOK_PAGES.filter(p=>p.chapter===sc.id&&(!q||searchText.get(p.id).includes(q)));
+    found+=sp.length;
+    if(!sp.length)return '';
+    const subOpen=q||cur?.chapter===sc.id;
+    return `<details class="nav-subchapter" ${subOpen?'open':''}><summary>${'第'+sc.id+'章　'+sc.title}</summary><div class="nav-sublist">${sp.map(p=>link(p)).join('')}</div></details>`;
+   }).filter(Boolean).join('');
+   found+=introPages.length;
+   if(!introPages.length&&!subHtml)return '';
+   const topOpen=q||cur?.rootChapter===c.id;
+   return `<details class="nav-chapter is-branched" ${topOpen?'open':''}><summary>${'第'+c.id+'章　'+c.title}</summary><div class="nav-branch-body">${introPages.map(p=>link(p,'nav-intro-link')).join('')}${subHtml}</div></details>`;
+  }
+  const pages=BOOK_PAGES.filter(p=>p.chapter===c.id&&(!q||searchText.get(p.id).includes(q)));
+  found+=pages.length;
+  if(!pages.length)return '';
+  const topOpen=q||cur?.rootChapter===c.id||cur?.chapter===c.id;
+  return `<details class="nav-chapter" ${topOpen?'open':''}><summary>${'第'+c.id+'章　'+c.title}</summary>${pages.map(p=>link(p,String(p.num).endsWith('.0')?'nav-intro-link':'')).join('')}</details>`;
+ }).join('')+(q&&!found?'<p class="nav-empty">没有匹配的小节。</p>':'');
+ $$('#navigation a').forEach(el=>{const active=el.dataset.page===state.page;el.classList.toggle('active',active);if(active)el.setAttribute('aria-current','page');});
+}
 function bindQuizzes(root){$$('[data-quiz]',root).forEach(section=>{const answer=Number(section.dataset.answer),explain=$('template',section).innerHTML;$$('[data-choice]',section).forEach(button=>button.onclick=()=>{const correct=Number(button.dataset.choice)===answer,out=$('.quiz-feedback',section);out.innerHTML=(correct?'判断正确。':'再想一想。')+explain;out.className='quiz-feedback visible'+(correct?'':' wrong');$$('button',section).forEach(b=>b.setAttribute('aria-pressed',String(b===button)));math(out);});});}
 
 async function renderPage(){
  const gen=++state.generation;state.ready=false;
- const id=location.hash.slice(1)||'course',page=BOOK_PAGES.find(p=>p.id===id)||BOOK_PAGES[0],i=BOOK_PAGES.indexOf(page);
+ const rawId=location.hash.slice(1)||'course',id=PAGE_ALIASES[rawId]||rawId,page=BOOK_PAGES.find(p=>p.id===id)||BOOK_PAGES[0],i=BOOK_PAGES.indexOf(page);
  state.page=page.id;document.body.classList.remove('menu-open');$('#menu').setAttribute('aria-expanded','false');
  $('#breadcrumb').textContent=page.title;document.title=page.title+' · 数字图像处理';
- $$('nav a').forEach(el=>{const active=el.dataset.page===page.id;el.classList.toggle('active',active);if(active){el.setAttribute('aria-current','page');const parent=el.closest('details');if(parent)parent.open=true;}else el.removeAttribute('aria-current');});
+ $$('nav a').forEach(el=>{const active=el.dataset.page===page.id;el.classList.toggle('active',active);if(active){el.setAttribute('aria-current','page');for(let d=el.closest('details');d;d=d.parentElement?.closest('details'))d.open=true;}else el.removeAttribute('aria-current');});
  const main=$('#main');
  main.innerHTML=(page.id==='course'?'':`<div class="page-header"><div class="eyebrow">${page.group} · ${page.num}</div><h1>${page.title}</h1><div class="source-line"><span>${page.source}</span></div></div>`)+page.body()+`<div class="page-turn">${i>0?`<a href="#${BOOK_PAGES[i-1].id}"><small>← 上一节</small><strong>${BOOK_PAGES[i-1].title}</strong></a>`:'<span></span>'}${i<BOOK_PAGES.length-1?`<a href="#${BOOK_PAGES[i+1].id}"><small>下一节 →</small><strong>${BOOK_PAGES[i+1].title}</strong></a>`:''}</div>`;
  hydrate(main);bindQuizzes(main);bindExercises(main);window.scrollTo({top:0,behavior:'instant'});

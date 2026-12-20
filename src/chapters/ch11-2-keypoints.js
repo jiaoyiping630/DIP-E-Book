@@ -1,68 +1,8 @@
 /* 第 11-2 章：关键点检测与描述 */
 'use strict';
 
-cp('11-2','0','ch11-2-intro','关键点检测与描述导读','孔径问题与角点定位 · FAST 与 Harris 检测 · BRIEF、LBP 二值对比描述 · SIFT 尺度旋转不变描述',reading(H`
-<p data-block-id="b-ch11-2-intro-lead">第 11-1 章的链码、傅里叶描述子和区域矩都有一个隐含前提：<strong>目标已经被完整、干净地分割成了独立的前景掩膜</strong>。然而在自动驾驶、无人机航拍拼接、增强现实（AR）定位以及日常自然场景识别中，这个前提几乎总会被打破——不同视角下同一栋建筑一半被树木遮挡、背景杂乱相连、光照深浅剧变，根本不可能在两幅图里分割出完全一致的闭合轮廓！</p>
-<p data-block-id="b-ch11-2-intro-p1">现代计算机视觉化解这一困局的核心范式是<strong>局部特征（Local Features）</strong>：放弃分割整件物体，改在灰度图像上直接寻找一批<strong>局部结构高度独特、换个视角或亮度依然能被重复精准定位的“视觉锚点”</strong>，称为<strong>关键点（Keypoints / 兴趣点）</strong>，再围绕每个关键点的小邻域提取一张抗干扰的数字身份证——<strong>局部描述子（Local Descriptor）</strong>。</p>
-
-<figure data-block-id="b-ch11-2-intro-svg" data-block-kind="object" class="reading-figure">
-<svg viewBox="0 0 740 166" style="width:100%;max-width:730px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="第11-2章关键点检测与局部描述三节递进结构">
-  <defs><marker id="kp-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M1 1L9 5L1 9Z" fill="#176d67"/></marker></defs>
-  <g font-family="Segoe UI, Microsoft YaHei, sans-serif" text-anchor="middle">
-    <rect x="16" y="20" width="220" height="126" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.6"/>
-    <text x="126" y="44" font-size="12.5" font-weight="700" fill="#176d67">11-2.1 关键点检测（找锚点）</text>
-    <line x1="30" y1="55" x2="222" y2="55" stroke="#cde0d9"/>
-    <text x="126" y="77" font-size="10.8" fill="#223e37">突破平坦区与直边“孔径歧义”</text>
-    <text x="126" y="98" font-size="11" font-weight="600" fill="#176d67">FAST：16 点圆周连续 9 点亮/暗弧</text>
-    <text x="126" y="118" font-size="11" font-weight="600" fill="#176d67">Harris：结构张量 M 双大特征值</text>
-    <text x="126" y="136" font-size="10" fill="#526e66">输出：可重复定位的角点坐标 (x, y)</text>
-
-    <line x1="240" y1="83" x2="262" y2="83" stroke="#176d67" stroke-width="2" marker-end="url(#kp-arr)"/>
-
-    <rect x="268" y="20" width="222" height="126" rx="7" fill="#f7f5ee" stroke="#7a6f48" stroke-width="1.5"/>
-    <text x="379" y="44" font-size="12.5" font-weight="700" fill="#574d2c">11-2.2 二值对比描述（轻量极速）</text>
-    <line x1="282" y1="55" x2="476" y2="55" stroke="#e2dcc8"/>
-    <text x="379" y="77" font-size="10.8" fill="#3d3722">像素相对大小比较 (&lt; / ≥) → 比特串</text>
-    <text x="379" y="98" font-size="11" font-weight="600" fill="#574d2c">BRIEF：平滑邻域随机点对比较</text>
-    <text x="379" y="118" font-size="11" font-weight="600" fill="#574d2c">LBP：周围邻域与中心像素比大小</text>
-    <text x="379" y="136" font-size="10" fill="#6b6347">天然抵御单调光照 · 汉明距离极速比对</text>
-
-    <line x1="494" y1="83" x2="516" y2="83" stroke="#176d67" stroke-width="2" marker-end="url(#kp-arr)"/>
-
-    <rect x="522" y="20" width="202" height="126" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.6"/>
-    <text x="623" y="44" font-size="12.5" font-weight="700" fill="#9c4c27">11-2.3 尺度旋转不变标杆</text>
-    <line x1="536" y1="55" x2="710" y2="55" stroke="#e6d5c8"/>
-    <text x="623" y="77" font-size="10.8" fill="#473226">应对大幅缩放、旋转与视角变化</text>
-    <text x="623" y="98" font-size="11" font-weight="600" fill="#9c4c27">SIFT：DoG 26 邻域尺度空间极值</text>
-    <text x="623" y="118" font-size="11" font-weight="600" fill="#9c4c27">36 柱梯度定主方向 + 4×4×8 描述</text>
-    <text x="623" y="136" font-size="10" fill="#78533f">输出：128 维归一化浮点特征向量</text>
-  </g>
-</svg>
-<figcaption>第 11-2 章递进脉络：先由 FAST / Harris 锁定角点位置，再用轻量二值对比（BRIEF / LBP）或多尺度梯度统计（SIFT）构建局部描述子</figcaption>
-</figure>
-
-<h2 data-block-id="b-ch11-2-intro-roadmap">全章三节的设计逻辑</h2>
-<p data-block-id="b-ch11-2-intro-p2"><a href="#keypoints">11-2.1 节（角点检测：FAST 与 Harris）</a>首先回答“什么样的点最值得抓”：避开无特征的平坦区和存在切向滑动歧义的直线边缘，锁定两个正交方向灰度均剧烈变化的<strong>角点（Corner）</strong>——既讲不做导数、专攻实时视频的 16 点圆周连续弧测试法 <strong>FAST</strong>，也推导基于局部梯度结构张量 $M$ 特征值分解的经典标杆 <strong>Harris</strong>。</p>
-<p data-block-id="b-ch11-2-intro-p3"><a href="#binary-descriptors">11-2.2 节（二值对比描述子：BRIEF 与 LBP）</a>将底层哲学高度一致的两大轻量描述子放在一起对照：<strong>BRIEF</strong> 在平滑邻域内挑若干随机点对比较谁亮谁暗，<strong>LBP（局部二值模式）</strong>则将周围环状邻居逐一与中心像素比大小——两者都把易受曝光影响的绝对灰度化作了<strong>对单调光照变化天然免疫的二进制比特</strong>！最后，<a href="#sift-features">11-2.3 节（多尺度旋转不变特征：SIFT 与 SURF*）</a>攻克相机拉远拉近与任意旋转的挑战，完整拆解 SIFT 的 DoG 金字塔 26 邻域极值、梯度主方向对齐与 128 维描述子闭环，并在节末拓展介绍利用多尺度方框核与积分图实现大幅提速的 <strong>SURF*</strong>。</p>
-
-<h2 data-block-id="b-ch11-2-intro-goals">本章核心掌握目标</h2>
-<ul>
-  <li data-block-id="b-ch11-2-goal-1">理解局部窗口的“孔径问题”，掌握 FAST-9 圆周连续亮/暗弧判据与四正交点预筛加速机制。</li>
-  <li data-block-id="b-ch11-2-goal-2">掌握 Harris 结构张量 $M$ 的构造（明确窗口加权求和 $\sum w(x,y)$ 不可省略的原因）、两特征值 $(\lambda_1, \lambda_2)$ 与平坦区/边缘/角点的对应关系，以及响应函数 $R = \det M - k(\operatorname{tr} M)^2$ 的几何不变性。</li>
-  <li data-block-id="b-ch11-2-goal-3">理解 BRIEF 与 LBP“以灰度大小关系代替绝对灰度”的抗光照本质，掌握汉明距离计算、ORB 灰度质心转向与旋转不变 LBP 循环最小移位原理。</li>
-  <li data-block-id="b-ch11-2-goal-4">掌握 SIFT 四大核心步骤，能准确解释其尺度不变性（DoG 多尺度极值）、旋转不变性（局部梯度主方向旋转对齐）和光照鲁棒性（$L_2$ 归一化与截断）的来源。</li>
-</ul>
-
-<h2 data-block-id="b-ch11-2-qp-heading">要点速览</h2>
-<ul class="quick-points" data-block-id="b-ch11-2-qp-list">
-  <li><strong>FAST 与 Harris 角点判据</strong>：FAST 检查半径 $3$ 的 $16$ 像素圆周上是否存在连续 $9$ 个像素同时亮于 $I_p + t$ 或同时暗于 $I_p - t$；Harris 考察局部结构张量 $M$ 的特征值 $\lambda_1, \lambda_2$——<strong>均小为平坦区、一大一小为边缘（$R \lt 0$）、两者均大且相当为角点（$R \gg 0$）</strong>；Harris 具备旋转不变性但<strong>不具备尺度不变性</strong>。<a class="qp-ref" href="#keypoints">11-2.1 节</a></li>
-  <li><strong>BRIEF 与 LBP 的共性与差异</strong>：两者均利用邻域像素<strong>相对大小关系（$\lt$ / $\ge$）</strong>生成二进制码，对严格单调的亮度变换天然不变；BRIEF 用随机点对拼长位串并以异或<strong>汉明距离</strong>极速匹配关键点（配合 ORB 灰度质心主方向可获旋转不变性），LBP 以中心像素阈值化环状邻居编码微纹理（单个 LBP 码属类别符号，通常统计区域<strong>LBP 直方图</strong>作特征）。<a class="qp-ref" href="#binary-descriptors">11-2.2 节</a></li>
-  <li><strong>SIFT 尺度与旋转不变闭环</strong>：若每组（Octave）需检测 $S$ 个有效尺度的三维极值，须构建 <strong>$S+2$ 层 DoG 图像与 $S+3$ 层高斯模糊图像</strong>；关键点在同层 $8$ 邻域加相邻两尺度层各 $9$ 邻域共 <strong>$26$ 个邻居</strong>中取极值，经主方向旋转对齐后在 $4\times 4$ 子块各统计 $8$ 方向梯度直方图，拼成 <strong>$128$ 维</strong>归一化向量。<a class="qp-ref" href="#sift-features">11-2.3 节</a></li>
-</ul>
-`));
-
 cp('11-2','1','keypoints','角点检测：FAST 与 Harris','局部孔径问题 · FAST 16 点圆周连续弧 · Harris 结构张量特征值判据',reading(H`
-<p data-block-id="ch11-4-hook">什么样的局部像素块最适合充当跨视角定位的“锚点”？想象你透过一个很小的圆形窥视孔观察一张建筑照片，会遇到三种截然不同的情形：① 窥视孔落在<strong>平坦的天空或白墙</strong>上，往任何方向挪动几像素画面都毫无变化，完全无法定位；② 落在<strong>笔直的屋檐边缘</strong>上，垂直跨过屋檐时明暗骤变，但<strong>顺着屋檐延伸方向滑动</strong>时孔内图案依然一成不变（这就是视觉中著名的<strong>“孔径问题 Aperture Problem”</strong>）；③ 唯有当窥视孔恰好罩住<strong>屋角拐点（Corner）或孤立斑点</strong>时，窗口无论朝哪个方向轻轻偏离都会引发剧烈的灰度变化，从而在二维平面上把坐标死死锁住！围绕这一直觉，本节介绍工程中最经典的两类角点检测器：追求极致速度的 <strong>FAST</strong> 与奠定微分几何判据的 <strong>Harris</strong>。</p>
+<p data-block-id="ch11-4-hook">什么样的局部像素块最适合充当跨视角定位的“锚点”？想象你透过一个很小的圆形窥视孔观察一张建筑照片，会遇到三种截然不同的情形：① 窥视孔落在<strong>平坦的天空或白墙</strong>上，往任何方向挪动几像素画面都毫无变化，完全无法定位；② 落在<strong>笔直的屋檐边缘</strong>上，垂直跨过屋檐时明暗骤变，但<strong>顺着屋檐延伸方向滑动</strong>时孔内图案依然一成不变（这就是视觉中著名的<strong>“孔径问题 Aperture Problem”</strong>）；③ 唯有当窥视孔恰好罩住<strong>屋角拐点（Corner）或孤立斑点</strong>时，窗口无论朝哪个方向轻轻偏离都会引发显著的灰度变化，从而在二维平面上把坐标唯一锁定！围绕这一直觉，本节介绍工程中最经典的两类角点检测器：追求极致速度的 <strong>FAST</strong> 与奠定微分几何判据的 <strong>Harris</strong>。</p>
 
 <h2 data-block-id="b-4a98f5a258e54348">1. FAST 角点检测：16 点离散圆周上的连续亮暗弧</h2>
 <p data-block-id="b-30ce61dad90b4366">在无人机视觉里程计（SLAM）或手机实时增强现实中，每秒钟要处理几十帧高清画面，连全图求导数卷积都嫌奢侈。Rosten 与 Drummond（2006）提出的 <strong>FAST（Features from Accelerated Segment Test）</strong>干脆不做任何导数运算，只以候选像素 $p$（灰度记为 $I_p$）为圆心，直接查看半径为 $3$ 的 Bresenham 离散圆周上顺时针排列的 <strong>16 个像素</strong>：</p>
@@ -162,7 +102,7 @@ ${cf('b-ch11-2-brief-lbp-fig','ch11-2-brief-vs-lbp','BRIEF 与 LBP 的底层共�
   ${formula('b-ch11-2-brief-eq',H`\tau(\mathbf{p}_i, \mathbf{q}_i) = \begin{cases} 1, & I(\mathbf{p}_i) \lt I(\mathbf{q}_i) \\ 0, & I(\mathbf{p}_i) \ge I(\mathbf{q}_i) \end{cases},\qquad f_n = \sum_{i=1}^{n} 2^{i-1}\tau(\mathbf{p}_i, \mathbf{q}_i)`)}
   $256$ 对点只占短短 $32$ 个字节（不到 128 维浮点 SIFT 内存的十六分之一）！</li>
   <li><strong>异或汉明距离极速比对与 ORB 旋转补偿</strong>：比较两串等长二进制位串有多相似，根本无需浮点乘加，只需做一次<strong>按位异或（<code>XOR</code>）再统计结果中 <code>1</code> 的个数</strong>——即<strong>汉明距离（Hamming Distance）</strong>（例如 <code>10110010</code> 与 <code>10100011</code> 仅有第 4、第 8 位不同，汉明距离为 $2$，现代 CPU 一条 <code>POPCNT</code> 硬件指令即可算完，比欧氏距离快一个数量级以上）。<br>
-  <strong>注意原始 BRIEF 的软肋与改进</strong>：由于采样点对 $(\mathbf{p}_i, \mathbf{q}_i)$ 的坐标偏移是写死的，相机平面旋转超过十几度后点对就会转错位置！著名的 <strong>ORB（Oriented FAST and Rotated BRIEF，Rublee 等 2011）</strong>恰好借用了我们在 <a href="#region-features">11-1.3 节</a>刚学过的<strong>灰度质心</strong>：在关键点圆形邻域内算出灰度加权质心 $\mathbf{C} = (m_{10}/m_{00},\, m_{01}/m_{00})$，将关键点中心指向灰度质心的角度 $\theta = \operatorname{atan2}(m_{01}, m_{10})$ 定为主方向（上图 a 黄色箭头），先把采样点对模板旋转 $\theta$ 角再做灰度比较，几乎零额外成本就为 BRIEF 补上了旋转不变性！</li>
+  <strong>注意原始 BRIEF 的软肋与改进</strong>：由于采样点对 $(\mathbf{p}_i, \mathbf{q}_i)$ 的坐标偏移是预先固定的，相机平面旋转超过十几度后点对就会转错位置！著名的 <strong>ORB（Oriented FAST and Rotated BRIEF，Rublee 等 2011）</strong>恰好借用了我们在 <a href="#region-features">11-1.3 节</a>刚学过的<strong>灰度质心</strong>：在关键点圆形邻域内算出灰度加权质心 $\mathbf{C} = (m_{10}/m_{00},\, m_{01}/m_{00})$，将关键点中心指向灰度质心的角度 $\theta = \operatorname{atan2}(m_{01}, m_{10})$ 定为主方向（上图 a 黄色箭头），先把采样点对模板旋转 $\theta$ 角再做灰度比较，几乎零额外成本就为 BRIEF 补上了旋转不变性！</li>
 </ol>
 <p data-block-id="b-second-descriptor-example">先在下方建筑双图实验中点击左图角点，对比右图真实平移对应点与旁边另一扇重复窗户的 8 位简化 BRIEF 位串及汉明距离：</p>
 ${lab('descriptor-compare-lab','同源双图的描述与对应','在左图选择参考位置，对比右图真实平移对应与邻近重复窗户候选点的八位二值描述、汉明距离及位置误差。')}

@@ -1,25 +1,59 @@
 /* 全书章节编写共用标准组件宏与注册表 */
 'use strict';
 const H = String.raw;
-const COURSE_CHAPTERS = [
-  ['1','绪论'],
-  ['2','数字图像基础'],
-  ['3-1','灰度变换'],
-  ['3-2','空间滤波'],
-  ['4-1','频率域理论基础'],
-  ['4-2','图像的频率域滤波'],
-  ['5','图像复原与重建'],
-  ['6','彩色图像处理'],
-  ['7','小波与其他图像变换'],
-  ['8','图像压缩与数字水印'],
-  ['9','形态学运算'],
-  ['10-1','点、线与边缘'],
-  ['10-2','区域分割'],
-  ['11-1','边界、轮廓与形状'],
-  ['11-2','关键点检测与描述'],
-  ['11-3','图像全局特征'],
-  ['11-4','特征匹配']
-].map(([id, title]) => ({id, title}));
+const COURSE_TREE = [
+  { id: '1', title: '绪论' },
+  { id: '2', title: '数字图像基础' },
+  {
+    id: '3',
+    title: '灰度变换与空间滤波',
+    subchapters: [
+      { id: '3-1', title: '灰度变换' },
+      { id: '3-2', title: '空间滤波' }
+    ]
+  },
+  {
+    id: '4',
+    title: '频率域滤波',
+    subchapters: [
+      { id: '4-1', title: '频率域理论基础' },
+      { id: '4-2', title: '图像的频率域滤波' }
+    ]
+  },
+  { id: '5', title: '图像复原与重建' },
+  { id: '6', title: '彩色图像处理' },
+  { id: '7', title: '小波与其他图像变换' },
+  { id: '8', title: '图像压缩与数字水印' },
+  { id: '9', title: '形态学运算' },
+  {
+    id: '10',
+    title: '图像分割',
+    subchapters: [
+      { id: '10-1', title: '点、线与边缘' },
+      { id: '10-2', title: '区域分割' }
+    ]
+  },
+  {
+    id: '11',
+    title: '特征提取与匹配',
+    subchapters: [
+      { id: '11-1', title: '边界、轮廓与形状' },
+      { id: '11-2', title: '关键点检测与描述' },
+      { id: '11-3', title: '图像全局特征' },
+      { id: '11-4', title: '特征匹配' }
+    ]
+  }
+];
+
+const COURSE_CHAPTERS = [];
+for (const c of COURSE_TREE) {
+  COURSE_CHAPTERS.push({ id: c.id, title: c.title, rootId: c.id, rootTitle: c.title, isSub: false });
+  if (c.subchapters) {
+    for (const sc of c.subchapters) {
+      COURSE_CHAPTERS.push({ id: sc.id, title: sc.title, rootId: c.id, rootTitle: c.title, isSub: true });
+    }
+  }
+}
 
 const COURSE_NEW = [];
 let COURSE_OVERVIEW_FACTORY = null;
@@ -30,12 +64,18 @@ function registerOverview(factory) {
 }
 
 function cp(ch, num, id, title, source, body) {
+  const meta = COURSE_CHAPTERS.find(c => c.id === ch);
+  const isIntro = String(num) === '0';
   COURSE_NEW.push({
     chapter: ch,
+    rootChapter: meta ? meta.rootId : ch,
     id,
     num: ch + '.' + num,
     title,
-    group: '第' + ch + '章 · ' + COURSE_CHAPTERS.find(c => c.id === ch).title,
+    navTitle: isIntro ? '章节导读' : title,
+    group: meta && meta.isSub
+      ? `第${meta.rootId}章 ${meta.rootTitle} · 第${meta.id}章 ${meta.title}`
+      : `第${ch}章 · ${meta ? meta.title : ''}`,
     source,
     body: () => body
   });

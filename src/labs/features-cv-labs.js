@@ -1480,7 +1480,7 @@ window.registerFeaturesCvLabs = function(A) {
     stdPath:   [{e: 1, rev: false}, {e: 5, rev: false}, {e: 4, rev: true}, {e: 3, rev: false}, {e: 6, rev: false}],
     naiveDead: [0, 2, 4],
     naivePath: [],
-    note: '<strong>步骤 3 / 4（反向边大显身手：$s \\to v_2 \\to v_4 \\dashrightarrow v_1 \\to v_3 \\to t$，瓶颈 $\\Delta = 1$）</strong>：<strong>右图朴素基线</strong>沿 $s\\!\\to\\!v_2\\!\\to\\!v_4$ 走到 $v_4$ 后无路可去，<strong>提前卡死在次优流量 $4$</strong>！而<strong>左图 Ford–Fulkerson</strong> 顺着反向边 $v_4 \\dashrightarrow v_1$ 退回 $1$ 单位流量（把 $v_1\\!\\to\\!v_4$ 从 $3/4$ 退为 $2/4$，腾出 $v_4\\!\\to\\!t$ 的 $1$ 个名额交给 $v_2$，同时把 $v_1$ 省下的 $1$ 单位水改道送往 $v_1\\!\\to\\!v_3\\!\\to\\!t$），总流量成功攀升至 <strong>$5$</strong>！'
+    note: '<strong>步骤 3 / 4（反向边退流改道：$s \\to v_2 \\to v_4 \\dashrightarrow v_1 \\to v_3 \\to t$，瓶颈 $\\Delta = 1$）</strong>：<strong>右图朴素基线</strong>沿 $s\\!\\to\\!v_2\\!\\to\\!v_4$ 走到 $v_4$ 后无路可去，<strong>提前卡死在次优流量 $4$</strong>！而<strong>左图 Ford–Fulkerson</strong> 顺着反向边 $v_4 \\dashrightarrow v_1$ 退回 $1$ 单位流量（把 $v_1\\!\\to\\!v_4$ 从 $3/4$ 退为 $2/4$，腾出 $v_4\\!\\to\\!t$ 的 $1$ 个名额交给 $v_2$，同时把 $v_1$ 省下的 $1$ 单位水改道送往 $v_1\\!\\to\\!v_3\\!\\to\\!t$），总流量成功攀升至 <strong>$5$</strong>！'
    },
    {
     stdFlows:   [4, 1, 0, 2, 2, 1, 2, 3],
@@ -1495,10 +1495,10 @@ window.registerFeaturesCvLabs = function(A) {
 
   let curStep = 0;
   const root = mount(section,
-   `<div class="controls">` +
-    `<div class="control" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">` +
-     `<button type="button" id="ff-prev">◀ 上一步</button>` +
-     `<button type="button" id="ff-next" class="primary">下一步 ▶</button>` +
+   `<div class="controls" style="align-items:flex-end;gap:12px">` +
+    `<div style="display:flex;flex-direction:row;gap:8px;align-items:center;flex-wrap:nowrap">` +
+     `<button type="button" id="ff-prev" style="white-space:nowrap">◀ 上一步</button>` +
+     `<button type="button" id="ff-next" class="primary" style="white-space:nowrap">下一步 ▶</button>` +
     `</div>` +
     select('ff-step', '当前推演步骤', [
      ['0', '步骤 0：初始管网（总流量 0 vs 0）'],

@@ -1,72 +1,76 @@
 /* 第 10-1 章：点、线与边缘 */
 'use strict';
 
-cp('10-1','0','ch10-intro','点、线与边缘导读','图像分割的不连续性路线 · 孤立点、细线与罗盘算子 · 一阶梯度与 Canny 算法 · 二阶 LoG/DoG · Hough 边缘连接',reading(H`
-<p data-block-id="b-ch10-intro-lead">回顾第 2 章到第 9 章，无论是空间滤波、频域复原还是灰度顶帽校正，算法的输入是一幅图像，输出依然是一幅图像（属于低层图像处理）；从<strong>图像分割（Image Segmentation）</strong>开始，我们正式跨入“把像素变成对象”的中层视觉阶段——将整幅图像区域 $R$ 划分为若干互不重叠、各自连通的子区域 $R_1, R_2, \ldots, R_n$，明确回答“目标在哪里、轮廓到哪里为止”。</p>
-<p data-block-id="b-ch10-intro-cues">计算机切分图像依靠两条互补的天然视觉线索：<strong>第 10-1 章（点、线与边缘）</strong>沿着<strong>“灰度的不连续性”</strong>出发，先抓出物体交界处灰度剧烈突变的点、线与边缘，再把零散边缘点连接成几何轮廓；下一章<strong>第 10-2 章（区域分割）</strong>则沿着<strong>“灰度与特征的相似性”</strong>直接把同质像素聚合成片。本章四个小节环环相扣，走通“局部微分检出突变 $\to$ 参数空间投票连成整体”的完整链条：</p>
+cp('10','0','ch10-intro','图像分割导读','第10-1章不连续性路线（点、线、边缘与Hough） · 第10-2章相似性路线（阈值、分水岭、生长、聚类与图割*）',reading(H`
+<p data-block-id="b-ch10-intro-lead">回顾第 2 章到第 9 章，无论是空间滤波、频域复原还是形态学顶帽校正，算法的输入是一幅图像，输出依然是一幅图像（属于低层图像处理）；从<strong>图像分割（Image Segmentation）</strong>开始，我们正式跨入“把像素变成对象”的中层视觉阶段——将整幅图像区域 $R$ 划分为若干互不重叠、各自连通的子区域 $R_1, R_2, \ldots, R_n$，明确回答“目标在哪里、边界到哪里为止”。人类视觉与经典算法切分图像，依靠的都是<strong>“灰度的不连续性”</strong>与<strong>“灰度及特征的相似性”</strong>两条互补线索，这也构成了本章上下两个分支：</p>
 
 <figure data-block-id="b-ch10-intro-svg" data-block-kind="object" class="reading-figure">
-<svg viewBox="0 0 740 162" style="width:100%;max-width:730px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="第10-1章点线与边缘检测四节递进流程图">
+<svg viewBox="0 0 750 236" style="width:100%;max-width:740px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="第10章图像分割双分支体系总览图">
   <defs>
-    <marker id="ch101-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+    <marker id="ch10u-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M1 1L9 5L1 9Z" fill="#176d67"/>
+    </marker>
+    <marker id="ch10u-arro" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M1 1L9 5L1 9Z" fill="#a8592e"/>
     </marker>
   </defs>
   <g font-family="Segoe UI, Microsoft YaHei, sans-serif" text-anchor="middle">
-    <rect x="14" y="24" width="162" height="114" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.5"/>
-    <text x="95" y="48" font-size="12.2" font-weight="700" fill="#176d67">10-1.1 孤立点与线检测</text>
-    <line x1="26" y1="58" x2="164" y2="58" stroke="#cde0d9"/>
-    <text x="95" y="79" font-size="10.6" fill="#223e37">一二阶导数剖面分工</text>
-    <text x="95" y="98" font-size="10.6" fill="#223e37">拉普拉斯点核 · 四方向线核</text>
-    <text x="95" y="117" font-size="10.4" fill="#466960">argmax 分色 · 罗盘算子*</text>
+    <!-- Top Branch: 10-1 Discontinuity -->
+    <rect x="14" y="14" width="198" height="88" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.7"/>
+    <text x="113" y="39" font-size="12.8" font-weight="700" fill="#176d67">第 10-1 章 · 点、线与边缘</text>
+    <text x="113" y="59" font-size="10.8" fill="#223e37">线索一：灰度的不连续性</text>
+    <text x="113" y="77" font-size="10.1" fill="#466960">找交界处的灰度剧烈突变</text>
+    <text x="113" y="92" font-size="10.1" fill="#466960">再将断续边缘点连成几何轮廓</text>
 
-    <path d="M176,81 L194,81" fill="none" stroke="#176d67" stroke-width="1.8" marker-end="url(#ch101-arr)"/>
+    <path d="M212,58 L232,58" fill="none" stroke="#176d67" stroke-width="1.7" marker-end="url(#ch10u-arr)"/>
 
-    <rect x="198" y="24" width="174" height="114" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.8"/>
-    <text x="285" y="48" font-size="12.2" font-weight="700" fill="#176d67">10-1.2 一阶边缘与 Canny</text>
-    <line x1="210" y1="58" x2="360" y2="58" stroke="#cde0d9"/>
-    <text x="285" y="79" font-size="10.6" fill="#223e37">Roberts / Prewitt / Sobel</text>
-    <text x="285" y="98" font-size="10.6" fill="#223e37">平滑 → 梯度 → NMS 细化</text>
-    <text x="285" y="117" font-size="10.6" font-weight="700" fill="#176d67">高低双阈值 8-连通滞后追踪</text>
+    <rect x="236" y="14" width="500" height="88" rx="7" fill="#ffffff" stroke="#bdd0c8" stroke-width="1.4"/>
+    <text x="486" y="36" font-size="11.5" font-weight="700" fill="#176d67">10-1.1 孤立点与四方向线核（附罗盘算子*） → 10-1.2 一阶梯度与 Canny 最优边缘</text>
+    <text x="486" y="56" font-size="10.6" fill="#2b4a43">Roberts / Prewitt / Sobel 梯度 → 高斯平滑 + 沿梯度方向 NMS 细化 + 双阈值滞后追踪</text>
+    <line x1="252" y1="67" x2="720" y2="67" stroke="#e2ece8"/>
+    <text x="486" y="87" font-size="11" fill="#223e37"><tspan font-weight="700">10-1.3 二阶边缘</tspan>：LoG 墨西哥草帽过零点与 DoG 近似 ｜ <tspan font-weight="700">10-1.4 边缘连接</tspan>：Hough 对偶投票</text>
 
-    <path d="M372,81 L390,81" fill="none" stroke="#176d67" stroke-width="1.8" marker-end="url(#ch101-arr)"/>
+    <!-- Bottom Branch: 10-2 Similarity -->
+    <rect x="14" y="120" width="198" height="102" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.7"/>
+    <text x="113" y="146" font-size="12.8" font-weight="700" fill="#9c4c27">第 10-2 章 · 区域分割</text>
+    <text x="113" y="166" font-size="10.8" fill="#473226">线索二：灰度与特征的相似性</text>
+    <text x="113" y="184" font-size="10.1" fill="#6f5344">依据直方图、连通性、多维聚类</text>
+    <text x="113" y="199" font-size="10.1" fill="#6f5344">或图能量直接聚合闭合前景区域</text>
 
-    <rect x="394" y="24" width="160" height="114" rx="7" fill="#f5f8f6" stroke="#5b877d" stroke-width="1.4"/>
-    <text x="474" y="48" font-size="12.2" font-weight="700" fill="#2c5d53">10-1.3 二阶 LoG 与 DoG</text>
-    <line x1="406" y1="58" x2="542" y2="58" stroke="#d5e2de"/>
-    <text x="474" y="79" font-size="10.6" fill="#223e37">Marr-Hildreth 先平滑后求导</text>
-    <text x="474" y="98" font-size="10.6" fill="#223e37">墨西哥草帽核与跨零门限</text>
-    <text x="474" y="117" font-size="10.4" fill="#466960">双高斯相减 DoG 高效逼近</text>
+    <path d="M212,171 L232,171" fill="none" stroke="#a8592e" stroke-width="1.7" marker-end="url(#ch10u-arro)"/>
 
-    <path d="M554,81 L572,81" fill="none" stroke="#176d67" stroke-width="1.8" marker-end="url(#ch101-arr)"/>
-
-    <rect x="576" y="24" width="150" height="114" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.6"/>
-    <text x="651" y="48" font-size="12.2" font-weight="700" fill="#9c4c27">10-1.4 Hough 变换</text>
-    <line x1="588" y1="58" x2="714" y2="58" stroke="#e6d5c8"/>
-    <text x="651" y="79" font-size="10.6" fill="#473226">斜截式点—线对偶直觉</text>
-    <text x="651" y="98" font-size="10.6" fill="#473226">极坐标法线式有界累加器</text>
-    <text x="651" y="117" font-size="10.4" fill="#6f5344">投票寻峰连接断裂共线点</text>
+    <rect x="236" y="120" width="500" height="102" rx="7" fill="#ffffff" stroke="#e2cfc0" stroke-width="1.4"/>
+    <text x="486" y="142" font-size="11.3" font-weight="700" fill="#9c4c27">10-2.1 全局/Otsu/局部自适应阈值 → 10-2.2 负距离地形与标记分水岭 → 10-2.3 生长与分裂合并</text>
+    <text x="486" y="161" font-size="10.5" fill="#5e4537">一维直方图类间方差最大化 · 粘连颗粒颈部筑坝切分 · 空间连通种子扩张与四叉树并集检验</text>
+    <line x1="252" y1="173" x2="720" y2="173" stroke="#eee2d8"/>
+    <text x="486" y="193" font-size="11" fill="#473226"><tspan font-weight="700" fill="#176d67">10-2.4 聚类分割</tspan>：K-means / SLIC 超像素 / MeanShift ｜ <tspan font-weight="700" fill="#27477a">10-2.5 图割分割 *</tspan>：s-t 最大流最小割与 GrabCut</text>
+    <text x="486" y="211" font-size="10.2" fill="#6b5a50">从单通道灰度延伸至多维颜色-空间特征空间与全局图论能量优化</text>
   </g>
 </svg>
-<figcaption>第 10-1 章四步脉络：从孤立点与方向细线核起步，掌握一阶梯度与 Canny 最优边缘、二阶零交叉定位，最终由 Hough 参数空间投票将断续边缘点连成几何直线</figcaption>
+<figcaption>第 10 章图像分割全貌：沿“不连续性”检出边界并连成几何轮廓（第 10-1 章），沿“相似性”直接聚合闭合连通区域（第 10-2 章）</figcaption>
 </figure>
 
-<h2 data-block-id="b-ch10-intro-story">全章四节各自解决什么痛点？</h2>
-<p data-block-id="b-ch10-intro-p1">在基于灰度不连续性的路线上，核心追求是<strong>“既要边缘定位准、线条细，又要抗噪声、不断裂”</strong>：<a href="#point-line">10-1.1 节</a>先对比一阶与二阶差分在台阶、斜坡和细线剖面上的响应分工，给出孤立点核、四方向细线检测核（配 <code>argmax</code> 主方向彩色编码）与八方向 Kirsch 罗盘算子；<a href="#edge-detectors">10-1.2 节</a>系统展开最核心的一阶梯度边缘检测（Roberts、Prewitt、Sobel），剖析为什么仅靠梯度加单一阈值难以兼顾细边缘与连续性，进而引出融合高斯降噪、非极大值抑制（NMS）单像素细化与高低双阈值滞后连接的 <strong>Canny 边缘检测算法</strong>；<a href="#log-dog">10-1.3 节</a>补充“先高斯平滑再找二阶过零点”的 <strong>Marr-Hildreth、LoG 与 DoG</strong> 二阶边缘体系；当树木遮挡或阴影使检出的边缘断成零散像素时，<a href="#hough">10-1.4 节</a>先通过斜截式 $y = kx + b$ 交互实验建立“点—线对偶”直觉，再过渡到有界的法线式 <strong>Hough 变换</strong>把共线边缘点重新连接成完整线段。</p>
+<h2 data-block-id="b-ch10-intro-story">两条分支路线各自解决什么工程问题？</h2>
+<p data-block-id="b-ch10-intro-p1"><strong>第一分支（第 10-1 章 点、线与边缘——基于不连续性）</strong>追求“边缘定位准、线条单像素细且不断裂”：<a href="#point-line">10-1.1 节</a>先厘清一阶与二阶导数在斜坡、台阶与细线剖面上的分工，给出孤立点核、四方向细线检测核与八方向 Kirsch 罗盘算子*；<a href="#edge-detectors">10-1.2 节</a>展开 Roberts、Prewitt、Sobel 一阶梯度检测，并引出融合高斯平滑、沿梯度方向非极大值抑制（NMS）与高低双阈值滞后连接的 <strong>Canny 边缘检测算法</strong>；<a href="#log-dog">10-1.3 节</a>介绍“先高斯平滑再找二阶零交叉”的 <strong>LoG 与 DoG</strong> 体系；面对遮挡或噪声打断的零散边缘点，<a href="#hough">10-1.4 节</a>通过斜截式与极坐标法线式 <strong>Hough 变换</strong>在参数空间投票寻峰，将共线点重新连成完整直线。</p>
+<p data-block-id="b-ch10-2-intro-p1"><strong>第二分支（第 10-2 章 区域分割——基于相似性与能量优化）</strong>直接输出封闭的目标区域掩膜：光照均匀时，<a href="#thresholding">10-2.1 节</a>的 <strong>Otsu 最大类间方差法</strong>仅凭直方图自动求全局最优阈值，遇到浓重阴影文档则改用<strong>局部自适应阈值</strong>；当多颗米粒或细胞彼此挨擦粘连时，<a href="#watershed">10-2.2 节</a>利用<strong>负距离变换与标记控制分水岭</strong>在粘连颈部精准筑坝切开；<a href="#region-growing">10-2.3 节</a>结合空间连通性实现种子<strong>区域生长与四叉树分裂合并</strong>；进一步面向彩色自然图像，<a href="#clustering-segmentation">10-2.4 节</a>在多维特征空间引入 <strong>K-means、SLIC 超像素与免设类别数 $K$ 的 MeanShift</strong>，<a href="#graph-segmentation">10-2.5 节</a>则以带权 $s$-$t$ 图的<strong>最大流—最小割（Graph Cut / GrabCut*）</strong>求取兼顾颜色似然与边界平滑的全局最优抠图。</p>
 
 <h2 data-block-id="b-ch10-intro-goals">本章核心掌握目标</h2>
 <ul>
-  <li data-block-id="b-ch10-goal-1">理解一阶与二阶导数在斜坡边缘、台阶边缘、孤立点与细线上的响应差异，掌握 Roberts、Prewitt、Sobel 一阶梯度算子的构造以及梯度幅值、法线方向的计算（明确梯度方向与边缘走向互相垂直）。</li>
-  <li data-block-id="b-ch10-goal-2">全面掌握 Canny 边缘检测的三条准则与完整四步流程（高斯平滑、梯度幅值与方向、沿梯度方向量化的非极大值抑制 NMS、高低双阈值 8-连通滞后连接）。</li>
-  <li data-block-id="b-ch10-goal-3">理解直线的斜截式对偶困境与极坐标法线参数化 $\rho = x\cos\theta + y\sin\theta$ 投票原理，了解 LoG 算子“先平滑抑噪、再借带门限零交叉定位”及 DoG 近似的思想。</li>
+  <li data-block-id="b-ch10-goal-1">理解一阶与二阶导数在斜坡、台阶、孤立点与细线上的响应差异，掌握 Roberts、Prewitt、Sobel 一阶梯度算子构造及梯度幅值与法线方向计算（明确梯度方向与边缘走向互相垂直）。</li>
+  <li data-block-id="b-ch10-goal-2">全面掌握 Canny 边缘检测的三条准则与完整四步流程（高斯平滑、梯度幅值与方向、沿梯度方向的非极大值抑制 NMS、高低双阈值 8-连通滞后连接）。</li>
+  <li data-block-id="b-ch10-goal-3">理解直线的斜截式对偶困境与极坐标法线式 $\rho = x\cos\theta + y\sin\theta$ Hough 投票原理，了解 LoG 零交叉边缘定位与 DoG 近似的思想。</li>
+  <li data-block-id="b-ch10-2-goal-1">掌握基础全局迭代阈值法与 Otsu 最大类间方差准则 $\sigma_B^2(T) = \omega_0\omega_1(\mu_0-\mu_1)^2$，理解强噪声、悬殊面积与非均匀光照下全局阈值失效的原因及平滑预处理、局部自适应阈值对策。</li>
+  <li data-block-id="b-ch10-2-goal-2">理解分水岭浸没水位上升时的筑坝条件、标记控制抑制过分割的原理，以及种子区域生长、四叉树分裂合并、聚类分割（K-means / SLIC / MeanShift）与 $s$-$t$ 图最小割的基本建模思想。</li>
 </ul>
 
 <h2 data-block-id="b-ch10-qp-heading">要点速览</h2>
 <ul class="quick-points" data-block-id="b-ch10-qp-list">
-  <li><strong>一阶梯度算子与先平滑原则</strong>：Roberts（$2\times 2$ 对角差分）、Prewitt、Sobel（中心行/列加权 $2$ 兼顾切向平滑）通过差分求水平/垂直偏导 $G_x, G_y$ 并合成梯度幅值 $G=\sqrt{G_x^2+G_y^2}$；一阶差分对孤立噪点敏感，工程上常先配合平滑降噪再求梯度。<a class="qp-ref" href="#edge-detectors">10-1.2 节</a></li>
-  <li><strong>Canny 四步流程与两大核心机制避坑</strong>：① 高斯平滑 $\to$ ② 求梯度幅值与方向 $\to$ ③ <strong>非极大值抑制（NMS）</strong>：把粗边缘削成单像素脊线，必须<strong>仅沿梯度方向与前后两邻点比较</strong>（<strong>不可与整个 $3\times 3$ 邻域最大值比较</strong>，否则会沿边缘切向误断线条！）$\to$ ④ <strong>双阈值滞后连接</strong>：强边缘（$\ge T_H$）无条件保留，弱边缘（$T_L \le M \lt T_H$）<strong>仅当经 8-连通路径连到强边缘时保留</strong>，孤立弱响应一律舍弃。<a class="qp-ref" href="#edge-detectors">10-1.2 节</a></li>
-  <li><strong>二阶高斯拉普拉斯（LoG）与零交叉</strong>：由卷积结合律得 $\nabla^2(G_\sigma*f)=(\nabla^2 G_\sigma)*f$（墨西哥草帽核）；二维 LoG 是两项可分离核之和而非单个可分离核，工程上常用两个不同尺度高斯的差（<strong>DoG</strong>）高效近似 LoG；零交叉边缘定位需检查相对邻域的正负号异号且跨零幅值差超过设定门限。<a class="qp-ref" href="#log-dog">10-1.3 节</a></li>
-  <li><strong>Hough 直线对偶投票</strong>：斜截式 $b = -x_i k + y_i$ 直观体现“图像点变参数线、共线点交于一峰”，但遇竖直线斜率趋于无穷大；改用有界的极坐标法线式 $\rho=x\cos\theta+y\sin\theta$ 后，图像空间共线点在 $(\theta,\rho)$ 累加器中画出的正弦曲线束汇聚于同一峰值格。<a class="qp-ref" href="#hough">10-1.4 节</a></li>
+  <li><strong>一阶梯度算子与先平滑原则</strong>：Roberts（$2\times 2$ 对角差分）、Prewitt、Sobel（中心行/列加权 $2$ 兼顾切向平滑）求偏导 $G_x, G_y$ 并合成梯度幅值 $G=\sqrt{G_x^2+G_y^2}$；一阶差分对噪点敏感，工程上常先平滑降噪再求梯度。<a class="qp-ref" href="#edge-detectors">10-1.2 节</a></li>
+  <li><strong>Canny 四步流程与两大机制避坑</strong>：① 高斯平滑 $\to$ ② 求梯度幅值与方向 $\to$ ③ <strong>非极大值抑制（NMS）</strong>：必须<strong>仅沿梯度方向与前后两邻点比较</strong>（<strong>不可与整个 $3\times 3$ 邻域最大值比较</strong>，否则会沿边缘切向误断线条）$\to$ ④ <strong>双阈值滞后连接</strong>：强边缘（$\ge T_H$）无条件保留，弱边缘（$T_L \le M \lt T_H$）<strong>仅当经 8-连通路径连到强边缘时保留</strong>。<a class="qp-ref" href="#edge-detectors">10-1.2 节</a></li>
+  <li><strong>二阶 LoG / DoG 与 Hough 对偶投票</strong>：$\nabla^2(G_\sigma*f)=(\nabla^2 G_\sigma)*f$（墨西哥草帽核），常用双高斯差 <strong>DoG</strong> 高效近似，零交叉定位需检查相对邻域异号且幅值差超门限；Hough 变换改用有界极坐标法线式 $\rho=x\cos\theta+y\sin\theta$ 避免竖直线斜率无穷大，共线点在 $(\theta,\rho)$ 累加器中交汇成峰。<a class="qp-ref" href="#log-dog">10-1.3 节</a><a class="qp-ref" href="#hough">10-1.4 节</a></li>
+  <li><strong>Otsu 阈值准则、平滑预处理与局部阈值</strong>：Otsu <strong>仅需灰度直方图即可计算</strong>，准则是<strong>最大化类间方差 $\sigma_B^2(k)$（等价于最小化类内方差）</strong>；强高斯噪声下先做空间平滑反而能使宽缓单峰直方图重新裂变为尖锐双峰（说明<strong>空间平滑并不总会使灰度直方图变得更平滑</strong>）；<strong>非均匀光照或阴影文档</strong>须改用<strong>局部自适应阈值</strong>。<a class="qp-ref" href="#thresholding">10-2.1 节</a></li>
+  <li><strong>分水岭筑坝条件与区域生长/分裂合并</strong>：浸没升水位时，<strong>仅当两个不同的已有集水盆地即将相遇合并时</strong>才构筑堤坝；切分粘连圆盘常对前景内部欧氏距离取负号并配合填谷标记抑制过分割；四叉树相邻块合并必须检验<strong>并集 $R_j \cup R_k$ 整体</strong>是否满足均匀性谓词。<a class="qp-ref" href="#watershed">10-2.2 节</a><a class="qp-ref" href="#region-growing">10-2.3 节</a></li>
+  <li><strong>聚类分割与图割分割核心对比</strong>：纯颜色 K-means 需预设 $K$ 且忽略空间邻近；<strong>SLIC 超像素</strong>在 $(L^*,a^*,b^*,x,y)$ 五维空间限 $2S\times 2S$ 局部窗搜索（复杂度 $O(N)$）；<strong>MeanShift</strong> 向核密度峰值爬山而<strong>无需预设类别数 $K$</strong>；<strong>Graph Cut / GrabCut*</strong> 以 T-links 编码颜色似然、N-links 编码邻域平滑，借最大流—最小割求全局最优分割。<a class="qp-ref" href="#clustering-segmentation">10-2.4 节</a><a class="qp-ref" href="#graph-segmentation">10-2.5 节</a></li>
 </ul>
 `));
 

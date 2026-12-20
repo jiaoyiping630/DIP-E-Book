@@ -6,7 +6,8 @@
     window.BOOK_PAGES.push(...COURSE_NEW.filter(p => p.chapter === c.id));
   }
   if (typeof COURSE_OVERVIEW_FACTORY === 'function') {
-    window.BOOK_PAGES.unshift(COURSE_OVERVIEW_FACTORY(window.BOOK_PAGES, COURSE_CHAPTERS));
+    window.BOOK_PAGES.unshift(COURSE_OVERVIEW_FACTORY(window.BOOK_PAGES, COURSE_TREE));
   }
   window.COURSE_CHAPTERS = COURSE_CHAPTERS;
+  window.COURSE_TREE = COURSE_TREE;
 })();

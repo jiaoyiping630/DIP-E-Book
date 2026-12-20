@@ -1,81 +1,19 @@
 /* 第 11-4 章：特征匹配 */
 'use strict';
 
-cp('11-4','0','ch11-4-intro','特征匹配导读','描述子匹配 (BF / Lowe 比率 / 双向 BF / FLANN) · 目标的匹配 (二分图匈牙利算法 / MeanShift) · 运动滤波追踪 (卡尔曼 / 粒子滤波)*',reading(H`
-<p data-block-id="b-ch11-4-intro-lead">前面三章把图像特征工具箱准备得整整齐齐：第 11-2 章能在不同视角照片里提炼出几百个关键点的局部描述子（SIFT 128 维浮点向量或 BRIEF/ORB 二值位串），第 11-1 与 11-3 章能为检测出的连通目标或候选框提取质心与区域统计分布。现在迎来视觉流水线承上启下的关键一环——<strong>特征匹配与目标关联（Feature &amp; Target Matching）</strong>：<strong>从底层的“同名特征点配对”，到跨视频帧的“多目标/单目标匹配”，再到融入动力学预测的“状态滤波追踪”，计算机究竟如何既快又准地锁定物理对应关系？</strong></p>
-
-<figure data-block-id="b-ch11-4-intro-svg" data-block-kind="object" class="reading-figure">
-<svg viewBox="0 0 740 176" style="width:100%;max-width:730px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="第11-4章关键点描述子匹配、跨帧目标匹配与运动状态滤波追踪三层体系">
-  <g font-family="Segoe UI, Microsoft YaHei, sans-serif" text-anchor="middle">
-    <!-- Col 1: 11-4.1 -->
-    <rect x="14" y="16" width="246" height="144" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.6"/>
-    <text x="137" y="39" font-size="12.6" font-weight="700" fill="#176d67">11-4.1 描述子匹配（点级）</text>
-    <text x="137" y="57" font-size="10.3" fill="#3b6158">两幅图像的局部关键点特征寻优</text>
-    <line x1="28" y1="67" x2="246" y2="67" stroke="#cde0d9"/>
-    <text x="137" y="88" font-size="10.8" fill="#223e37"><tspan font-weight="700">精确基准</tspan>：暴力匹配 BF (N×M 距离表)</text>
-    <text x="137" y="108" font-size="10.8" fill="#223e37"><tspan font-weight="700">去伪准则</tspan>：Lowe 比率 (d₁/d₂ &lt; τ)</text>
-    <text x="137" y="126" font-size="10.8" fill="#223e37">与双向 BF 交叉验证（互为最近邻）</text>
-    <text x="137" y="146" font-size="10.8" fill="#223e37"><tspan font-weight="700">大库提速</tspan>：FLANN 树/LSH + RANSAC</text>
-
-    <!-- Col 2: 11-4.2 -->
-    <rect x="272" y="16" width="234" height="144" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.6"/>
-    <text x="389" y="39" font-size="12.6" font-weight="700" fill="#9c4c27">11-4.2 目标的匹配（对象级）</text>
-    <text x="389" y="57" font-size="10.3" fill="#78533f">前后视频帧中的多目标与单目标关联</text>
-    <line x1="286" y1="67" x2="492" y2="67" stroke="#e6d5c8"/>
-    <text x="389" y="88" font-size="10.8" fill="#473226"><tspan font-weight="700">检测后多目标关联</tspan>：果蝇追踪 →</text>
-    <text x="389" y="106" font-size="10.8" fill="#473226">0-1 规划与<tspan font-weight="700">二分图匈牙利算法</tspan></text>
-    <text x="389" y="127" font-size="10.8" fill="#473226"><tspan font-weight="700">免检测区域分布匹配</tspan>：直方图反向</text>
-    <text x="389" y="145" font-size="10.8" fill="#473226">投影 + <tspan font-weight="700">MeanShift</tspan> 加权质心追踪</text>
-
-    <!-- Col 3: 11-4.3 -->
-    <rect x="518" y="16" width="208" height="144" rx="7" fill="#eff3fb" stroke="#365c96" stroke-width="1.6"/>
-    <text x="622" y="39" font-size="12.6" font-weight="700" fill="#27477a">11-4.3 运动状态滤波追踪 *</text>
-    <text x="622" y="57" font-size="10.3" fill="#4a638c">动力学预测 + 观测融合抗遮挡</text>
-    <line x1="532" y1="67" x2="712" y2="67" stroke="#ced9ec"/>
-    <text x="622" y="88" font-size="10.8" fill="#1f3456"><tspan font-weight="700">卡尔曼滤波</tspan>：线性高斯预测与</text>
-    <text x="622" y="106" font-size="10.8" fill="#1f3456">方差加权更新 (DeepSORT 核心)</text>
-    <text x="622" y="127" font-size="10.8" fill="#1f3456"><tspan font-weight="700">粒子滤波</tspan>：蒙特卡洛粒子传播、</text>
-    <text x="622" y="145" font-size="10.8" fill="#1f3456">赋权与重采样（抗非线性/多峰）</text>
-  </g>
-</svg>
-<figcaption>第 11-4 章三层递进脉络：从关键点描述子配对（11-4.1），上升到跨帧个体目标的二分图全局匹配与均值漂移追踪（11-4.2），再引入时序运动滤波抗遮挡（11-4.3）</figcaption>
-</figure>
-
-<h2 data-block-id="b-ch11-4-intro-logic">全章三节的核心思路</h2>
-<p data-block-id="b-ch11-4-intro-p1"><a href="#descriptor-matching">11-4.1 节（描述子匹配：BF、Lowe 比率、双向 BF 与 FLANN）</a>解决两幅图像之间的<strong>局部关键点配对</strong>：从完整 $N\times M$ 距离矩阵的<strong>暴力匹配（BF）</strong>出发，针对遮挡与重复纹理错配引入 <strong>Lowe 最近邻比率检验</strong>与<strong>双向 BF 交叉验证</strong>，再针对大规模特征库介绍 <strong>FLANN</strong> 快速近似最近邻索引与 RANSAC 几何精筛。</p>
-<p data-block-id="b-ch11-4-intro-p2"><a href="#meanshift-tracking">11-4.2 节（目标的匹配：二分图分配与均值漂移）</a>将视野从“匹配局部点”提升到视频序列中的<strong>“匹配完整目标”</strong>：第一条路线面向已检出多个目标个体的场景（如果蝇行为学追踪、多车辆跟踪），揭示贪心就近配对为何会在轨迹交叉时发生错配，进而将跨帧关联建立为 <strong>0-1 整数规划与二分图最小权匹配（匈牙利算法）</strong>；第二条路线面向不逐帧运行检测器的非刚体目标，利用第 10-2.4 节学过的 <strong>MeanShift</strong> 在颜色直方图反向投影图上迭代加权质心实现快速追踪。</p>
-<p data-block-id="b-ch11-4-intro-p3"><a href="#motion-filtering-tracking">11-4.3 节（运动状态估计与滤波追踪：卡尔曼滤波与粒子滤波 *）</a>进一步回答“当目标高速运动或被短暂遮挡时怎样不丢目标”：介绍在线性高斯假设下按方差最优融合惯性预测与检测观测的<strong>卡尔曼滤波</strong>（并串联“卡尔曼预测 + 匈牙利二分图匹配”的现代 DeepSORT 框架），以及用随机加权粒子群应对非线性运动与多峰遮挡歧义的<strong>粒子滤波</strong>。</p>
-
-<h2 data-block-id="b-ch11-4-intro-goals">本章核心掌握目标</h2>
-<ul>
-  <li data-block-id="b-ch11-4-goal-1">掌握浮点描述子（欧氏距离）与二进制描述子（汉明距离）的距离配对原则，能给定小规模距离矩阵独立手算单向 BF、双向 BF 与 Lowe 比率检验结果。</li>
-  <li data-block-id="b-ch11-4-goal-2">理解多目标跨帧匹配的 0-1 整数规划建模与二分图匈牙利算法全局最优思想，掌握直方图反向投影结合 MeanShift 加权质心迭代的目标追踪流程。</li>
-  <li data-block-id="b-ch11-4-goal-3">理解 FLANN 近似最近邻加速策略，了解卡尔曼滤波“预测—更新”闭环与粒子滤波“传播—赋权—重采样”的适用场景差异。</li>
-</ul>
-
-<h2 data-block-id="b-ch11-4-qp-heading">要点速览</h2>
-<ul class="quick-points" data-block-id="b-ch11-4-qp-list">
-  <li><strong>暴力匹配（BF）与距离配对</strong>：SIFT/HOG 等浮点描述子配<strong>欧氏距离</strong>，BRIEF/ORB 等二进制描述子配<strong>汉明距离</strong>；BF 计算全部 $N\times M$ 对距离保证找到精确最近邻，但复杂度达 $O(NMd)$ 且会给遮挡点强行指派假匹配。<a class="qp-ref" href="#descriptor-matching">11-4.1 节</a></li>
-  <li><strong>Lowe 比率检验与双向 BF</strong>：<strong>Lowe 比率检验</strong>比较最近邻 $d_1$ 与次近邻 $d_2$，仅接受 $r = d_1 / d_2 \lt \tau$（<strong>$\tau$ 越小要求越严格</strong>），专门淘汰重复纹理引起的冠亚军难分歧义；<strong>双向 BF</strong> 要求 $b_j$ 是 $a_i$ 在图 B 的最近邻<strong>且</strong> $a_i$ 同时也是 $b_j$ 在图 A 的最近邻，彻底消除“多对一”单向错配。<a class="qp-ref" href="#descriptor-matching">11-4.1 节</a></li>
-  <li><strong>FLANN 与几何验证</strong>：<strong>FLANN</strong> 通过预建空间索引（高维浮点特征用<strong>多棵随机 KD 树或层次 K-means 树</strong>，二值位串用 <strong>LSH</strong>）实现大数据量快速近似最近邻查询，同样支持取 $k=2$ 叠加 Lowe 比率检验；匹配后常接 <strong>RANSAC</strong> 拟合单应/仿射矩阵剔除外点。<a class="qp-ref" href="#descriptor-matching">11-4.1 节</a></li>
-  <li><strong>目标匹配的两大范式（二分图匈牙利算法 vs. MeanShift）</strong>：已检出多目标点集时，跨帧一对一关联建模为最小化总代价 $\sum_{i,j} C_{ij} X_{ij}$ 的<strong>二分图分配问题</strong>，用<strong>匈牙利算法</strong>在 $O(N^3)$ 时间内求全局最优解（避免贪心争抢）；免检测追踪单个变形目标时，用<strong>直方图反向投影 + MeanShift 加权质心爬山</strong>免去全图滑窗。<a class="qp-ref" href="#meanshift-tracking">11-4.2 节</a></li>
-  <li><strong>卡尔曼滤波与粒子滤波追踪</strong>：<strong>卡尔曼滤波</strong>假定线性高斯状态，通过“运动惯性预测 + 卡尔曼增益方差加权更新”平滑轨迹并在短时遮挡期平稳滑行（与匈牙利匹配结合即构成 SORT/DeepSORT）；<strong>粒子滤波</strong>用加权蒙特卡洛粒子云“传播—赋权—重采样”，可表达<strong>非线性运动与多峰非高斯后验分布</strong>。<a class="qp-ref" href="#motion-filtering-tracking">11-4.3 节</a></li>
-</ul>
-`));
-
 cp('11-4','1','descriptor-matching','描述子匹配：BF、Lowe 比率、双向 BF 与 FLANN','距离矩阵与暴力匹配 · Lowe 最近邻比率检验 · 双向交叉验证 · FLANN 快速近似最近邻索引',reading(H`
 <p data-block-id="b-ch11-4-dm-hook">设我们在图 A 中提取了 $N$ 个关键点描述子 $\{\mathbf{a}_1, \dots, \mathbf{a}_N\}$，在图 B 中提取了 $M$ 个描述子 $\{\mathbf{b}_1, \dots, \mathbf{b}_M\}$。要把两幅图里的同名物理点认出来，第一步当然是选一把合适的“尺子”量一量两个描述子在特征空间里相距多远：对于 SIFT、SURF 等<strong>浮点型向量</strong>，通常计算<strong>欧氏距离</strong> $D(\mathbf{a}, \mathbf{b}) = \|\mathbf{a} - \mathbf{b}\|_2$；对于 BRIEF、ORB 等<strong>二进制位串</strong>，则直接计算按位异或后的<strong>汉明距离</strong>。有了距离尺子，下面沿着“算全表找冠军 $\to$ 考察冠亚军差距 $\to$ 双向互选确认 $\to$ 建树加速大库搜索”四步掌握现代特征匹配的核心策略。</p>
 
-<h2 data-block-id="b-ch11-4-bf-h2">1. 暴力匹配（Brute-Force, BF）：耿直但容易“乱点鸳鸯谱”的基准</h2>
+<h2 data-block-id="b-ch11-4-bf-h2">1. 暴力匹配（Brute-Force, BF）：逐点穷举最近邻的基准</h2>
 <p data-block-id="b-ch11-4-bf-p1"><strong>暴力匹配（Brute-Force Matcher，简称蛮力法 BF）</strong>的逻辑直截了当：对图 A 里的每一个特征点 $\mathbf{a}_i$，老老实实把它与图 B 里的全部 $M$ 个特征点逐一算一遍距离，填满一张形状为 <strong>$N \times M$ 的完整距离矩阵 $D$</strong>（在 Python 中一行 <code>scipy.spatial.distance.cdist(A, B)</code> 即可算出），然后在矩阵的每一行挑出<strong>距离最小的那个列下标</strong> $j^* = \arg\min_j D_{ij}$，宣布 $(\mathbf{a}_i, \mathbf{b}_{j^*})$ 配对成功！</p>
-<p data-block-id="b-ch11-4-bf-flaw">暴力匹配的优点是<strong>保证 $100\%$ 找到数学上的精确全局最近邻</strong>；但直接拿单向 BF 的结果去拼接图像往往惨不忍睹（见下图 a 满屏横七竖八的红线）：① 如果图 A 左下角的某个建筑角点在图 B 中<strong>被路牌遮挡或移出了画面</strong>，它在图 B 里根本没有真身，单向 BF 却依然会“强扭的瓜硬配”，从图 B 里硬抓一个最像的假点连上去；② 建筑立面上有几十扇长相几乎一模一样的窗户，图 A 的五六个不同窗角可能一窝蜂全抢图 B 里的同一个窗角（“多对一”踩踏冲突）。为此，我们必须引入精细的去伪筛选准则。</p>
+<p data-block-id="b-ch11-4-bf-flaw">暴力匹配的优点是<strong>保证 $100\%$ 找到数学上的精确全局最近邻</strong>；但直接拿单向 BF 的结果去拼接图像往往惨不忍睹（见下图 a 满屏横七竖八的红线）：① 如果图 A 左下角的某个建筑角点在图 B 中<strong>被路牌遮挡或移出了画面</strong>，它在图 B 里根本没有真身，单向 BF 仍会强行从图 B 里挑出距离最小的一个假点连上去；② 建筑立面上有几十扇长相几乎一模一样的窗户，图 A 的五六个不同窗角可能一窝蜂全抢图 B 里的同一个窗角（“多对一”踩踏冲突）。为此，我们必须引入精细的去伪筛选准则。</p>
 ${cf('b-ch11-4-match-fig','ch11-4-matching-comparison','含视角变换、重复立柱与局部遮挡的建筑双图匹配实测：(a) 单向暴力匹配 BF（95 对全留，准确率仅 34%）；(b) 双向 BF 交叉验证（准确率跃升至 70%）；(c) Lowe 比率检验 d₁/d₂ < 0.72（准确率达 81%）')}
 
 <h2 data-block-id="b-ch11-4-lowe-h2">2. Lowe 比率检验（Ratio Test）：冠军必须大幅甩开亚军</h2>
 <p data-block-id="b-ch11-4-lowe-p1">David Lowe 在提出 SIFT 时洞察到了一个极妙的统计学规律：为图 A 的特征点 $\mathbf{a}_i$ 在图 B 中不仅找出<strong>第 1 近的冠军候选（距离记为 $d_1$）</strong>，还顺带找出<strong>第 2 近的亚军候选（距离记为 $d_2$，显然 $d_1 \le d_2$）</strong>，考察两者的<strong>距离比值 $r = d_1 / d_2$</strong>：</p>
 ${formula('b-ch11-4-lowe-eq',H`r = \frac{d_1}{d_2} \lt \tau,\qquad \tau \in (0, 1)\;\;(\text{工程常用 }\tau = 0.7 \sim 0.8)`)}
 <ul data-block-id="b-ch11-4-lowe-list">
-  <li><strong>为什么看比值 $d_1 / d_2$ 比卡固定距离阈值 $d_1 \lt T$ 聪明得多？</strong>如果图 A 的点是一个独一无二的真地标且在图 B 中可见，真对应点是唯一的，其余非对应点本质都是随机无关背景——此时<strong>冠军会一骑绝尘地甩开亚军（$d_1 \ll d_2 \Rightarrow r$ 很小，如 $0.35$）</strong>；反之，如果该点落在整排一模一样的窗户上，或者真身已被遮挡，图 B 里就会冒出好几个长相半斤八两的相似候选，<strong>冠亚军成绩咬得极紧（$d_1 \approx d_2 \Rightarrow r \approx 0.95$）</strong>，被比率门槛当场一票否决！</li>
+  <li><strong>为什么看比值 $d_1 / d_2$ 比卡固定距离阈值 $d_1 \lt T$ 聪明得多？</strong>如果图 A 的点是一个独一无二的真地标且在图 B 中可见，真对应点是唯一的，其余非对应点本质都是随机无关背景——此时<strong>第一近邻距离会显著小于第二近邻（$d_1 \ll d_2 \Rightarrow r$ 很小，如 $0.35$）</strong>；反之，如果该点落在整排一模一样的窗户上，或者真身已被遮挡，图 B 里就会冒出好几个长相半斤八两的相似候选，<strong>冠亚军成绩咬得极紧（$d_1 \approx d_2 \Rightarrow r \approx 0.95$）</strong>，被比率门槛当场一票否决！</li>
   <li><strong>阈值 $\tau$ 的松紧规律</strong>：<strong>$\tau$ 越小，要求冠军领先亚军的优势越大，筛选越严格</strong>（留下来的匹配对数量更少，但正确率极高）；$\tau$ 越接近 $1$，筛选越宽松（当 $\tau = 1$ 时退化为几乎不筛除的原始 BF）。Lowe 在大量真实照片上统计得出，$\tau = 0.8$ 能剔除约 $90\%$ 的错误匹配，而仅损失不到 $5\%$ 的正确匹配！</li>
 </ul>
 
@@ -296,7 +234,7 @@ print(f'匈牙利最优配对: {list(zip(row_ind+1, col_ind+1))}, 总代价 = {o
 })}
 
 <h2 data-block-id="b-ch11-4-ms-steps">2. 免逐帧检测的区域分布目标匹配：直方图反向投影与 MeanShift 追踪</h2>
-<p data-block-id="b-ch11-4-ms-steps-lead">二分图匹配的前提是“每一帧都已经先把目标个体的中心检出来了”。但如果我们要在视频里持续追踪一个<strong>没有现成检测器、且不断发生非刚体形变或运动模糊的单目标</strong>（例如宇航员随身体摆动的胸章、球场上转身奔跑的球员），在每一帧全图穷举滑动搜索框去比对直方图未免太慢。此时，我们在 <a href="#clustering-segmentation">第 10-2.4 节</a> 刚刚学过的 <strong>MeanShift（均值漂移）</strong>就能换一身戎装直接上阵！第 10-2.4 节已经讲清了 MeanShift“向局部窗口样本重心迭代爬山直至登顶密度峰值”的聚类原理；在这里，我们只需专注于<strong>如何把下一帧图像变成一张“目标相似度地形图”，让搜索框顺坡滑进目标新位置</strong>（对照下图 a→b→c 仅需三步）：</p>
+<p data-block-id="b-ch11-4-ms-steps-lead">二分图匹配的前提是“每一帧都已经先把目标个体的中心检出来了”。但如果我们要在视频里持续追踪一个<strong>没有现成检测器、且不断发生非刚体形变或运动模糊的单目标</strong>（例如宇航员随身体摆动的胸章、球场上转身奔跑的球员），在每一帧全图穷举滑动搜索框去比对直方图未免太慢。此时，我们在 <a href="#clustering-segmentation">第 10-2.4 节</a> 学过的 <strong>MeanShift（均值漂移）</strong>可以直接用于跨帧目标定位。第 10-2.4 节已经讲清了 MeanShift“向局部窗口样本重心迭代爬山直至登顶密度峰值”的聚类原理；在这里，我们只需专注于<strong>如何把下一帧图像变成一张“目标相似度地形图”，让搜索框顺坡滑进目标新位置</strong>（对照下图 a→b→c 仅需三步）：</p>
 
 <figure data-block-id="b-ch11-4-ms-fig" class="reading-figure"><img data-asset="ch11-4-meanshift-tracking" alt="基于颜色直方图反向投影的 MeanShift 均值漂移跨帧目标匹配与跟踪"><figcaption>基于区域颜色直方图反向投影的 MeanShift 目标匹配与追踪：(a) 第 t 帧框选目标统计色调-饱和度特征分布；(b) 第 t+1 帧直方图反向投影似然图与从旧中心出发 7 步爬上密度峰值的轨迹；(c) 收敛锁定新位置（底图源自 <a href="https://commons.wikimedia.org/wiki/File:Eileen_Collins_-_GPN-2000-001177.jpg" target="_blank" rel="noopener">Wikimedia Commons / NASA 公有领域宇航员 Eileen Collins 实拍影像</a>）</figcaption></figure>
 

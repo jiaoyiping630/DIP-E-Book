@@ -16,6 +16,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 FORBIDDEN_NAME_TOKENS = ['题库', '试卷', '真题', 'paper-20', 'annotations.json', '写作约定', 'provenance.json']
 FORBIDDEN_CONTENT_TOKENS = ['dip-original']
+# 全书术语与文风一致性门禁（单极脉冲统一称“盐噪声/椒噪声”，禁用非规范别名与口语化 AI 词汇）
+FORBIDDEN_SRC_STYLE_TOKENS = ['胡椒', '白盐', '亮盐', '暗椒', '黑椒', '钉死', '写死', '死死', '切中要害']
 
 
 def fail(msg: str):
@@ -65,9 +67,9 @@ def check_chapters_and_labs(known_assets: set):
         used_labs.update(lab_call_re.findall(text))
         referenced_assets.update(asset_ref_re.findall(text))
 
-    if len(page_ids) != 82:
-        fail(f'期望全书共 82 个页面小节，实际解析到 {len(page_ids)} 个')
-    if len(set(page_ids)) != 82:
+    if len(page_ids) != 76:
+        fail(f'期望全书共 76 个页面小节，实际解析到 {len(page_ids)} 个')
+    if len(set(page_ids)) != 76:
         fail('存在重复的页面 ID')
 
     missing_assets = referenced_assets - known_assets
@@ -111,6 +113,10 @@ def check_repo_safety():
             for ctoken in FORBIDDEN_CONTENT_TOKENS:
                 if ctoken in txt:
                     fail(f'文件 {rel} 中包含疑似题库或试卷内容（{ctoken}）')
+            if rel.startswith('src/') and path.suffix == '.js':
+                for stoken in FORBIDDEN_SRC_STYLE_TOKENS:
+                    if stoken in txt:
+                        fail(f'文件 {rel} 中包含禁用非规范术语或口语化词汇（{stoken}），请统一为规范教材表达')
 
     # Also verify via git status & check-ignore if git is available
     git_dir = ROOT / '.git'

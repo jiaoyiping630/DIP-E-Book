@@ -1,20 +1,24 @@
 /* 第 4-1 章：频率域理论基础 */
 'use strict';
 
-cp('4-1','0','ch4-intro','频率域理论基础导读','傅里叶级数与正交投影 · 采样混叠 · 一维离散傅里叶变换（DFT）与另一视角',reading(H`
-<p data-block-id="b-ch4-intro-lead">第 3-1 与第 3-2 章的所有运算都直接在像素网格 $(x,y)$ 上调灰度或滑窗口，直观好懂；跨入频率域之前，我们先在<strong>第 4-1 章</strong>把一维信号的“频率分解与离散采样”地基打牢——弄懂任何波形为什么能拆成正弦波之和、计算机离散采样为何会引起频谱周期复制与混叠，以及有限长序列的<strong>离散傅里叶变换（DFT）</strong>到底是怎么算出来的。我们将依次简要介绍<strong>傅里叶级数</strong>、<strong>傅里叶变换</strong>、<strong>离散时间傅里叶变换</strong>，与<strong>离散傅里叶变换</strong>。</p>
+cp('4','0','ch4-intro','频率域滤波导读','第4-1章一维傅里叶变换与采样混叠 · 第4-2章二维频谱判读、补零与高低通滤波',reading(H`
+<p data-block-id="b-ch4-intro-lead">第 3 章的所有运算都直接在像素网格 $(x,y)$ 上调灰度或滑窗口，直观好懂；<strong>既然空间域滑窗卷积就能做平滑和锐化，为什么还要费力气把图像变到频率域去处理？</strong>想两个典型场景就能豁然开朗：第一，面对铺满整幅画面的规则周期条纹或摩尔纹，空间小窗口束手无策，而在频率域里整片条纹会高度浓缩成孤立的几颗亮星，精准挖除即可复原（第 5.3 节）；第二，空间域使用大尺寸核卷积时计算量惊人，而在频率域里<strong>复杂的二维滑动卷积直接化作了同位置逐元素相乘 $G = H \cdot F$</strong>！为彻底打通这套“空—频转换”体系，本章分为<strong>理论基础（第 4-1 章）</strong>与<strong>二维图像滤波（第 4-2 章）</strong>上下两篇循序推进：</p>
 
-${cf('b-ch4-1-intro-svg','ch4-1-four-transforms','四类傅里叶变换的演进与时频形态比对：依次展示傅里叶级数（FS）、傅里叶变换（FT）、离散时间傅里叶变换（DTFT）与离散傅里叶变换（DFT）的原始信号与变换后频谱形态（周期 ↔ 离散，非周期 ↔ 连续）')}
+<h2 data-block-id="b-ch4-intro-roadmap">第一部分（第 4-1 章 频率域理论基础）：在一维信号上打牢正交投影与离散采样地基</h2>
+<p data-block-id="b-ch4-intro-p2">跨入二维图像之前，先在一维信号上弄懂“任何波形为什么能拆成正弦波之和”以及“离散采样如何影响频谱”：<a href="#fourier-series">4-1.1 节</a>借向量空间正交投影串起<strong>傅里叶级数（FS）$\to$ 傅里叶变换（FT）$\to$ 离散时间傅里叶变换（DTFT，采样引起频谱周期复制与混叠）$\to$ 离散傅里叶变换（DFT）</strong>的四步演进，当场完成四点 DFT 手算并选学快速傅里叶变换（<strong>FFT*</strong>）；<a href="#dft">4-1.2 节</a>则抛开连续积分，直接从 24 点离散序列与正余弦基的内积出发，给出频谱对称性与复数测相位的直观解释。</p>
+${cf('b-ch4-1-intro-svg','ch4-1-four-transforms','第 4-1 章核心脉络：四类傅里叶变换（FS、FT、DTFT、DFT）的原始信号与变换频谱形态演进（一域周期 ↔ 另一域离散，一域非周期 ↔ 另一域连续）')}
 
-<h2 data-block-id="b-ch4-intro-roadmap">两节内容如何搭建直觉？</h2>
-<p data-block-id="b-ch4-intro-p2"><strong>第一步：从傅里叶级数一路推演到采样混叠、DFT 计算与 FFT（<a href="#fourier-series">4-1.1 节</a>）</strong>。从正弦奇次谐波叠加拼出方波出发，借用向量空间正交投影理解傅里叶系数，沿着“周期拉长 $\to$ 时域冲激串采样 $\to$ 频域单周期均匀采样”推导至一维 DFT 公式，当场完成四点序列手算，并在节末选学快速傅里叶变换（<strong>FFT*</strong>）的矩阵分块加速思想。</p>
-<p data-block-id="b-ch4-1-intro-p2"><strong>第二步：离散傅里叶变换的另一视角（<a href="#dft">4-1.2 节</a>）</strong>。抛开连续积分推导，直接从 24 点离散序列与正余弦基的内积投影重新审视 DFT：先看单频余弦序列如何筛出频率并产生对称谱峰，再看波形平移后为何只靠余弦会丢失相位而必须引入负正弦组成复数，最后将混合在一起的三分量序列逐一拆解还原，为第 4-2 章进入二维图像频率域滤波做好准备。</p>
+<h2 data-block-id="b-ch4-2-intro-roadmap">第二部分（第 4-2 章 图像的频率域滤波）：从二维看谱识图到六步高低通滤波闭环</h2>
+<p data-block-id="b-ch4-intro-p3">有了一维 DFT 基础，第 4-2 章正式把镜头转向二维图像：<a href="#spectrum">4-2.1 节</a>建立“频谱上一点对应空间域一幅二维平面条纹波”的核心直觉，阐明对数显示、频谱中心化以及<strong>相位谱承载物体位置与轮廓结构的主导地位</strong>；<a href="#frequency-padding">4-2.2 节</a>揭示二维卷积定理下隐含周期延拓带来的边界<strong>交叠错误</strong>及四周补零的原因；<a href="#frequency-filters">4-2.3 节</a>走通完整的<strong>频率域滤波步骤</strong>，系统对比理想、巴特沃斯与高斯低通/高通滤波器，并追溯理想阶跃截断引发<strong>振铃效应</strong>的空域根源。</p>
+${cf('b-ch4-intro-svg','ch4-2-intro-glpf-flow','第 4-2 章核心闭环（以建筑图像的频率域高斯低通滤波为例）：借二维卷积定理将空间滑窗卷积转化为频率域逐元素相乘 G = H · F')}
 
 <h2 data-block-id="b-ch4-intro-goals">本章核心掌握目标</h2>
 <ul>
-  <li data-block-id="b-ch4-1-goal-1">理解傅里叶级数、傅里叶变换、离散时间傅里叶变换（DTFT）与离散傅里叶变换（DFT）的适用对象与“一域周期则另一域离散”的对偶关系，掌握奈奎斯特采样定理 $f_s \ge 2f_{\max}$。</li>
-  <li data-block-id="b-ch4-goal-1">熟练独立完成 4 点、6 点、8 点序列的 DFT 手算（特别是直流项 $X[0]$ 与奈奎斯特项 $X[N/2]$），能从离散正交基投影视角解释频谱对称性与复数相位角。</li>
-  <li data-block-id="b-ch4-1-goal-3">理解复数频谱实部（余弦投影）与虚部（负正弦投影）如何共同决定幅值与初相位，了解 FFT 矩阵分块分治将复杂度从 $O(N^2)$ 降至 $O(N\log_2 N)$ 的核心思想。</li>
+  <li data-block-id="b-ch4-1-goal-1">理解傅里叶级数、傅里叶变换、离散时间傅里叶变换（DTFT）与离散傅里叶变换（DFT）的适用对象及“一域周期则另一域离散”的对偶关系，掌握奈奎斯特采样定理 $f_s \ge 2f_{\max}$。</li>
+  <li data-block-id="b-ch4-goal-1">熟练独立完成 4 点、6 点、8 点序列的一维 DFT 手算（特别是直流项 $X[0]$ 与奈奎斯特项 $X[N/2]$），理解复数实部与虚部如何共同决定幅值与初相位。</li>
+  <li data-block-id="b-ch4-goal-2">掌握二维频谱中心化（空域乘 $(-1)^{x+y}$ 与频域 <code>fftshift</code> 二选一）、对数显示以及相位谱的重要性。</li>
+  <li data-block-id="b-ch4-goal-3">理解循环卷积交叠错误的成因与补零的原因，掌握频率域滤波的完整流程。</li>
+  <li data-block-id="b-ch4-goal-4">掌握理想、巴特沃斯与高斯低通/高通传递函数的特性差异，能从空间域 $\operatorname{sinc}$ 旁瓣角度解释理想滤波器的振铃效应。</li>
 </ul>
 
 <h2 data-block-id="b-ch4-qp-heading">要点速览</h2>
@@ -22,7 +26,12 @@ ${cf('b-ch4-1-intro-svg','ch4-1-four-transforms','四类傅里叶变换的演进
   <li><strong>四类傅里叶变换的对应关系</strong>：傅里叶级数用于连续周期信号；令周期趋于无穷即过渡为非周期信号的傅里叶变换；<strong>离散时间傅里叶变换（DTFT）</strong>使原频谱以采样率 $f_s=1/\Delta T$ <strong>周期性无穷复制</strong>，满足 $f_s \ge 2f_{\max}$ 时相邻频谱副本分离不混叠；DFT 是 <strong>DTFT 取一个周期再均匀采样的版本，使其适配计算机存储</strong>。<a class="qp-ref" href="#fourier-series">4-1.1 节</a></li>
   <li><strong>一维 DFT 手算与高频特例</strong>：<strong>应能够按定义 $X[k]=\sum_{n=0}^{N-1} x[n]e^{-j2\pi kn/N}$ 独立手算短序列（如 4 点、8 点）的一维 DFT</strong>；其中直流项恒为序列之和 $X[0]=\sum x[n]$，偶数长序列的奈奎斯特高频项恒为正负交替之和 $X[N/2]=\sum (-1)^n x[n]$。<a class="qp-ref" href="#fourier-series">4-1.1 节</a></li>
   <li><strong>实部/虚部与幅值/相位的易错辨析</strong>：DFT 展开同时包含 $\cos$（实部 $a$）与 $-\sin$（虚部 $b$），但<strong>绝不是 $\cos$ 单独决定幅值、$\sin$ 单独决定相位</strong>——信号平移会同时改变余弦与正弦投影值，幅值 $\sqrt{a^2+b^2}$ 与相位 $\operatorname{atan2}(b,a)$ 均由实部与虚部共同决定。<a class="qp-ref" href="#dft">4-1.2 节</a></li>
+  <li><strong>二维频谱核心性质</strong>：直流项 $F(0,0)=\sum\sum f(x,y)=MN\bar{f}$ 正比于全图平均灰度；实值图像频谱具有<strong>共轭中心对称性</strong> $F(-u,-v)=F^*(u,v)$；空间域旋转 $\theta_0$ 时频谱同向旋转 $\theta_0$；<strong>相位谱外观虽不直观，却承载物体位置与轮廓结构，至关重要</strong>。<a class="qp-ref" href="#spectrum">4-2.1 节</a></li>
+  <li><strong>频谱中心化、对数显示与功率谱</strong>：偶数尺寸图像在空间域乘 $(-1)^{x+y}$ 等价于将零频移至对称中心（与频域四象限对调同效）；可视化幅度谱常借 $\log(1+|F|)$ 压缩动态范围，功率谱定义为 $P(u,v)=|F(u,v)|^2=\Re(F)^2+\Im(F)^2$。<a class="qp-ref" href="#spectrum">4-2.1 节</a></li>
+  <li><strong>二维卷积定理与补零目的</strong>：空域卷积 $\leftrightarrow$ 频域相乘、空域相乘 $\leftrightarrow$ 频域卷积；频域滤波前将图像补零扩展（常取 $2M\times 2N$），根本目的是<strong>消除 DFT 隐含周期延拓导致的循环卷积交叠错误</strong>。<a class="qp-ref" href="#frequency-padding">4-2.2 节</a></li>
+  <li><strong>频域滤波流程、高低通互补与振铃效应</strong>：补零 $\to$ 中心化正变换 $\to$ 乘实值中心对称传递函数 $H(u,v)$ $\to$ 去中心化逆变换取实部 $\to$ 裁剪回原尺寸；高通与低通满足 $H_{\mathrm{HP}}=1-H_{\mathrm{LP}}$；<strong>理想低通（ILPF）因频域阶跃截断对应空域振荡 $\operatorname{sinc}$ 旁瓣而产生明显振铃效应</strong>，高斯低通（GLPF）无振铃，巴特沃斯（BLPF）阶数越高越接近理想滤波器、振铃越明显。<a class="qp-ref" href="#frequency-filters">4-2.3 节</a></li>
 </ul>
+${callout('b-ch4-intro-note','编程与符号约定','第 4-2 章讨论的频率域滤波器 H(u,v) 默认为非负实值中心对称矩阵（按对称中心缩放各频点幅值，不改变相位）。编写 MATLAB / Python 代码时务必保持移位配对：正变换后用 fftshift 将零频移至中心与 H 相乘，逆变换 ifft2 前必须先调用 ifftshift 还原至四角，最后取 real 消除浮点舍入虚部并裁剪左上角 M×N 原图区域。')}
 `));
 
 cp('4-1','1','fourier-series','离散傅里叶变换的理论基础','傅里叶级数展开 · 采样混叠与 DTFT · DFT 手算 · 快速算法 FFT*',reading(H`

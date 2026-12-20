@@ -1,27 +1,81 @@
 /* 第 3-1 章：灰度变换 */
 'use strict';
 
-cp('3-1','0','intro','灰度变换导读','单点映射曲线 · 直方图统计均衡与规定化 · 图像算术混合',reading(H`
-<p data-block-id="b-c813e36509ac4f62">逆光拍暗的照片想提亮看清暗处细节，蒙了一层灰雾的风景想拉开层次，医学底片想黑白反转方便阅片——这些直接在像素阵列 $(x,y)$ 上逐点调整灰度值以突出感兴趣信息的操作，称为<strong>灰度变换（Intensity Transformations）</strong>，是空间域图像增强中最轻快、最直观的一类手段：</p>
-${formula('b-141d5dbf70034e80','s = T(r),\\qquad g(x,y) = T\\big[f(x,y)\\big]','f(x,y) 为输入灰度，g(x,y) 为输出灰度；点运算只取决于像素自身灰度 r，不涉及周围邻居。')}
-<h2 data-block-id="b-42dc38839a564c52">全章五节的递进脉络：从“手工画曲线”到“数据驱动定曲线”</h2>
-<p data-block-id="b-43013ca01b3a4def">学习第 3-1 章时，只需抓住一条主线：<strong>映射曲线 $s=T(r)$ 是人凭经验直接指定的，还是由图像自身的灰度分布自动算出来的？</strong></p>
-<p data-block-id="b-57ce3459bfb74c7b"><a href="#mapping">3-1.1 节（灰度映射与基本变换）</a>先建立解析式与曲线读图法则，依次认识恒等、反色、幂律（Gamma）、分段线性、阈值化、灰度级切片与对数变换；<a href="#histogram">3-1.2 节（灰度直方图）</a>统计整幅图的像素明暗家底，进而由 <a href="#equalization">3-1.3 节（直方图均衡化）</a>与 <a href="#matching">3-1.4 节（直方图规定化 *）</a>借累积分布函数（CDF）自动生成或按目标模板定制映射表，彻底告别每换一张图就手工调参的麻烦；最后 <a href="#arithmetic">3-1.5 节（图像算术与渐变混合）</a>把单图逐点映射拓展到多幅图像的逐像素加减乘除与渐变遮罩混合。</p>
-<div class="image-pair">${cf('b-99fa20356df643dd','dance','低对比度舞者输入原图')}${cf('b-ch3-intro-dance-eq','danceResult','经直方图均衡化自动拉开暗部与中间调层次后的结果')}</div>
+cp('3','0','intro','灰度变换与空间滤波导读','空间域增强双支柱 · 第3-1章单点灰度变换 · 第3-2章邻域空间滤波',reading(H`
+<p data-block-id="b-c813e36509ac4f62">逆光拍暗的照片想提亮看清羽毛纹理，蒙了一层灰雾的风景想拉开明暗层次，撒满噪点的画面想平滑降噪，边缘发虚的图像想强化轮廓——这些直接在图像像素网格 $(x,y)$ 上对灰度值做运算的处理统称为<strong>空间域处理（Spatial Domain Processing）</strong>，可统一记为算子形式 $g(x,y)=T\big[f(x,y)\big]$。按照算子 $T$ 在计算每个输出像素时<strong>“只看自己”还是“兼看周围邻居”</strong>，本章自然分为上下两个分支：</p>
+
+<figure data-block-id="b-ch3-unified-svg" data-block-kind="object" class="reading-figure">
+<svg viewBox="0 0 750 218" style="width:100%;max-width:740px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="第3章灰度变换与空间滤波整体脉络图">
+  <defs>
+    <marker id="ch3u-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M1 1L9 5L1 9Z" fill="#176d67"/>
+    </marker>
+    <marker id="ch3u-arr-o" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M1 1L9 5L1 9Z" fill="#a8592e"/>
+    </marker>
+  </defs>
+  <g font-family="Segoe UI, Microsoft YaHei, sans-serif" text-anchor="middle">
+    <!-- Top Branch: 3-1 Intensity Transformation -->
+    <rect x="16" y="14" width="214" height="70" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.7"/>
+    <text x="123" y="37" font-size="13" font-weight="700" fill="#176d67">第 3-1 章 · 灰度变换</text>
+    <text x="123" y="56" font-size="11" fill="#2b5249">单像素点运算 s = T(r)</text>
+    <text x="123" y="73" font-size="10.2" fill="#4f6e66">输出仅取决于当前像素自身灰度</text>
+
+    <path d="M230,49 L254,49" fill="none" stroke="#176d67" stroke-width="1.8" marker-end="url(#ch3u-arr-t)"/>
+
+    <rect x="260" y="14" width="474" height="70" rx="7" fill="#ffffff" stroke="#bdd0c8" stroke-width="1.4"/>
+    <text x="497" y="36" font-size="11.8" font-weight="700" fill="#1c3039">从“手工指定映射曲线”走向“直方图自动生成曲线”与多图算术</text>
+    <text x="497" y="55" font-size="10.8" fill="#35584f">3-1.1 基本映射（反色 / Gamma / 分段线性 / 对数） → 3-1.2 直方图统计</text>
+    <text x="497" y="73" font-size="10.8" fill="#35584f">→ 3-1.3 直方图均衡化 &amp; 3-1.4 规定化* → 3-1.5 多图加减乘除与混合</text>
+
+    <!-- Bottom Branch: 3-2 Spatial Filtering -->
+    <rect x="16" y="114" width="214" height="88" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.7"/>
+    <text x="123" y="139" font-size="13" font-weight="700" fill="#9c4c27">第 3-2 章 · 空间滤波</text>
+    <text x="123" y="159" font-size="11" fill="#5e4537">局部邻域滑窗运算 (m×n 窗口)</text>
+    <text x="123" y="177" font-size="10.2" fill="#785846">结合周围邻居分辨孤立噪点与边缘</text>
+    <text x="123" y="193" font-size="10" fill="#8b6b59">3-2.1 相关/卷积/填充 · 3-2.2 可分离核</text>
+
+    <path d="M230,142 L254,132" fill="none" stroke="#176d67" stroke-width="1.8" marker-end="url(#ch3u-arr-t)"/>
+    <path d="M230,174 L254,184" fill="none" stroke="#a8592e" stroke-width="1.8" marker-end="url(#ch3u-arr-o)"/>
+
+    <rect x="260" y="106" width="474" height="44" rx="6" fill="#edf6f3" stroke="#176d67" stroke-width="1.4"/>
+    <text x="497" y="125" font-size="11.5" font-weight="700" fill="#176d67">平滑与去噪分支（3-2.3 线性盒式/高斯/双边* ｜ 3-2.4 统计排序中值/极值）</text>
+    <text x="497" y="142" font-size="10.4" fill="#35584f">邻域加权平均压制连续随机起伏，邻域排位中值/极值剔除刺眼椒盐噪点</text>
+
+    <rect x="260" y="160" width="474" height="44" rx="6" fill="#fdf5ee" stroke="#bb653e" stroke-width="1.4"/>
+    <text x="497" y="179" font-size="11.5" font-weight="700" fill="#9c4c27">微分与锐化分支（3-2.5 一二阶差分特性与二维拉普拉斯锐化）</text>
+    <text x="497" y="196" font-size="10.4" fill="#5e4537">带负系数核提取灰度突变，将二阶边缘跳变叠加回原图增强细节清晰度</text>
+  </g>
+</svg>
+<figcaption>第 3 章整体架构：从只看单点灰度的“灰度变换（第 3-1 章）”，拓展到考察局部窗口结构的“空间滤波（第 3-2 章）”</figcaption>
+</figure>
+
+<h2 data-block-id="b-42dc38839a564c52">两大部分的递进逻辑</h2>
+<p data-block-id="b-57ce3459bfb74c7b"><strong>第一部分（第 3-1 章 灰度变换：只看像素自身的点运算）</strong>围绕单点映射 $s=T(r)$ 展开：<a href="#mapping">3-1.1 节</a>先建立映射曲线“高低看亮暗、斜率看对比度”的读图法则，依次认识恒等、反色、幂律（Gamma）、分段线性与对数变换；<a href="#histogram">3-1.2 节</a>统计全图各灰度级的像素分布直方图，进而由 <a href="#equalization">3-1.3 节（直方图均衡化）</a>与 <a href="#matching">3-1.4 节（直方图规定化 *）</a>借助累积分布函数（CDF）自动生成对比度拉伸或风格匹配曲线；<a href="#arithmetic">3-1.5 节</a>再将单图逐点映射推广到多幅图像的逐像素加减乘除与渐变混合。</p>
+<div class="image-pair">${cf('b-99fa20356df643dd','dance','低对比度舞者输入原图')}${cf('b-ch3-intro-dance-eq','danceResult','经直方图均衡化（3-1.3 节）自动拉开暗部与中间调层次后的结果')}</div>
+<p data-block-id="b-ch3-2-intro-lead"><strong>第二部分（第 3-2 章 空间滤波：考察周围邻居的滑窗运算）</strong>解决单点映射的天然盲区——同样是灰度 <code>255</code> 的两个亮像素，一个孤立嵌在黑背景里（盐噪点），另一个紧挨着一排亮像素组成物体边界，只看自身灰度根本无从区分！把视野扩大到像素周围的局部小窗口后，<a href="#convolution">3-2.1 节</a>与 <a href="#separable">3-2.2 节</a>先夯实空间相关与卷积（核旋转 $180^\circ$）、越界边界填充以及可分离核外积加速的基础规则；随后兵分两路：<a href="#smoothing">3-2.3 节</a>与 <a href="#order-smoothing">3-2.4 节</a>系统讲解线性平滑（盒式、高斯及双边保边滤波*）与非线性统计排序滤波（中值、最小值、最大值去脉冲噪点），<a href="#sharpening">3-2.5 节</a>则从一维序列的一阶、二阶差分特性导出二维拉普拉斯图像锐化。</p>
+
 <h2 data-block-id="b-7a820add02934374">本章核心掌握目标</h2>
 <ul>
-  <li data-block-id="b-61e001015e464103">学会从映射曲线 $s=T(r)$ 相对恒等对角线的高低与切线斜率，直接读出明暗变化和对比度拉伸效果。</li>
-  <li data-block-id="b-06cb836153a749ca">理解直方图与累积分布函数（CDF），能够独立手算离散图像的直方图均衡化映射表与输出直方图。</li>
-  <li data-block-id="b-ch3-1-goal-3">掌握直方图规定化（匹配）的双重 CDF 反查思路，以及图像算术运算防 <code>uint8</code> 截断溢出的编程规范。</li>
+  <li data-block-id="b-61e001015e464103">学会从映射曲线 $s=T(r)$ 相对恒等对角线的高低与切线斜率判读明暗变化和局部对比度拉伸效应。</li>
+  <li data-block-id="b-06cb836153a749ca">理解直方图与累积分布函数（CDF），能够独立手算离散图像的直方图均衡化映射表与输出直方图，掌握直方图规定化的双重 CDF 反查思路及防 <code>uint8</code> 截断溢出的图像算术规范。</li>
+  <li data-block-id="b-c85eebf0ae6e4371">掌握空间相关与卷积的滑窗乘加规则，理解卷积核旋转 $180^\circ$ 的原因、边界填充方式以及秩 1 可分离核的分解加速原理。</li>
+  <li data-block-id="b-e05d6adc086d4ecc">熟悉盒式、高斯、中值与极值滤波的适用场景及线性/非线性界限，理解平滑核系数总和归一化为 $1$ 的物理意义。</li>
+  <li data-block-id="b-ch3-2-goal-3">能手算并绘制一维边缘剖面的一阶与二阶差分波形，掌握四/八邻域拉普拉斯核的符号约定及拉普拉斯图像锐化公式。</li>
 </ul>
+
 <h2 data-block-id="b-ch3-qp-heading">要点速览</h2>
 <ul class="quick-points" data-block-id="b-ch3-qp-list">
-  <li><strong>映射曲线读图口诀与典型变换</strong>：以恒等线 $s = r$ 为参照——曲线位于上方（$s \gt r$）表示变亮，位于下方（$s \lt r$）表示变暗；切线斜率大于 $1$ 时局部对比度增强，斜率小于 $1$ 时对比度减弱。牢记反色 $s = (L-1) - r$、幂律 $s = c r^\gamma$（$\gamma \lt 1$ 提亮并拉宽暗区反差，$\gamma \gt 1$ 压暗并拉宽亮区反差）与对数变换 $s = c\log(1+r)$（常用于压缩傅里叶频谱的超大动态范围）；<strong>注意灰度变换函数未必单调递增</strong>（例如反色严格递减、灰度级切片非单调）。<a class="qp-ref" href="#mapping">3-1.1 节</a></li>
-  <li><strong>直方图位置无关性与子区域合成</strong>：直方图只统计各灰度级频数/概率，<strong>与像素空间位置无关</strong>（不同图像可拥有完全相同的直方图）；互不重叠子区域的频数直方图直接相加，归一化直方图则按各自像素数加权平均。<a class="qp-ref" href="#histogram">3-1.2 节</a></li>
-  <li><strong>直方图均衡化手算与离散特性</strong>：映射公式为 $s_k=\operatorname{round}((L-1)\cdot\mathrm{CDF}(k))$，变换函数单调非减；由于同一输入灰度只映射到一个输出灰度，<strong>离散直方图均衡化只会保持或减少实际出现的灰度级种类数，绝不会增加</strong>。<a class="qp-ref" href="#equalization">3-1.3 节</a></li>
-  <li><strong>直方图规定化与图像算术混合</strong>：规定化先求原图与目标分布各自的均衡化映射，再按“最接近的 CDF 值”建立输入到目标灰度的查找表；图像相减凸显变化、多帧平均抵消随机噪声（标准差按 $1/\sqrt{K}$ 衰减）、正片叠底 $AB/255$ 隐去白底并使画面整体变暗，算术运算前须先转为浮点型以防 <code>uint8</code> 溢出截断。<a class="qp-ref" href="#matching">3-1.4 节</a><a class="qp-ref" href="#arithmetic">3-1.5 节</a></li>
+  <li><strong>映射曲线读图口诀与典型变换</strong>：以恒等线 $s = r$ 为参照——曲线位于上方（$s \gt r$）变亮，位于下方（$s \lt r$）变暗；切线斜率大于 $1$ 局部对比度增强，小于 $1$ 对比度减弱。牢记反色 $s = (L-1) - r$、幂律 $s = c r^\gamma$（$\gamma \lt 1$ 提亮并拉宽暗区反差，$\gamma \gt 1$ 压暗并拉宽亮区反差）与对数变换 $s = c\log(1+r)$（常用于压缩傅里叶频谱动态范围）；<strong>灰度变换函数未必单调递增</strong>（如反色严格递减、灰度级切片非单调）。<a class="qp-ref" href="#mapping">3-1.1 节</a></li>
+  <li><strong>直方图位置无关性与子区域合成</strong>：直方图只统计各灰度级频数/概率，<strong>与像素空间位置无关</strong>（不同图像可拥有完全相同的直方图）；互不重叠子区域的频数直方图直接相加，归一化直方图按像素数加权平均。<a class="qp-ref" href="#histogram">3-1.2 节</a></li>
+  <li><strong>直方图均衡化手算与离散特性</strong>：映射公式为 $s_k=\operatorname{round}((L-1)\cdot\mathrm{CDF}(k))$，单调非减；由于同一输入灰度只映射到一个输出灰度，<strong>离散直方图均衡化只会保持或减少实际出现的灰度级种类数，绝不会增加</strong>。<a class="qp-ref" href="#equalization">3-1.3 节</a></li>
+  <li><strong>直方图规定化与图像算术混合</strong>：规定化先求原图与目标分布各自的均衡化映射，再按“最接近的 CDF 值”建立输入到目标灰度的查找表；图像相减凸显变化、多帧平均抵消随机噪声（标准差按 $1/\sqrt{K}$ 衰减）、正片叠底 $AB/255$ 隐去白底并使整体变暗，算术运算前须先转浮点型以防 <code>uint8</code> 溢出截断。<a class="qp-ref" href="#matching">3-1.4 节</a><a class="qp-ref" href="#arithmetic">3-1.5 节</a></li>
+  <li><strong>相关、卷积与边界暗边</strong>：空间卷积等价于先将核旋转 $180^\circ$ 再做相关，仅当核中心对称（如标准高斯核）时两者结果一致；平滑核保持平坦区平均亮度不变的充要条件是<strong>核系数总和为 1</strong>；零填充（Zero-padding）在大核平滑时会在图像四边产生明显暗边。<a class="qp-ref" href="#convolution">3-2.1 节</a></li>
+  <li><strong>可分离核的判定与分解</strong>：非零二维核可分离 $\iff$ 矩阵秩为 $1$（各行互成比例），<strong>应能够判断给定二维核是否可分离，并将其分解为列向量与行向量的外积 $w = v\,h^T$</strong>（盒式核与轴对齐二维高斯核均属可分离线性核）。<a class="qp-ref" href="#separable">3-2.2 节</a></li>
+  <li><strong>线性平滑 vs. 统计排序平滑</strong>：盒式（核尺寸越大模糊越强）、高斯（增大 $\sigma$ 模糊增强，核宽达 $\lceil 6\sigma\rceil$ 后继续扩窗效果几乎不变）均属线性滤波；中值（除椒盐噪声）、最大值（除椒噪声）、最小值（除盐噪声）属<strong>非线性统计排序滤波</strong>。<a class="qp-ref" href="#smoothing">3-2.3 节</a><a class="qp-ref" href="#order-smoothing">3-2.4 节</a></li>
+  <li><strong>一二阶差分与拉普拉斯锐化</strong>：对上升斜坡边缘，一阶差分呈宽正单峰、二阶差分仅在起止拐点出现正负双峰并在边缘中心过零；采用中心为负的四/八邻域拉普拉斯核（系数和为 $0$）时，锐化公式为 $g=f-\alpha(L*f)$，计算时须保留带正负号的原始浮点响应。<a class="qp-ref" href="#sharpening">3-2.5 节</a></li>
 </ul>
-${callout('b-a806abaed93b49ac','数值约定','除特别声明归一化到 [0, 1] 的公式（如幂律变换）外，本章默认以 8 位灰度图像（取值范围 0–255）为例展开讨论。灰度运算与查找表计算建议先在浮点精度下完成，最终显示时再映射回 8 位整数范围。')}
+${callout('b-a806abaed93b49ac','数值约定','除特别声明归一化到 [0, 1] 的公式（如幂律变换）外，本章默认以 8 位灰度图像（取值范围 0–255）为例展开讨论。灰度运算、查找表与带负系数的空间卷积建议先在浮点精度下完成，最终显示时再映射或截断回 8 位整数范围。')}
 `));
 
 cp('3-1','1','mapping','灰度映射与基本变换','恒等与反色 · 幂律（Gamma）校正 · 分段线性与对数变换',H`
@@ -211,7 +265,7 @@ ${lab('histogram-lab','舞者图的行列分块重排与直方图不变性','点
 <div class="reading"><p data-block-id="b-444fad2134bb4a7a">可以看到，右侧舞者的空间轮廓已经被切分错位，但下方打乱前后的两张灰度频数直方图依然一模一样！由此可以把直方图的核心性质总结为三句话：</p>
  <p data-block-id="b-51c47e161d4e41f8"><strong>性质 1（完全不包含空间位置信息）</strong>：直方图只管“每个灰度值有几个像素”，不管这些像素排在哪里；平移、旋转乃至随机打乱像素位置，直方图都保持不变。<br><strong>性质 2（一对多关系）</strong>：一幅确定的图像有唯一确定的直方图，但内容截然不同的多幅图像完全可以拥有一模一样的直方图。<br><strong>性质 3（区域可加性）</strong>：若把图像拆成互不重叠的若干子块，全图的频数直方图就等于各子块频数直方图直接相加；若是归一化直方图，则按各子块的像素个数加权平均：</p>
  ${formula('b-2ecef886b7ce4e50','p_{A\\cup B}(r_k)=\\frac{N_A\\,p_A(r_k)+N_B\\,p_B(r_k)}{N_A+N_B}','A、B 为互不重叠的两个区域，N_A、N_B 分别为各自的像素个数。')}
- <p data-block-id="b-6d906c7bf6cf432d">在归一化直方图的基础上，如果我们从灰度 $0$ 开始一路向右把概率累加起来，记录“灰度不超过 $r_k$ 的像素一共占了全图百分之多少”，就得到了<strong>累积分布函数（CDF）</strong> $F_k = \sum_{j=0}^k p(r_j)$。比如一个 8 像素小块在灰度 $0,1,2,3$ 上的频数为 $1,2,4,1$，概率依次为 $1/8, 2/8, 4/8, 1/8$，那么截至灰度 $2$ 的累积比例就是 $(1+2+4)/8 = 7/8$。千万别小看这个简单的累加量——下一节它就要大显身手，帮我们全自动地生成对比度增强曲线！</p>
+ <p data-block-id="b-6d906c7bf6cf432d">在归一化直方图的基础上，如果我们从灰度 $0$ 开始一路向右把概率累加起来，记录“灰度不超过 $r_k$ 的像素一共占了全图百分之多少”，就得到了<strong>累积分布函数（CDF）</strong> $F_k = \sum_{j=0}^k p(r_j)$。比如一个 8 像素小块在灰度 $0,1,2,3$ 上的频数为 $1,2,4,1$，概率依次为 $1/8, 2/8, 4/8, 1/8$，那么截至灰度 $2$ 的累积比例就是 $(1+2+4)/8 = 7/8$。下一节我们将利用这一累加量，自动推导对比度增强映射曲线。</p>
  ${quiz('hist','将一幅图像的所有像素位置随机打乱重排后，下列哪个量一定保持不变？',['物体的轮廓边缘','每个灰度级的像素频数（即直方图）','相邻像素之间的灰度差'],1,'打乱位置没有增减任何像素，也没有修改任何像素的数值，因此各灰度级的计数完全不变，而依赖相邻位置关系的边缘与差分则彻底改变。')}
  <h2 data-block-id="b-ch3-hist-derive-heading">根据直方图推导变换函数</h2>
  <p data-block-id="b-ch3-hist-derive-intro">读懂灰度直方图后，我们就能反过来<strong>看着直方图去推导增强用的灰度变换函数</strong>。以莫奈名画《日出·印象》的低对比度灰度版为例（下图左上）：绘制其灰度直方图（下图左下）可以一眼发现，整幅图的像素几乎全部密集挤压在中性灰 $r = 128$ 附近，左右两侧大片动态范围完全空置，因此画面显得灰蒙蒙一片。</p>
@@ -419,7 +473,7 @@ plt.show()`,
 ${lab('equalization-image','256 级真实图像的直方图均衡化','切换不同测试图像，对比均衡化前后暗部衣褶、远山层次的显现效果，以及输入/输出直方图与 CDF 曲线的变化。')}
  <div class="reading">
  <h2 data-block-id="b-ch3-clahe-heading">5. 从全局失效到限制对比度自适应直方图均衡（CLAHE）*</h2>
- <p data-block-id="b-2dbedb5febd6464c">全局直方图均衡化完全听命于<strong>全图各灰度的像素数量占比</strong>，一旦遇到“大面积近单色背景 + 小面积目标”的场景就会弄巧成拙。观察下方实例：原图中近乎纯黑的背景占了全图 $88\%$ 的像素，中央小表盘刻度原本清晰自然；但执行全局直方图均衡化后，背景灰度的累积分布 CDF 在 $r \le 24$ 处就一步蹿升至 $0.88$（抢走 <code>0–224</code> 的巨大输出跨度）——不仅把暗背景里原本肉眼不可见的微弱传感器底噪暴力拉成了满屏刺眼的白麻点，还把真正关心的中央小表盘死死挤压在 <code>[226, 255]</code> 的窄高光带内，导致刻度严重过曝冲白：</p>
+ <p data-block-id="b-2dbedb5febd6464c">全局直方图均衡化完全听命于<strong>全图各灰度的像素数量占比</strong>，一旦遇到“大面积近单色背景 + 小面积目标”的场景就会弄巧成拙。观察下方实例：原图中近乎纯黑的背景占了全图 $88\%$ 的像素，中央小表盘刻度原本清晰自然；但执行全局直方图均衡化后，背景灰度的累积分布 CDF 在 $r \le 24$ 处就一步蹿升至 $0.88$（抢走 <code>0–224</code> 的巨大输出跨度）——不仅把暗背景里原本肉眼不可见的微弱传感器底噪暴力拉成了满屏刺眼的白麻点，还把真正关心的中央小表盘挤压在 <code>[226, 255]</code> 的窄高光带内，导致刻度严重过曝冲白：</p>
  ${cf('b-ch3-eq-failure-fig','ch3-eq-failure-bg','大片暗背景图像的全局直方图均衡化失效反例：占 88% 面积的暗背景抢走绝大部分动态范围，放大背景底噪并导致中央小目标严重过曝')}
  <p data-block-id="b-ch3-clahe-principle">为了兼顾局部细节增强与平坦区噪声抑制，工程与医学影像中广泛采用<strong>限制对比度自适应直方图均衡（CLAHE，Contrast Limited Adaptive Histogram Equalization）</strong>。它在全局均衡化的基础上引入了两项关键改进：</p>
  <ul data-block-id="b-ch3-clahe-steps">

@@ -1,64 +1,6 @@
 /* 第 10-2 章：区域分割 */
 'use strict';
 
-cp('10-2','0','ch10-2-intro','区域分割导读','图像分割的相似性路线 · Otsu 与局部自适应阈值 · 标记控制分水岭 · 区域生长与分裂合并 · 聚类分割 · 图割 Graph Cut*',reading(H`
-<p data-block-id="b-ch10-2-intro-lead">第 10-1 章通过梯度极值与 Hough 投票勾勒出了灰度剧烈突变的边界线，但在真实视觉工程（例如统计培养皿细胞面积、提取阴影文档字迹或从复杂自然背景里抠出前景物体）中，零散的边缘线往往存在细小缺口，并不直接等同于封闭连通的目标掩膜。<strong>第 10-2 章（区域分割）</strong>转向另一条同样根本的视觉路线——<strong>直接依据像素之间的相似性、空间连通性、多维特征分布乃至全局图能量，把整幅图像划分为互不重叠的闭合区域</strong>。</p>
-
-<figure data-block-id="b-ch10-2-intro-svg" data-block-kind="object" class="reading-figure">
-<svg viewBox="0 0 740 184" style="width:100%;max-width:730px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="第10-2章区域分割五节方法演进图">
-  <g font-family="Segoe UI, Microsoft YaHei, sans-serif" text-anchor="middle">
-    <!-- Top Row: 3 classic DIP region methods -->
-    <rect x="16" y="14" width="226" height="72" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.6"/>
-    <text x="129" y="36" font-size="12.2" font-weight="700" fill="#9c4c27">10-2.1 阈值分割（一维统计）</text>
-    <text x="129" y="55" font-size="10.6" fill="#473226">全局迭代法 · Otsu 最大类间方差</text>
-    <text x="129" y="72" font-size="10.4" fill="#6f5344">抗阴影文档的局部均值自适应阈值</text>
-
-    <rect x="257" y="14" width="226" height="72" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.6"/>
-    <text x="370" y="36" font-size="12.2" font-weight="700" fill="#9c4c27">10-2.2 形态学分水岭（粘连切分）</text>
-    <text x="370" y="55" font-size="10.6" fill="#473226">谷底涌水与双盆地汇合筑坝</text>
-    <text x="370" y="72" font-size="10.4" fill="#6f5344">负距离地形 + 填谷标记抑制过分割</text>
-
-    <rect x="498" y="14" width="226" height="72" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.5"/>
-    <text x="611" y="36" font-size="12.2" font-weight="700" fill="#9c4c27">10-2.3 区域生长与分裂合并</text>
-    <text x="611" y="55" font-size="10.6" fill="#473226">绑定二维空间邻接性：种子连通生长</text>
-    <text x="611" y="72" font-size="10.4" fill="#6f5344">自顶向下四叉树分裂与并集均匀合并</text>
-
-    <!-- Bottom Row: Feature-space clustering & Global Graph Optimization -->
-    <rect x="16" y="100" width="344" height="70" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.6"/>
-    <text x="188" y="122" font-size="12.2" font-weight="700" fill="#176d67">10-2.4 基于聚类的分割（多维特征空间）</text>
-    <text x="188" y="141" font-size="10.6" fill="#223e37">颜色空间 K-means → 五维局部搜索 SLIC 超像素 O(N)</text>
-    <text x="188" y="158" font-size="10.4" fill="#3b6158">→ 无需预设类别数 K 的 MeanShift 密度峰值爬山聚类</text>
-
-    <rect x="380" y="100" width="344" height="70" rx="7" fill="#eff3fb" stroke="#365c96" stroke-width="1.6"/>
-    <text x="552" y="122" font-size="12.2" font-weight="700" fill="#27477a">10-2.5 基于图（Graph）的分割 *（全局能量优化）</text>
-    <text x="552" y="141" font-size="10.6" fill="#1f3456">带权 s-t 图（T-links 数据项 + N-links 边界平滑项）</text>
-    <text x="552" y="158" font-size="10.4" fill="#3c5680">最大流—最小割定理实时求解 → 单矩形框迭代 GrabCut</text>
-  </g>
-</svg>
-<figcaption>第 10-2 章区域分割五节阶梯：从单通道灰度阈值与粘连颗粒分水岭，走向空间邻接生长、多维特征空间聚类与全局图论能量最小化</figcaption>
-</figure>
-
-<h2 data-block-id="b-ch10-2-intro-story">全章五节如何随场景难度层层升级？</h2>
-<p data-block-id="b-ch10-2-intro-p1">学习本章时，不妨顺着“前一种方法在哪种真实图像上会碰壁”来串联全章逻辑：当背景照明均匀、前景与背景灰度双峰分明时，<a href="#thresholding">10-2.1 节</a>的 <strong>Otsu 最大类间方差法</strong>仅凭一维直方图就能自动算出全局最优阈值 $T^*$；一旦画面笼罩浓重局部阴影使全局单阈值彻底失效，改用对比身边邻域均值的<strong>局部自适应阈值</strong>即可迎刃而解。阈值化分出干净前景掩膜后，倘若多颗米粒或硬币紧紧挨擦粘成了一整块怎么办？<a href="#watershed">10-2.2 节</a>构造<strong>负欧氏距离变换地形</strong>并配合填谷标记控制<strong>分水岭</strong>，精准在粘连颗粒最窄的颈部筑起单像素分水坝。</p>
-<p data-block-id="b-ch10-2-intro-p2">当场景中不同物体的灰度碰巧相同、必须依靠空间连通关系加以区分时，<a href="#region-growing">10-2.3 节</a>给出自底向上的<strong>种子区域生长</strong>与自顶向下的<strong>四叉树分裂合并</strong>；进一步迈向色彩丰富的自然照片，<a href="#clustering-segmentation">10-2.4 节</a>把每个像素投射到多维特征空间，从纯颜色 <strong>K-means</strong> 出发，引入 $(L^*,a^*,b^*,x,y)$ 五维局部窗口聚类得到紧致贴边的 <strong>SLIC 超像素</strong>，再引出无需事先猜类别数 $K$ 的 <strong>MeanShift 均值漂移</strong>分割；最后 <a href="#graph-segmentation">10-2.5 节</a>把“区域颜色似然”与“边界高反差平滑”统一写进带权 $s$-$t$ 网络图的全局能量函数，利用<strong>最大流—最小割定理</strong>实现交互式 <strong>Graph Cut 与单框 GrabCut</strong> 自动抠图。</p>
-
-<h2 data-block-id="b-ch10-2-intro-goals">本章核心掌握目标</h2>
-<ul>
-  <li data-block-id="b-ch10-2-goal-1">掌握基础全局迭代阈值法与 Otsu 最大类间方差准则 $\sigma_B^2(T) = \omega_0\omega_1(\mu_0-\mu_1)^2$（明确最大化类间方差等价于最小化类内方差），理解强噪声、悬殊面积与非均匀光照下全局阈值失效的原因及局部自适应阈值对策。</li>
-  <li data-block-id="b-ch10-2-goal-2">理解分水岭浸没水位上升时的三种拓扑情形与筑坝条件、梯度分水岭过分割的标记控制原理，以及利用负距离变换切分粘连二值目标的流程。</li>
-  <li data-block-id="b-ch10-2-goal-3">理解种子区域生长的相似性谓词设计与四叉树分裂合并的并集检验要求，了解 K-means、SLIC 超像素、MeanShift 聚类分割以及 $s$-$t$ 图最小割（Graph Cut / GrabCut）的核心建模思想。</li>
-</ul>
-
-<h2 data-block-id="b-ch10-2-qp-heading">要点速览</h2>
-<ul class="quick-points" data-block-id="b-ch10-2-qp-list">
-  <li><strong>Otsu 阈值准则、先平滑预处理与全局失效场景</strong>：Otsu <strong>仅需灰度直方图即可计算</strong>（与像素空间位置无关），准则是<strong>最大化类间方差 $\sigma_B^2(k)$（等价于最小化类内方差）</strong>；强高斯噪声会把两色目标的双峰直方图淹没为宽缓单峰导致直接 Otsu 失效，先做空间平滑压低噪声后直方图反而重新裂变为尖锐双峰（说明<strong>对图像做空间平滑并不会总是让灰度直方图变得更平滑</strong>）；遇到<strong>局部阴影或非均匀光照文档</strong>须改用<strong>局部自适应阈值</strong>（或第 9.5 节顶帽光照校正）。<a class="qp-ref" href="#thresholding">10-2.1 节</a></li>
-  <li><strong>分水岭筑坝条件与粘连目标分离</strong>：从局部极小值浸没升水位时，<strong>仅当两个不同的已有集水盆地即将相遇合并时</strong>才构建堤坝（单个盆地扩张或新极小值涌现均不筑坝）；切分粘连二值圆盘时对前景内部欧氏距离取负号 <code>-bwdist(~BW)</code> 构造中心深谷与颈部鞍脊，并配合灰度闭运算或 H-minima 填平浅锯齿坑以防止过分割。<a class="qp-ref" href="#watershed">10-2.2 节</a></li>
-  <li><strong>区域生长与分裂合并避坑</strong>：固定种子容差生长等价于连通形态学重建，若仅比较相邻像素差则易沿平缓斜坡发生“渐变泄漏”；四叉树相邻块合并必须检验<strong>并集 $R_j \cup R_k$ 整体</strong>是否满足均匀性谓词。<a class="qp-ref" href="#region-growing">10-2.3 节</a></li>
-  <li><strong>聚类分割三剑客（K-means / SLIC / MeanShift）</strong>：纯颜色 K-means 忽略空间位置易出碎岛且需预设 $K$；<strong>SLIC 超像素</strong>在 $(L^*,a^*,b^*,x,y)$ 五维空间仅在 $2S\times 2S$ 局部窗搜索，复杂度降至线性 $O(N)$；<strong>MeanShift</strong> 沿局部窗口加权质心向密度峰顶爬山，<strong>无需预设类别数 $K$</strong>。<a class="qp-ref" href="#clustering-segmentation">10-2.4 节</a></li>
-  <li><strong>图割（Graph Cut / GrabCut）能量与最大流—最小割</strong>：像素节点与源点 $S$、汇点 $T$ 构成带权图，<strong>T-links（终端边）编码前景/背景颜色似然数据项</strong>，<strong>N-links（邻域边）编码相邻像素颜色平滑亲和项</strong>（色差越大边越细易割断）；由最大流—最小割定理求全局最小能量割线，GrabCut 进一步交替迭代 RGB 高斯混合模型（GMM）与图割实现单矩形框抠图。<a class="qp-ref" href="#graph-segmentation">10-2.5 节</a></li>
-</ul>
-`));
-
 cp('10-2','1','thresholding','全局阈值、Otsu 与局部阈值','全局迭代阈值 · Otsu 最大类间方差法 · 局部自适应阈值',reading(H`
 <p data-block-id="ch10-4-hook">离开“先找边界再连轮廓”的不连续性路线，从本节起我们转向直接按像素相似性划分区域的方法，其中最简洁、应用最广的当属<strong>阈值处理（Thresholding）</strong>：当亮目标位于暗背景上时，选定一个门限 $T$，凡满足 $f(x,y) > T$ 的像素直接归为前景 <code>1</code>，其余归为背景 <code>0</code>（若暗字符印在白纸上则取 $f(x,y) < T$）。当整幅图像共用同一个常数 $T$ 时称为<strong>全局阈值</strong>；当 $T(x,y)$ 随空间坐标自适应改变时称为<strong>可变（局部）阈值</strong>。</p>
 
@@ -287,7 +229,7 @@ ${formula('b-ch10-8-kmeans-obj',H`\min_{\{C_k,\boldsymbol{\mu}_k\}_{k=1}^K}\; J 
 ${cf('b-ch10-slic-fig','ch10-kmeans-slic','纯颜色空间全局 K-means 聚类分割（K=5）与结合第 6 章 CIELAB 感知均匀色差和空间坐标的五维 SLIC 超像素分割对比')}
 
 <h2 data-block-id="b-ch10-superpixel-heading">2. 引入空间位置约束的局部聚类：SLIC 超像素</h2>
-<p data-block-id="b-ch10-slic-explain">怎样既保住 K-means 简单利落的迭代框架，又让聚出的区域在空间上紧凑成片、边缘严丝合缝贴紧物体轮廓？Achanta 等人（2012）提出的 <strong>SLIC（Simple Linear Iterative Clustering，简单线性迭代聚类）超像素算法</strong>（冈萨雷斯第四版第 10 章重点收录）与第 6.2 节学过的 <strong>CIELAB 感知均匀颜色空间</strong>擦出了绝妙火花：</p>
+<p data-block-id="b-ch10-slic-explain">怎样既保住 K-means 简单利落的迭代框架，又让聚出的区域在空间上紧凑成片、边缘严丝合缝贴紧物体轮廓？Achanta 等人（2012）提出的 <strong>SLIC（Simple Linear Iterative Clustering，简单线性迭代聚类）超像素算法</strong>（课本第 10 章收录）结合了第 6.2 节学过的 <strong>CIELAB 感知均匀颜色空间</strong>：</p>
 <ul data-block-id="b-ch10-8-slic-points">
   <li><strong>“感知颜色 + 空间坐标”五维联合特征</strong>：把每个像素表示为五维向量 $\mathbf{z}_i = [L_i^*,\,a_i^*,\,b_i^*,\,x_i,\,y_i]^T$，按网格步长 $S = \sqrt{N / K}$ 在全图均匀撒下 $K$ 个初始种子（并微调至 $3\times 3$ 邻域内梯度最低处，避开边缘与噪点）。由于颜色差与像素坐标差的量纲不同，引入紧致度权重 $m$ 构造归一化五维距离：
   ${formula('b-ch10-slic-eq',H`D = \sqrt{d_{\mathrm{lab}}^2 + \left(\frac{m}{S}\right)^2 d_{xy}^2},\qquad d_{\mathrm{lab}} = \sqrt{(L_i^*-L_k^*)^2 + (a_i^*-a_k^*)^2 + (b_i^*-b_k^*)^2},\quad d_{xy} = \sqrt{(x_i-x_k)^2 + (y_i-y_k)^2}`)}
@@ -376,7 +318,7 @@ plt.tight_layout(); plt.show()`
   <li><strong>汇入同一峰顶即归为一类</strong>：令当前点跳到新重心 $\mathbf{z} \leftarrow \mathbf{m}(\mathbf{z})$，反复迭代直至步长 $\|\Delta\mathbf{z}\| \lt \varepsilon$ 登顶局部密度最高峰（见下图 a）。对图像中所有像素分别在 $(L^*, a^*, b^*, x, y)$ 五维空间执行这一爬山过程，<strong>凡是最终爬到同一个密度峰顶（或距离极近的峰顶）的像素，就自动归并成同一个分割区域</strong>！</li>
 </ol>
 ${cf('b-ch10-8-ms-fig','ch10-8-meanshift-seg','MeanShift 均值漂移无参数密度峰值聚类分割：(a) 二维特征空间中各样本点沿局部窗口质心向量迭代爬上各自的密度峰顶（自动涌现 3 个自然簇，无需预设 K）；(b)(c) 在真实咖啡杯照片的 (L*, a*, b*, x, y) 联合空间执行均值漂移聚类分割的结果')}
-<p data-block-id="b-ch10-8-ms-summary">对比上图 (c) 与前面的 K-means / SLIC 可以一目了然地看出三者的定位差异：<strong>MeanShift 不需要预设类别数 $K$</strong>（仅由物理意义明确的平滑尺度带宽 $(h_s, h_r)$ 控制分割粗细），能贴合任意不规则形状的大片背景桌面与高光瓷杯，但由于每个像素都要独立迭代寻找密度峰顶，在大图上计算开销高于 $O(N)$ 的 SLIC。此外，“向局部加权质心迭代漂移爬山”这一核心机制，还将在第 <a href="#meanshift-tracking">11-4.2 节</a>大显身手——用于连续视频帧中的快速目标匹配与跟踪！</p>
+<p data-block-id="b-ch10-8-ms-summary">对比上图 (c) 与前面的 K-means / SLIC 可以一目了然地看出三者的定位差异：<strong>MeanShift 不需要预设类别数 $K$</strong>（仅由物理意义明确的平滑尺度带宽 $(h_s, h_r)$ 控制分割粗细），能贴合任意不规则形状的大片背景桌面与高光瓷杯，但由于每个像素都要独立迭代寻找密度峰顶，在大图上计算开销高于 $O(N)$ 的 SLIC。此外，“向局部加权质心迭代漂移爬山”这一核心机制，还将在第 <a href="#meanshift-tracking">11-4.2 节</a>直接用于连续视频帧中的快速目标匹配与跟踪。</p>
 ${codeExample('b-ch10-8-ms-code', {
   kind: 'library',
   title: '在五维（颜色 + 空间坐标）特征空间执行 MeanShift 聚类图像分割',
@@ -475,12 +417,12 @@ cp('10-2','5','graph-segmentation','基于图（Graph）的分割 *','像素带�
 <p data-block-id="b-ch10-9-hook">回顾前面的区域生长和局部边缘检测，它们都有一个共同局限：每一步只看局部邻居，缺乏“纵观全局”的统筹能力——阈值或容差稍紧就漏掉前景暗部，稍松又会从一处弱边界缺口成片泄漏到背景里。试想，在 Office 文档或修图软件里点击“删除背景”，用户往往只需涂几笔前景/背景提示线、甚至只在目标外围随手拉一个矩形框，算法就能顺着毛发和复杂轮廓一次性抠出干净闭合的前景！支撑这一惊艳体验的经典理论，正是把图像分割转化为<strong>图论全局能量最小化问题</strong>的 <strong>Graph Cut（图割，Boykov &amp; Jolly，2001）与 GrabCut（Rother 等，2004）</strong>。</p>
 
 <h2 data-block-id="b-ch10-9-graph-h2">1. 把图像构造成带权 $s$-$t$ 图：顶点、两类边与分割能量</h2>
-<p data-block-id="b-ch10-9-graph-p1">什么是理想的二值前景/背景分割（给每个像素 $p \in \mathcal{P}$ 指派标签 $L_p \in \{\text{fg}, \text{bg}\}$）？直觉上它应当同时满足两条要求：① <strong>区域颜色要对路（数据项）</strong>——分给前景的像素颜色要像前景模型，分给背景的像素要像背景模型；② <strong>边界要顺滑且贴紧强边缘（平滑项）</strong>——相邻两个像素如果颜色差不多，最好分进同一类（避免满屏胡椒盐碎块），只有在颜色剧烈跳变的真实物体边缘处才鼓励切开！把这两条要求加权相加，就得到全局分割能量函数：</p>
+<p data-block-id="b-ch10-9-graph-p1">什么是理想的二值前景/背景分割（给每个像素 $p \in \mathcal{P}$ 指派标签 $L_p \in \{\text{fg}, \text{bg}\}$）？直觉上它应当同时满足两条要求：① <strong>区域颜色要对路（数据项）</strong>——分给前景的像素颜色要像前景模型，分给背景的像素要像背景模型；② <strong>边界要顺滑且贴紧强边缘（平滑项）</strong>——相邻两个像素如果颜色差不多，最好分进同一类（避免满屏椒盐状碎块），只有在颜色剧烈跳变的真实物体边缘处才鼓励切开！把这两条要求加权相加，就得到全局分割能量函数：</p>
 ${formula('b-ch10-9-energy-eq',H`E(L) = \underbrace{\sum_{p \in \mathcal{P}} R_p(L_p)}_{\text{区域数据项 } R(L)} \;+\; \lambda \underbrace{\sum_{\{p,q\} \in \mathcal{N}} B_{p,q}\cdot \mathbb{I}[L_p \neq L_q]}_{\text{边界平滑惩罚项 } B(L)}`)}
 <p data-block-id="b-ch10-9-graph-p2">式中 $\mathbb{I}[L_p \neq L_q]$ 在相邻像素 $p, q$ 被分进不同类别时取 $1$（产生割裂惩罚 $B_{p,q}$），分进同一类时取 $0$；系数 $\lambda \ge 0$ 控制边界平滑项的比重。绝妙的是，Boykov 与 Jolly 证明了只需把整幅图像构造成一张<strong>带权无向（或双向有向）网络图 $G = (V, E)$</strong>，上式就能与图上的“割（Cut）”一一对应：</p>
 <ul data-block-id="b-ch10-9-links-list">
   <li><strong>顶点集合 $V = \mathcal{P} \cup \{S, T\}$</strong>：除了把每个像素当作一个普通节点外，额外设立两个超级终端节点——<strong>前景源点 $S$（Source）</strong>与<strong>背景汇点 $T$（Sink）</strong>。</li>
-  <li><strong>终端边（T-links，连接每个像素 $p$ 与 $S$、$T$，编码区域项 $R_p$）</strong>：每个像素都有两条终端边 $(S, p)$ 和 $(p, T)$。注意这里极易弄反但一想就通的物理直觉：<strong>边越粗代表“越难被剪断”</strong>！如果某个像素被用户涂成了确定的前景种子（或颜色极像前景），我们就把连向源点 $S$ 的边 $(S, p)$ 设得极粗（硬种子直接赋无穷大 $\infty$），而把连向汇点 $T$ 的边 $(p, T)$ 设得极细（甚至为 $0$）——这样一来，剪刀自然会咔嚓剪断细边 $(p, T)$，让像素 $p$ 稳稳留在前景源点 $S$ 这一侧！写成负对数似然惩罚 $R_p(L_p) = -\ln P(I_p \mid \theta_{L_p})$ 时，恰好令 $w(S, p) = R_p(\text{bg})$、$w(p, T) = R_p(\text{fg})$。</li>
+  <li><strong>终端边（T-links，连接每个像素 $p$ 与 $S$、$T$，编码区域项 $R_p$）</strong>：每个像素都有两条终端边 $(S, p)$ 和 $(p, T)$。注意这里极易弄反但一想就通的物理直觉：<strong>边越粗代表“越难被剪断”</strong>！如果某个像素被用户涂成了确定的前景种子（或颜色极像前景），我们就把连向源点 $S$ 的边 $(S, p)$ 设得极粗（硬种子直接赋无穷大 $\infty$），而把连向汇点 $T$ 的边 $(p, T)$ 设得极细（甚至为 $0$）——这样一来，最小割自然会优先切断细边 $(p, T)$，让像素 $p$ 稳稳留在前景源点 $S$ 这一侧！写成负对数似然惩罚 $R_p(L_p) = -\ln P(I_p \mid \theta_{L_p})$ 时，恰好令 $w(S, p) = R_p(\text{bg})$、$w(p, T) = R_p(\text{fg})$。</li>
   <li><strong>邻域边（N-links，连接 4-邻域或 8-邻域相邻像素 $p, q$，编码边界项 $\lambda B_{p,q}$）</strong>：相邻像素之间的亲和度边权随它们颜色差 $\|I_p - I_q\|_2$ 的增大呈指数衰减：
   ${formula('b-ch10-9-nlink-eq',H`B_{p,q} = \frac{1}{\|p - q\|_2}\exp\!\left(-\frac{\|I_p - I_q\|_2^2}{2\sigma^2}\right)`)}
   在颜色均匀的物体内部，$\|I_p - I_q\| \approx 0$，N-links <strong>又粗又结实</strong>（极难割断，自动消灭内部碎洞）；而在前景与背景交界的高反差边缘处，$\|I_p - I_q\|$ 很大，N-links 骤降得<strong>细如游丝</strong>，天然成为最省力的下刀位置！</li>

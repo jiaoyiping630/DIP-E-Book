@@ -1,53 +1,6 @@
 /* 第 11-3 章：图像全局特征 */
 'use strict';
 
-cp('11-3','0','ch11-3-intro','图像全局特征导读','为什么局部特征不能直接硬拼 · 灰度共生矩阵 GLCM · Gabor 多方向滤波 · HOG 方向梯度直方图 · 深度特征',reading(H`
-<p data-block-id="b-ch11-3-intro-lead">学完第 11-2 章的 SIFT 和 BRIEF 后，很多同学会冒出一个非常自然的念头：<strong>既然每张图都能提炼出一批 128 维的局部关键点向量，那在做“以图搜图（相似商品检索）”“织物木材表面分类”或“整窗目标识别”时，能不能直接把一张图里所有关键点的向量首尾拼成一条长向量，当作整幅图的全局特征送进分类器？</strong></p>
-<p data-block-id="b-ch11-3-intro-why">稍微推敲一下就会发现三条拦路虎：① <strong>关键点个数因图而异</strong>——纹理丰富的街景能检出上千个角点，光滑的瓷砖或天空只有寥寥十几个点，拼出来的向量长度根本不一致，无法直接输入常规机器学习模型；② <strong>点与点之间没有固定排列顺序</strong>；③ <strong>角点之外的大片材质区域被完全漏掉</strong>！因此，面向整图分类、图像检索与滑动窗口检测任务，我们需要专门把<strong>整幅图像（或固定尺寸窗口）统一编码为一条固定维度特征向量</strong>的<strong>图像全局特征（Global Features）</strong>。</p>
-
-<figure data-block-id="b-ch11-3-intro-svg" data-block-kind="object" class="reading-figure">
-<svg viewBox="0 0 740 168" style="width:100%;max-width:730px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="第11-3章四大类图像全局特征的技术演进图">
-  <g font-family="Segoe UI, Microsoft YaHei, sans-serif" text-anchor="middle">
-    <rect x="16" y="18" width="344" height="132" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.6"/>
-    <text x="188" y="42" font-size="13" font-weight="700" fill="#176d67">11-3.1 材质与频带纹理特征（GLCM + Gabor）</text>
-    <text x="188" y="61" font-size="10.6" fill="#3b6158">刻画“表面肌理是粗糙、平滑、周期条纹还是随机杂乱”</text>
-    <line x1="34" y1="71" x2="342" y2="71" stroke="#cde0d9"/>
-    <text x="188" y="94" font-size="11.1" fill="#223e37"><tspan font-weight="700">灰度共生矩阵 GLCM</tspan>：固定步长 (Δx,Δy) 像素对联合概率</text>
-    <text x="188" y="112" font-size="10.5" fill="#35584f">提炼对比度、同质性、能量（ASM）、熵与相关性</text>
-    <text x="188" y="135" font-size="11.1" fill="#223e37"><tspan font-weight="700">Gabor 滤波器组</tspan>：高斯窗×正弦波，多尺度多方向响应池化</text>
-
-    <rect x="380" y="18" width="344" height="132" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.6"/>
-    <text x="552" y="42" font-size="13" font-weight="700" fill="#9c4c27">11-3.2 轮廓结构与深度表征（HOG + Deep）</text>
-    <text x="552" y="61" font-size="10.6" fill="#78533f">从手工网格梯度方向统计走向端到端高层语义学习</text>
-    <line x1="398" y1="71" x2="706" y2="71" stroke="#e6d5c8"/>
-    <text x="552" y="94" font-size="11.1" fill="#473226"><tspan font-weight="700">方向梯度直方图 HOG</tspan>：8×8 Cell 9 柱方向投票 → Block 归一化</text>
-    <text x="552" y="112" font-size="10.5" fill="#5e4537">重叠滑窗拼接成固定维长向量，精准刻画刚体轮廓朝向</text>
-    <text x="552" y="135" font-size="11.1" fill="#473226"><tspan font-weight="700">深度特征 Deep Features</tspan>：预训练网络 GAP/瓶颈层语义嵌入</text>
-  </g>
-</svg>
-<figcaption>第 11-3 章知识主线：从空间邻接与多频带纹理统计（左），到刚体梯度网格与深度神经网络全局语义嵌入（右）</figcaption>
-</figure>
-
-<h2 data-block-id="b-ch11-3-intro-roadmap">两节内容如何衔接全书知识？</h2>
-<p data-block-id="b-ch11-3-intro-p2">你会惊喜地发现，本章的四种全局特征恰恰是前面多个章节思想的集大成者：<a href="#glcm-gabor">11-3.1 节</a>中，<strong>灰度共生矩阵（GLCM）</strong>弥补了第 3-1 章一阶直方图丢失像素空间位置关系的短板，改去统计<strong>成对相邻像素</strong>的二维联合分布；而 <strong>Gabor 滤波</strong>则是第 3-2 章高斯空间窗与第 4-2 章正弦频率波的联姻（即二维局部窗口傅里叶探针），专挑特定粗细与特定走向的纹理。<a href="#hog-deep-features">11-3.2 节</a>中，<strong>HOG</strong> 把第 11-2 章 SIFT 的局部梯度方向统计铺满整张规则网格，精准锁定行人或车辆的轮廓骨架；最后登场的<strong>深度特征（Deep Features）</strong>则揭示现代卷积网络与视觉 Transformer 如何自动学习从底层类 Gabor 边缘直到高层语义的紧凑全局向量。</p>
-
-<h2 data-block-id="b-ch11-3-intro-goals">本章核心掌握目标</h2>
-<ul>
-  <li data-block-id="b-ch11-3-goal-1">理解灰度共生矩阵（GLCM）的定义与灰度区间量化必要性，能够独立手算小尺寸矩阵的 GLCM，并准确判读对比度、同质性、能量（ASM）、熵与相关性的物理意义。</li>
-  <li data-block-id="b-ch11-3-goal-2">理解二维 Gabor 滤波核“高斯包络 × 正弦调制”的空间-频率双重局部化本质，掌握由多尺度多方向 Gabor 滤波器组池化构建全局特征向量的方法。</li>
-  <li data-block-id="b-ch11-3-goal-3">掌握 HOG 特征的四步计算流程（无符号 $0^\circ\sim 180^\circ$ 梯度、Cell 9 柱投票、Block 局部对比度归一化与滑窗拼接），能够根据窗口与网格参数准确计算 HOG 特征总维数。</li>
-  <li data-block-id="b-ch11-3-goal-4">明确预训练深度网络中提取全局特征的常用位置（GAP / Flatten / 编码器输出）、典型下游用法及降维（PCA / t-SNE / UMAP）与激活可视化思路。</li>
-</ul>
-
-<h2 data-block-id="b-ch11-3-qp-heading">要点速览</h2>
-<ul class="quick-points" data-block-id="b-ch11-3-qp-list">
-  <li><strong>灰度共生矩阵（GLCM）手算与读图</strong>：统计从灰度 $i$ 出发经位移 $(\Delta x, \Delta y)$ 到达灰度 $j$ 的频数（$M\times N$ 图像水平向右一步的总配对数恒为 $M(N-1)$，工程中常先量化至 $8$ 或 $16$ 个灰度区间）；元素越集中于<strong>主对角线 $i=j$</strong> 则<strong>同质性高、对比度低</strong>，越集中于<strong>少数格点</strong>则<strong>能量（ASM）高、熵低</strong>。<a class="qp-ref" href="#glcm-gabor">11-3.1 节</a></li>
-  <li><strong>Gabor 纹理特征构造</strong>：空间域上由<strong>二维高斯核与定向正弦平面波相乘</strong>得到（频域对应带高斯窗的局部带通滤波），调节波长 $\lambda$ 与角度 $\theta$ 即可生成多尺度多方向滤波器组，对各通道响应图做全局均值/标准差池化即得固定维度的全局纹理向量。<a class="qp-ref" href="#glcm-gabor">11-3.1 节</a></li>
-  <li><strong>HOG 刚体轮廓描述与维数计算</strong>：采用 <strong>$0^\circ\sim 180^\circ$ 无符号梯度方向</strong>（忽略黑白前景背景反转）划分为 $9$ 柱（每柱 $20^\circ$）；在 Cell 内按梯度幅值加权投票，在重叠滑动的 Block 内做 $L_2$ 归一化抵消局部阴影，再将全部 Block 向量首尾拼接（如 $64\times 128$ 窗口、$8\times 8$ Cell、$2\times 2$ Block、步长 $8$ 像素共 $7\times 15\times 36 = 3780$ 维）。<a class="qp-ref" href="#hog-deep-features">11-3.2 节</a></li>
-  <li><strong>深度全局特征（Deep Features）</strong>：通常截取预训练网络末端分类头之前的<strong>全局平均池化层（GAP）</strong>、展平层或编码器瓶颈张量；可直接接轻量分类器/余弦检索、与手工特征融合或微调，并借 PCA/t-SNE/UMAP 降维散点图和神经元激活热力图检验表征质量。<a class="qp-ref" href="#hog-deep-features">11-3.2 节</a></li>
-</ul>
-`));
-
 cp('11-3','1','glcm-gabor','纹理统计与多方向滤波：灰度共生矩阵与 Gabor','像素对空间共现统计 GLCM · 五大 Haralick 纹理指标 · 二维 Gabor 滤波器组与全局池化',reading(H`
 <p data-block-id="b-ch11-3-glcm-hook">回忆 <a href="#histogram">3-1.2 节</a>学过的灰度直方图：如果把一张黑白相间的国际象棋盘所有黑格集中挪到左半边、所有白格集中挪到右半边，它的灰度直方图（一半黑、一半白）<strong>分毫不差</strong>，但人眼一眼就能看出细密棋盘纹与大色块的巨大差别！原因在于普通直方图只统计单个像素一阶概率，彻底丢掉了<strong>“谁挨着谁”的空间邻接信息</strong>。怎样把相邻像素的灰度搭配规律定量刻画出来？Haralick 在 1973 年给出了最经典的答案——<strong>灰度共生矩阵（Gray-Level Co-occurrence Matrix, GLCM）</strong>。</p>
 

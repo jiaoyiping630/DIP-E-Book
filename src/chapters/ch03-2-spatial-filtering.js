@@ -1,60 +1,6 @@
 /* 第 3-2 章：空间滤波 */
 'use strict';
 
-cp('3-2','0','ch3-2-intro','空间滤波导读','邻域相关与卷积 · 平滑去噪 · 微分与图像锐化',reading(H`
-<p data-block-id="b-ch3-2-intro-lead">第 3-1 章的灰度变换只看像素自己的取值，遇到一个致命局限：同样是灰度 <code>255</code> 的两个亮像素，一个孤零零地嵌在黑背景里（白盐噪点），另一个紧挨着一排亮像素组成物体边界——单点映射根本分不清谁该抹掉、谁该保留！要看懂局部空间结构，算子必须把视野扩大到像素周围的一小片邻域窗口，这就是<strong>空间滤波（Spatial Filtering）</strong>：</p>
-
-<figure data-block-id="b-ch3-2-intro-svg" data-block-kind="object" class="reading-figure">
-<svg viewBox="0 0 740 156" style="width:100%;max-width:730px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="第3-2章空间滤波三大模块脉络图">
-  <defs>
-    <marker id="ch32-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M1 1L9 5L1 9Z" fill="#176d67"/>
-    </marker>
-    <marker id="ch32-arr-o" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
-      <path d="M1 1L9 5L1 9Z" fill="#a8592e"/>
-    </marker>
-  </defs>
-  <g font-family="Segoe UI, system-ui, sans-serif" text-anchor="middle">
-    <rect x="18" y="42" width="186" height="72" rx="7" fill="#ffffff" stroke="#b9c7bf" stroke-width="1.5"/>
-    <text x="111" y="68" font-size="13" font-weight="700" fill="#1c3039">3-2.1–3-2.2 运算基石</text>
-    <text x="111" y="88" font-size="11" fill="#4b5e57">相关与卷积（核旋转 180°）</text>
-    <text x="111" y="105" font-size="10.5" fill="#6b7c74">越界处理 · 可分离核拆解加速</text>
-
-    <path d="M204,64 L240,42 L268,42" fill="none" stroke="#176d67" stroke-width="1.9" marker-end="url(#ch32-arr)"/>
-    <path d="M204,92 L240,114 L268,114" fill="none" stroke="#a8592e" stroke-width="1.9" marker-end="url(#ch32-arr-o)"/>
-
-    <rect x="274" y="14" width="446" height="56" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.6"/>
-    <text x="497" y="36" font-size="12.5" font-weight="700" fill="#176d67">3-2.3–3-2.4 平滑与去噪（加权平均或统计排序）</text>
-    <text x="497" y="56" font-size="11" fill="#35584f">3-2.3 线性平滑：盒式 / 高斯（附双边保边*） ｜ 3-2.4 统计排序：中值 / 最小值 / 最大值</text>
-
-    <rect x="274" y="86" width="446" height="56" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.6"/>
-    <text x="497" y="108" font-size="12.5" font-weight="700" fill="#9c4c27">3-2.5 差分与拉普拉斯锐化（负系数实现差分）</text>
-    <text x="497" y="128" font-size="11" fill="#5e4537">一阶与二阶差分特性 → 二维拉普拉斯算子、响应观察与图像锐化</text>
-  </g>
-</svg>
-<figcaption>第 3-2 章知识结构：从邻域相关、卷积与可分离拆解出发，分化为“平滑去噪”与“微分锐化”两大应用方向</figcaption>
-</figure>
-
-<h2 data-block-id="b-ch3-2-intro-logic">全章五节的递进关系</h2>
-<p data-block-id="b-ch3-2-intro-p1">前两节打通<strong>邻域运算的基础规则与加速方法</strong>：<a href="#convolution">3-2.1 节</a>讲清空间相关与卷积的乘加规则、核翻转 $180^\circ$ 的意义及窗口超出图像边界的处理；<a href="#separable">3-2.2 节</a>讨论哪些二维滤波核可以拆成两次一维滤波依次执行，从而成倍降低计算量。</p>
-<p data-block-id="b-ch3-2-intro-p2">后三节兵分<strong>“平滑去噪”与“微分锐化”</strong>两路：<a href="#smoothing">3-2.3 节</a>介绍线性平滑滤波器（盒式滤波器、高斯滤波器，并拓展介绍双边保边滤波）；<a href="#order-smoothing">3-2.4 节</a>介绍非线性统计排序平滑滤波器（中值、最小值与最大值滤波），看清为什么对付脉冲型的椒盐噪声、盐噪声与椒噪声要依靠邻域排序；<a href="#sharpening">3-2.5 节</a>由离散序列的相邻差分自然引出一阶与二阶差分特性，进而导出二维拉普拉斯算子、响应观察方式与图像锐化公式。</p>
-
-<h2 data-block-id="b-ch3-2-intro-goals">本章核心掌握目标</h2>
-<ul>
-  <li data-block-id="b-c85eebf0ae6e4371">掌握空间相关与卷积的邻域乘加规则，理解卷积核旋转 $180^\circ$ 的原因、窗口超出边界的处理方式以及可分离核的分解加速原理。</li>
-  <li data-block-id="b-e05d6adc086d4ecc">熟悉盒式、高斯、中值与极值滤波的适用场景与线性/非线性界限，理解平滑核系数归一化为 $1$ 的物理意义。</li>
-  <li data-block-id="b-ch3-2-goal-3">能手算并绘制一维边缘剖面的一阶与二阶差分波形，掌握四/八邻域拉普拉斯核的符号约定及拉普拉斯图像锐化公式。</li>
-</ul>
-
-<h2 data-block-id="b-ch3-2-qp-heading">要点速览</h2>
-<ul class="quick-points" data-block-id="b-ch3-2-qp-list">
-  <li><strong>相关、卷积与边界暗边</strong>：空间卷积等价于先将核旋转 $180^\circ$ 再做相关，仅当核中心对称（如标准高斯核）时两者结果一致；平滑核保持平坦区平均亮度不变的充要条件是<strong>核系数总和为 1</strong>；零填充（Zero-padding）在边界引入额外 $0$ 值，大核平滑时会在四边产生明显暗边。<a class="qp-ref" href="#convolution">3-2.1 节</a></li>
-  <li><strong>可分离核的判定与分解</strong>：非零二维核可分离 $\iff$ 矩阵秩为 $1$（各行互成比例），<strong>应能够判断给定二维核是否可分离，并将其分解为列向量与行向量的外积 $w = v\,h^T$</strong>（盒式核与轴对齐二维高斯核均属可分离线性核）。<a class="qp-ref" href="#separable">3-2.2 节</a></li>
-  <li><strong>线性平滑 vs. 统计排序平滑</strong>：盒式（核尺寸越大模糊越强）、高斯（增大高斯 $\sigma$ 模糊增强，核宽已达 $\lceil 6\sigma\rceil$ 后继续扩窗效果几乎不变）均属线性滤波；中值、最大值（除椒噪声）、最小值（除盐噪声）属<strong>非线性统计排序滤波</strong>。<a class="qp-ref" href="#smoothing">3-2.3 节</a><a class="qp-ref" href="#order-smoothing">3-2.4 节</a></li>
-  <li><strong>一二阶差分与拉普拉斯锐化</strong>：对上升斜坡边缘，一阶差分呈宽正单峰、二阶差分仅在起止拐点出现正负双峰并在边缘中心过零；采用中心为负的四/八邻域拉普拉斯核（系数和为 $0$）时，锐化公式为 $g=f-\alpha(L*f)$，计算时必须使用带正负号的原始浮点响应。<a class="qp-ref" href="#sharpening">3-2.5 节</a></li>
-</ul>
-`));
-
 cp('3-2','1','convolution','邻域、相关与卷积','邻域窗口与滑窗计算 · 核翻转 180° 与冲激响应 · 四种边界填充',H`
  <div class="reading"><p data-block-id="rev-20261108-neighborhood-example">承接上一章末尾的问题：观察下方左图这幅混入了一点椒盐噪点的湖山风景照——天空、山坡与平静湖面上散落着刺眼的纯白与纯黑孤立噪点，只看像素自己的灰度根本分不清它是噪点还是雪峰高光。现在换一种朴素的邻域思路：对图中的每一个像素，不再只看它自己，而是<strong>把它连同周围一圈共 $3\times 3 = 9$ 个像素加起来求平均</strong>。对比下方右图的结果：孤立噪点周围的 8 个邻居都是正常景物灰度（例如暗色湖面上混入一颗 $255$ 的白噪点，周围 8 个邻居约为 $70$，求平均后降为 $(8\times 70 + 255)/9 \approx 91$），刺眼的黑白杂点立刻大幅减弱、融入周围环境，而大片连贯的山体与水面则由于邻域灰度彼此相近，依然保留了原有的明暗层次：</p>
  <div class="image-pair">${cf('b-ch3-2-land-sp','ch3-2-landscape-sp','(a) 含少量椒盐噪点的湖山风景图像')}${cf('b-ch3-2-land-avg','ch3-2-landscape-avg3','(b) 对每个像素取 3×3 邻域平均值后的处理结果')}</div>

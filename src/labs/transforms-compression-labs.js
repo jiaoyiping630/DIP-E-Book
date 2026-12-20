@@ -345,7 +345,7 @@ window.registerTransformsCompressionLabs=function(A){
 
    // Bottom track: Inner product detail response d_j[k] = <f, psi_{j,k}>
    const yBot=176;
-   ctx.fillStyle='#5e7069';ctx.fillText('实时局部内积响应 d_j[k] = ⟨f, ψ_{j,k}⟩（平坦缓变区自动抵消归零，精准钉死突变位置）',ox,132);
+   ctx.fillStyle='#5e7069';ctx.fillText('实时局部内积响应 d_j[k] = ⟨f, ψ_{j,k}⟩（平坦缓变区自动抵消归零，准确定位突变位置）',ox,132);
    ctx.strokeStyle='#cfd9d3';ctx.beginPath();ctx.moveTo(ox,yBot);ctx.lineTo(ox+pw,yBot);ctx.stroke();
    // Ghost full response
    ctx.strokeStyle='rgba(23,109,103,0.22)';ctx.lineWidth=1.5;ctx.beginPath();

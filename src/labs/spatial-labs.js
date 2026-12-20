@@ -787,7 +787,7 @@ root.registerSpatialLabs = function ({
     const base = await imageData('ch3-2-landscape-sp', 42);
     const w = base.w, h = base.h, N = w * h, cell = 10;
     const src = Float64Array.from(base.gray);
-    // 在低分辨率网格上植入固定位置的可点选椒盐噪点（含白盐粒 255 与黑胡椒 0），方便学生点击核对
+    // 在低分辨率网格上植入固定位置的可点选椒盐噪点（含盐噪点 255 与椒噪点 0），方便学生点击核对
     const noiseSeeds = [
       [11, 4, 0], [21, 3, 0], [29, 5, 255], [7, 9, 255], [18, 10, 0],
       [34, 9, 255], [14, 15, 255], [24, 14, 255], [31, 16, 0], [9, 19, 255],
@@ -842,7 +842,7 @@ root.registerSpatialLabs = function ({
     cvOut.classList.add('clickable');
     g(root, 'sw-credit').textContent = credit(base);
 
-    // 默认选中湖面上一颗白盐噪点 (24, 14)，直观展示孤立亮点如何被周围 8 个暗邻居拉平
+    // 默认选中湖面上一颗盐噪点 (24, 14)，直观展示孤立亮点如何被周围 8 个暗邻居拉平
     let px = Math.min(24, w - 2), py = Math.min(14, h - 2);
     let filledCount = N; // N 表示右图已完整显示；动画进行中为当前已算完像素数 (1..N)
     let animId = null, lastTs = 0, acc = 0;

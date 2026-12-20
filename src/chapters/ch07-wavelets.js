@@ -9,7 +9,7 @@ ${cf('b-ch7-intro-fig','ch7-0-intro-visual','同一幅建筑实拍图的三种�
 
 <h2 data-block-id="b-ch7-intro-sections">全章五节的演进路线</h2>
 <p data-block-id="b-ch7-intro-s1">前两节先解决<strong>“怎样不用复数，就能把整块像素的能量收拢到寥寥几个数字里”</strong>：<a href="#image-transforms">7.1 节</a>把图像变换讲成一场直观的“标准瓷砖拼图”——任何 $N\times N$ 小图块都可以由 $N^2$ 块固定图案按权重叠放出来，写成矩阵乘法就是干净利落的 $\mathbf{T} = \mathbf{A}\mathbf{F}\mathbf{A}^T$，既保证总能量分毫不差，又把大头能量挤进左上角；<a href="#dct-transforms">7.2 节</a>顺势请出工程界的绝对主力——<strong>离散余弦变换（DCT）</strong>，看它如何用“照镜子对折”的巧劲消除傅里叶变换的边界断崖，在真实照片分块实验中完胜 DFT 与方波变换（WHT）。</p>
-<p data-block-id="b-ch7-intro-s2">后三节接着攻克<strong>“既要知道变化有多快（频率），又要钉死变化在哪儿（位置）”</strong>：<a href="#time-frequency-haar">7.3 节</a>从最简单的<strong>哈尔（Haar）变换</strong>算起，其实质不过是小学生都会的“相邻两数求平均留作粗轮廓、相邻两数求差抓局部跳变”；<a href="#fast-wavelet">7.4 节</a>把生硬的方波升级成光滑的局部小波，并展示只需“滤波 + 隔点取一”就能在 $O(N)$ 线性时间内飞快算完多级分解；最后 <a href="#wavelet-2d">7.5 节</a>回到二维真实照片，把画面拆成缩略图与横、竖、斜三张边缘细节图，顺手做成“剃掉满屏噪点却不糊边缘”的<strong>小波阈值去噪</strong>。</p>
+<p data-block-id="b-ch7-intro-s2">后三节接着解决<strong>“既要知道变化有多快（频率），又要准确定位变化在哪儿（位置）”</strong>：<a href="#time-frequency-haar">7.3 节</a>从最简单的<strong>哈尔（Haar）变换</strong>算起，其实质不过是小学生都会的“相邻两数求平均留作粗轮廓、相邻两数求差抓局部跳变”；<a href="#fast-wavelet">7.4 节</a>把生硬的方波升级成光滑的局部小波，并展示只需“滤波 + 隔点取一”就能在 $O(N)$ 线性时间内飞快算完多级分解；最后 <a href="#wavelet-2d">7.5 节</a>回到二维真实照片，把画面拆成缩略图与横、竖、斜三张边缘细节图，顺手做成“剃掉满屏噪点却不糊边缘”的<strong>小波阈值去噪</strong>。</p>
 
 <h2 data-block-id="b-ch7-intro-goals">本章核心掌握目标</h2>
 <ul>
@@ -211,7 +211,7 @@ ${quiz('ch7-2-quiz','把同一幅自然灰度照片切成 8×8 小块，分别�
 `));
 
 cp('7','3','time-frequency-haar','局部定位需求与 Haar 小波初探','为什么全局余弦波找不到突变位置 · 宽窄自动伸缩的探测窗 · 相邻求均与求差的 Haar 手算',reading(H`
-<p data-block-id="ch7-3-hook">无论是第 4 章的傅里叶变换（DFT）还是上一节大显身手的余弦变换（DCT），它们都有一个与生俱来的盲区——<strong>每一条正弦或余弦波都从最左头一直铺到最右尾，眼里只有“整段信号抖得有多快”，却根本记不住“突变究竟发生在哪一个位置”！</strong></p>
+<p data-block-id="ch7-3-hook">无论是第 4 章的傅里叶变换（DFT）还是上一节介绍的余弦变换（DCT），它们都有一个共同局限——<strong>每一条正弦或余弦波都从最左头一直铺到最右尾，眼里只有“整段信号抖得有多快”，却根本记不住“突变究竟发生在哪一个位置”！</strong></p>
 <p data-block-id="ch7-3-spike-story">口说无凭，我们直接做个一清二楚的对比实验：在一行 64 点平缓起伏的背景上叠加一根窄窄的亮针（好比晴朗天空下竖着一根明亮的避雷针），第一次把亮针放在左边 $x=14$ 处，第二次挪到右边 $x=50$ 处。请看下方中列的全段 DCT 幅度谱与右列的局部求差细节系数：</p>
 
 ${cf('ch7-3-spike-fig','ch7-3-spike-shift-demo','亮针搬家实验：把同一根尖峰从 x = 14（上排）挪到 x = 50（下排），中列的全局 DCT 幅度谱几乎看不出亮针搬去了哪儿（位置信息被打散藏进了全部频点的正负号与微妙配比里，一旦截断就会牵连全段泛起波纹）；而右列的局部相邻求差系数 d₁ 直接在 k = 7 与 k = 25 处原地拉响警报')}
@@ -219,7 +219,7 @@ ${cf('ch7-3-spike-fig','ch7-3-spike-shift-demo','亮针搬家实验：把同一�
 <p data-block-id="ch7-3-music-analogy">打个日常生活的比方：<strong>全局傅里叶/余弦频谱就像一份“只统计了整首钢琴曲按响过哪些琴键，却没写每个音在第几小节响起”的清单</strong>；而图像处理真正渴望的是一份<strong>五线谱</strong>——既分得清低音慢趋势与高音急跳变，又能手指一指就点出“跳变就在第 50 号像素这儿”！</p>
 
 <h2 data-block-id="ch7-3-tiles">1. 鱼与熊掌怎样兼顾？——“宽尺子量慢背景，窄放大镜抓急边缘”</h2>
-<p data-block-id="ch7-3-tiles-text">想要同时看清“变化快慢（频率）”和“空间位置”，探测工具的窗口该怎么选？这里藏着一条非常朴素的常识：<strong>要判断背景是不是在缓慢渐变，你必须退后一步看一大片像素（窗口宽）；而要钉死一道 1 像素宽的锋利边缘或噪点，你的探针必须缩得极窄（窗口窄）才不会糊成一团。</strong>对照下方四张图，看看四代变换工具各自是怎么划分“位置—频率”分工表的：</p>
+<p data-block-id="ch7-3-tiles-text">想要同时看清“变化快慢（频率）”和“空间位置”，探测工具的窗口该怎么选？这里藏着一条非常朴素的常识：<strong>要判断背景是不是在缓慢渐变，你必须退后一步看一大片像素（窗口宽）；而要准确定位一道 1 像素宽的锋利边缘或噪点，你的探针必须缩得极窄（窗口窄）才不会糊成一团。</strong>对照下方四张图，看看四代变换工具各自是怎么划分“位置—频率”分工表的：</p>
 <figure data-block-id="ch7-3-svg-tiles" class="reading-figure">
 <svg viewBox="0 0 760 210" role="img" aria-label="逐像素记录、全局DFT/DCT、固定窗口短时傅里叶与多尺度小波的位置频率探测窗口对比" style="width:100%;height:auto;background:#fbfcfa;border:1px solid #dce3dd;border-radius:6px">
   <!-- Panel 1: Standard impulse -->
@@ -266,7 +266,7 @@ ${cf('ch7-3-spike-fig','ch7-3-spike-shift-demo','亮针搬家实验：把同一�
   </g>
   <text x="12" y="95" font-size="11" fill="#5e7069" transform="rotate(-90 12,95)">变化快慢（频率）↑</text>
 </svg>
-<figcaption>横轴为空间位置，纵轴为变化快慢（频率）：小波变换（d）在低频底层拉宽视野看大势，在高频顶层缩窄探针钉死边缘坐标</figcaption>
+<figcaption>横轴为空间位置，纵轴为变化快慢（频率）：小波变换（d）在低频底层拉宽视野看大势，在高频顶层缩窄探针定位边缘坐标</figcaption>
 </figure>
 <p data-block-id="ch7-3-tile-rule">这正是<strong>“小波”（Wavelet，字面意思就是“只在一小段局部起伏、两边迅速归零的小波浪”）</strong>名字的由来：拿一个大号宽波浪去量平缓背景，再把它成倍捏窄去抓细碎边缘，长短搭配，各司其职！</p>
 

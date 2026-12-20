@@ -18,33 +18,117 @@ extend('spectrum-shift-lab','phase','探究：幅度谱不变，图像还能认�
  const im=await imageData('sp-building-gray',128),s=X.spectrum(im.gray,im.w,im.h,false),display=S.logView(s);
  function update(){const res=Q.phasePerturb(s,num(r,'iq-phase-strength')),out=new Float64Array(im.w*im.h);for(let y=0;y<im.h;y++)out.set(res.values.slice(y*s.n,y*s.n+im.w),y*im.w);paint(g(r,'iq-phase-in'),im.gray,im.w,im.h);paint(g(r,'iq-phase-out'),out,im.w,im.h);paint(g(r,'iq-phase-spectrum-a'),display.values,s.n,s.n);paint(g(r,'iq-phase-spectrum-b'),S.logView(res.spectrum,display.maximum).values,s.n,s.n);const error=S.errors(im.gray,out);text(r,'iq-phase-info',`最大幅度差 ${res.magnitudeError.toExponential(2)}；逆变换虚部残差 ${res.residue.toExponential(2)}；图像 RMSE ${fmt(error.rmse,3)}。显示截断 ${error.clipped} 个像素。共轭伙伴使用相反的相位增量，DC 和自共轭点保持不变。幅度、相位都携带信息；这次仅隔离相位的作用。`);done(r,{strength:num(r,'iq-phase-strength'),magnitudeError:res.magnitudeError,residue:res.residue,rmse:error.rmse});}onControls(r,update);update();
 });
-extend('noise-lab','roi','探究：取样区域怎样影响噪声估计？','先把框放在左侧平坦区，再移到两个灰度块的交界或右侧纹理。先判断估计是否可靠，再揭示真值。',r=>{
- const scene=Q.roiScene();let reveal=false,drag=false;
- r.innerHTML=`<div class="controls">${range('iq-roi-sigma','加入噪声的标准差',0,30,1,12)}${range('iq-roi-size','取样框边长',8,28,2,16)}${range('iq-roi-x','取样中心列',0,95,1,16)}${range('iq-roi-y','取样中心行',0,63,1,32)}</div>${buttons('iq-roi',[['flat','平坦区'],['edge','跨边缘'],['texture','纹理区'],['reveal','揭示真值']])}<div class="image-pair">${figure('iq-roi-in','含噪图：点击或拖动取样框')}${figure('iq-roi-crop','当前取样区域')}</div>${plot('iq-roi-hist','区域观测灰度直方图：箱宽 4，频数')}${info('iq-roi-info')}<div id="iq-roi-truth" class="calc" hidden></div><p class="note">96×64 合成场景包含两块常量平坦区与右侧条纹纹理区，叠加固定随机种子的零均值高斯噪声；方差以样本数 N 作分母并在未截断浮点值上统计。</p>`;
- function update(){const sigma=num(r,'iq-roi-sigma'),a=Q.noisy(scene.values,sigma),args=[scene.w,scene.h,num(r,'iq-roi-x'),num(r,'iq-roi-y'),num(r,'iq-roi-size')],roi=Q.roi(a,...args),clean=Q.roi(scene.values,...args),noise=roi.values.map((v,i)=>v-clean.values[i]),bins=new Array(96).fill(0);for(const v of roi.values)bins[C.clamp(Math.floor((v+64)/4),0,95)]++;paint(g(r,'iq-roi-in'),a,scene.w,scene.h);const ctx=g(r,'iq-roi-in').getContext('2d');ctx.strokeStyle='#ffad42';ctx.lineWidth=1;ctx.strokeRect(roi.x+.5,roi.y+.5,roi.size-1,roi.size-1);paint(g(r,'iq-roi-crop'),roi.values,roi.size,roi.size);chart(g(r,'iq-roi-hist'),[{values:bins,label:'箱号 j：[-64+4j, -60+4j)'}],{bars:true});text(r,'iq-roi-info',`取样左上 (${roi.x},${roi.y})，共 ${roi.values.length} 点；观测均值 ${fmt(roi.mean,2)}，估计方差 ${fmt(roi.variance,2)}，估计标准差 ${fmt(Math.sqrt(roi.variance),2)}。区域若包含真实结构，这些变化也会计入估计。直方图两端箱包含超出 [-64,320) 的值。`);g(r,'iq-roi-truth').hidden=!reveal;text(r,'iq-roi-truth',`生成模型方差 σ²=${sigma*sigma}；当前有限样本噪声方差 ${fmt(Q.stats(noise).variance,2)}；取样区原图方差 ${fmt(clean.variance,2)}。有限样本交叉项不必为零，所以观测方差不一定恰好是后两者相加。小区域还会带来抽样波动。`);done(r,{variance:roi.variance,cleanVariance:clean.variance,noiseVariance:Q.stats(noise).variance,modelVariance:sigma*sigma,x:roi.x,y:roi.y,size:roi.size,reveal});}
- for(const [key,x] of [['flat',16],['edge',32],['texture',80]])g(r,'iq-roi-'+key).onclick=()=>{g(r,'iq-roi-x').value=x;ranges(r);update();};g(r,'iq-roi-reveal').onclick=()=>{reveal=!reveal;text(r,'iq-roi-reveal',reveal?'隐藏真值':'揭示真值');update();};
- const cv=g(r,'iq-roi-in');function point(e){const b=cv.getBoundingClientRect();g(r,'iq-roi-x').value=C.clamp(Math.floor((e.clientX-b.left)*scene.w/b.width),0,95);g(r,'iq-roi-y').value=C.clamp(Math.floor((e.clientY-b.top)*scene.h/b.height),0,63);ranges(r);update();}cv.onpointerdown=e=>{drag=true;cv.setPointerCapture(e.pointerId);point(e);};cv.onpointermove=e=>{if(drag)point(e);};cv.onpointerup=cv.onpointercancel=()=>{drag=false;};onControls(r,update);update();
-});
 extend('hsv-lab','selective','探究：只调整选中的颜色','先比较整体调整与局部调整。点击天空选色，再缩小容差，观察树叶和建筑的遮罩权重。',async r=>{
  r.innerHTML=`<div class="controls">${select('iq-color-source','输入图',[['sky','蓝天与建筑照片'],['ring','合成色相环与灰色条']],'sky')}${range('iq-color-target','目标色相（度）',0,359,1,210)}${range('iq-color-width','色相容差（度）',5,90,1,35)}${range('iq-color-mins','最低饱和度',0,.5,.02,.1)}${range('iq-color-h','色相变化（度）',-90,90,1,0)}${range('iq-color-s','饱和度倍率',0,2,.05,1.5)}${range('iq-color-v','明度倍率',.5,1.5,.05,1)}</div><div class="image-pair">${figure('iq-color-in','原图：点击选取颜色')}${figure('iq-color-mask','软遮罩：黑 0，白 1')}</div><div class="image-pair">${figure('iq-color-global','对全图作相同调整')}${figure('iq-color-local','按遮罩混合的局部调整')}</div>${info('iq-color-info')}<p id="iq-color-note" class="note"></p>`;
  const photo=await imageData('iq-sky',260),w=240,h=120,ring={w,h,rgb:new Uint8ClampedArray(w*h*4)};for(let y=0;y<h;y++)for(let x=0;x<w;x++){const p=(y*w+x)*4,rgb=y>85?[150,150,150]:X.hsvToRgb(x/w,.8,.85);ring.rgb.set([...rgb,255],p);}let im=photo,selected=0;
  function update(){im=value(r,'iq-color-source')==='sky'?photo:ring;selected=Math.min(selected,im.w*im.h-1);const res=Q.selectiveColor(im.rgb,{target:num(r,'iq-color-target')/360,width:num(r,'iq-color-width')/360,minS:num(r,'iq-color-mins'),hue:num(r,'iq-color-h')/360,saturation:num(r,'iq-color-s'),brightness:num(r,'iq-color-v')});paint(g(r,'iq-color-in'),im.rgb,im.w,im.h,null,true);paint(g(r,'iq-color-mask'),binary(res.mask),im.w,im.h);paint(g(r,'iq-color-global'),res.global,im.w,im.h,null,true);paint(g(r,'iq-color-local'),res.values,im.w,im.h,null,true);const hsv=X.rgbToHsv(...im.rgb.slice(selected*4,selected*4+3));text(r,'iq-color-info',`最近点 (列${selected%im.w},行${Math.floor(selected/im.w)})：H ${hsv[1]<1e-8?'无定义':fmt(hsv[0]*360,1)+'°'}，S ${fmt(hsv[1],3)}；遮罩权重 ${fmt(res.mask[selected],3)}。色相距离绕圆周取较短方向；低饱和度与近黑区域减弱选择。调整后的 S、V 限定在 [0,1]，全图 ${res.limited} 个像素触及上限；局部结果按 RGB 权重混合。`);text(r,'iq-color-note',im===photo?'基于色相圆周距离与最低饱和度门限生成软遮罩，实现特定色域的局部平滑调整。':'合成色相条覆盖 0°–360°，下方灰条的色相无定义；目标设为 0° 时，左右两端红色区域同时被选中。');done(r,{source:value(r,'iq-color-source'),selected,weight:res.mask[selected],target:num(r,'iq-color-target'),maskSum:res.mask.reduce((s,v)=>s+v,0),signature:res.values.reduce((s,v,i)=>s+v*(i%7+1),0)});}
  pixelClick(g(r,'iq-color-in'),{get w(){return im.w;},get h(){return im.h;}},(x,y)=>{selected=y*im.w+x;const [h,s]=X.rgbToHsv(...im.rgb.slice(selected*4,selected*4+3));if(s>=.02)g(r,'iq-color-target').value=Math.round(h*360)%360;ranges(r);update();});onControls(r,update);update();
 });
-initializers['adaptive-median-lab']=section=>{
- const r=mount(section,`<div class="controls">${select('iq-am-preset','局部案例',[['grow','中位数仍为极值：扩大窗口'],['keep','中心正常：保留'],['replace','中心极值：替换'],['limit','达到上限：全零窗口']],'grow')}${select('iq-am-brush','点击网格写入',[['0','0'],['80','80'],['120','120'],['160','160'],['255','255']],'255')}${range('iq-am-max','最大窗口边长',3,7,2,7)}${range('iq-am-step','判断步骤',0,5,1,0)}</div>${buttons('iq-am',[['prev','上一步'],['next','下一步']])}<div class="inquiry-grid" id="iq-am-grid" style="--grid-n:9" aria-label="9×9 可编辑灰度网格，固定判断中心行4列4"></div>${info('iq-am-info')}<p class="inquiry-note">橙框是当前窗口，蓝框是中心像素。阶段 A 判断中位数；阶段 B 判断中心值。网格可编辑，判断中心固定为 (列4,行4)。</p><details class="inquiry" open><summary>把判断用于整幅含噪图</summary><div class="controls">${range('iq-am-density','椒盐替换概率',0,.8,.05,.45)}</div><div class="image-triple">${figure('iq-am-noisy','固定种子的含噪图')}${figure('iq-am-fixed','固定 3×3 中值')}${figure('iq-am-adaptive','自适应中值')}</div>${info('iq-am-full')}<p class="note">合成测试图包含方块、单像素细亮线与平坦背景（真值灰度为 70 与 170，椒盐噪点替换为 0 或 255）；边界采用重复端点扩展。</p></details>`);
- let a=Q.medianPreset('grow'),lastKey='';const w=48,h=48,truth=Float64Array.from({length:w*h},(_,i)=>{const x=i%w,y=Math.floor(i/w);return (x>12&&x<35&&y>10&&y<37)||x===6?170:70;});
- function update(){const max=num(r,'iq-am-max'),res=Q.adaptiveAt(a,9,9,4,4,max),slider=g(r,'iq-am-step');slider.max=res.trace.length-1;slider.value=Math.min(+slider.value,res.trace.length-1);ranges(r);const step=+slider.value,t=res.trace[step],radius=(t.size-1)/2;
-  grid(r,'iq-am-grid',a,9,i=>{const x=i%9,y=Math.floor(i/9),within=Math.abs(x-4)<=radius&&Math.abs(y-4)<=radius;return (within?'outline:1px solid #c56e27;outline-offset:-2px;':'opacity:.5;')+(i===40?'box-shadow:inset 0 0 0 3px #16858a;':'');});
-  const verdict=t.stage==='A'?(t.pass?'中位数位于两端之间，下一步检查中心像素。':t.size<max?'中位数仍在极值处，扩大窗口。':`达到最大尺寸，输出当前中位数 ${t.median}。`):(t.pass?`中心值在两端之间，保留 ${t.center}。`:`中心值位于极值，替换为中位数 ${t.median}。`);
-  text(r,'iq-am-info',`步骤 ${step+1}/${res.trace.length}：阶段 ${t.stage}，窗口 ${t.size}×${t.size}。最小值 ${t.min}，中位数 ${t.median}，最大值 ${t.max}，中心值 ${t.center}。不等式 ${t.stage==='A'?`${t.min} < ${t.median} < ${t.max}`:`${t.min} < ${t.center} < ${t.max}`} ${t.pass?'成立':'不成立'}；${verdict}`);
-  g(r,'iq-am-prev').disabled=step===0;g(r,'iq-am-next').disabled=step===res.trace.length-1;
-  const key=max+':'+num(r,'iq-am-density');if(key!==lastKey){lastKey=key;const noisy=X.noise(truth,'saltpepper',num(r,'iq-am-density'),19),fixed=C.smooth(noisy,w,h,'median',3),adaptive=Q.adaptiveMedian(noisy,w,h,max);paint(g(r,'iq-am-noisy'),noisy,w,h);paint(g(r,'iq-am-fixed'),fixed,w,h);paint(g(r,'iq-am-adaptive'),adaptive,w,h);text(r,'iq-am-full',`最大窗口 ${max}×${max}；固定 3×3 中值 RMSE = ${fmt(S.errors(truth,fixed).rmse,2)}，自适应中值 RMSE = ${fmt(S.errors(truth,adaptive).rmse,2)}。可同时对比左侧单像素亮线与高密度噪点区的保留效果。`);}
-  done(r,{step,stage:t.stage,size:t.size,pass:t.pass,output:res.output,trace:res.trace.map(v=>({stage:v.stage,size:v.size,pass:v.pass})),density:num(r,'iq-am-density')});
+initializers['adaptive-median-full-lab']=async section=>{
+ const im=await imageData('sp-building-gray',168);
+ const r=mount(section,
+  `<div class="controls">${
+   range('amf-density','椒盐噪声总密度',0.10,0.65,0.05,0.45)
+  }${
+   select('amf-max','自适应最大窗口 S_max',[['5','5×5'],['7','7×7'],['9','9×9']],'7')
+  }</div><div class="image-triple">${
+   figure('amf-noisy','① 含噪输入图像 g')
+  }${
+   figure('amf-fixed','② 固定 3×3 标准中值滤波')
+  }${
+   figure('amf-adap','③ 自适应中值滤波')
+  }</div>${info('amf-info')}`
+ );
+ function update(){
+  const dens=num(r,'amf-density'),maxS=num(r,'amf-max');
+  const noisy=X.noise(im.gray,'saltpepper',dens,19);
+  const fixed=C.smooth(noisy,im.w,im.h,'median',3);
+  const adap=Q.adaptiveMedian(noisy,im.w,im.h,maxS);
+  paint(g(r,'amf-noisy'),noisy,im.w,im.h);
+  paint(g(r,'amf-fixed'),fixed,im.w,im.h);
+  paint(g(r,'amf-adap'),adap,im.w,im.h);
+  const eFix=S.errors(im.gray,fixed).rmse,eAdap=S.errors(im.gray,adap).rmse;
+  text(r,'amf-info',`当前椒盐总密度 ${Math.round(dens*100)}%，自适应上限 ${maxS}×${maxS}｜与无噪原图相比：固定 3×3 中值 RMSE = ${fmt(eFix,2)}（高密度下中位数常落入极值而残留黑白噪点），自适应中值 RMSE = ${fmt(eAdap,2)}（按需扩窗消除扎堆噪点，同时保留阳台细栏杆边缘）。`);
+  done(r,{dens,maxS,eFix,eAdap});
  }
- g(r,'iq-am-grid').onclick=e=>{const b=e.target.closest('[data-cell]');if(b){a[+b.dataset.cell]=num(r,'iq-am-brush');g(r,'iq-am-step').value=0;update();}};
- g(r,'iq-am-preset').addEventListener('change',()=>{a=Q.medianPreset(value(r,'iq-am-preset'));g(r,'iq-am-step').value=0;});
- for(const [id,d] of [['prev',-1],['next',1]])g(r,'iq-am-'+id).onclick=()=>{g(r,'iq-am-step').value=num(r,'iq-am-step')+d;update();};onControls(r,update);update();
+ onControls(r,update);ranges(r);update();
+};
+initializers['adaptive-median-lab']=section=>{
+ // 9x9 matrix containing: (1) dense 0-pepper cluster around (3,4) needing 3x3->5x5 expansion;
+ // (2) clean thin bright line (185) on column 6 where Stage B keeps original pixel;
+ // (3) isolated 255-salt spike at (2,2) replaced immediately in 3x3.
+ const W=9,H=9;
+ const patch=new Float64Array([
+  110,115,112,118,114,116,185,112,110,
+  114,112,  0,115,118,112,185,115,114,
+  112,255,116,  0,  0,114,185,118,112,
+  116,114,  0,  0,  0,116,185,114,116,
+  115,118,112,  0,255,  0,185,112,115,
+  112,114,118,115,  0,114,185,116,112,
+  118,112,115,112,116,118,185,114,118,
+  114,116,114,118,114,112,185,115,114,
+  110,112,116,114,112,115,185,112,110
+ ]);
+ const presets={
+  grow:[4,4],   // surrounded by five 0s and one 255 -> 3x3 median is 0 (Stage A fails -> expands to 5x5!)
+  keep:[6,3],   // clean bright line pixel 185 (with nearby 255/0 or add 255 neighbor at (7,3))
+  replace:[1,2] // isolated 255 salt spike -> 3x3 Stage A passes, Stage B replaces 255 with median!
+ };
+ patch[3*9+7]=255; // ensure 3x3 around (6,3) has min=114, max=255 so 114 < center(185) < 255 passes Stage B!
+ let cx=4,cy=4,step=0;
+
+ const r=mount(section,
+  `<div class="controls" style="align-items:flex-end;gap:12px">${
+   select('iq-am-preset','典型测试位置（亦可直接点击下方网格选中心）',[
+    ['grow','① 噪点扎堆处 (列4,行4)：3×3 中位数仍为 0 → 自动扩窗至 5×5'],
+    ['keep','② 正常亮细线 (列6,行3)：阶段 B 判定非极值 → 原样保留 185'],
+    ['replace','③ 孤立盐噪点 (列1,行2)：3×3 通过阶段 A → 阶段 B 替换为中位数']
+   ],'grow')
+  }${
+   select('iq-am-max','最大允许窗口 S_max',[['5','5×5'],['7','7×7']],'7')
+  }<div style="display:flex;flex-direction:row;gap:8px;align-items:center;flex-wrap:nowrap">`+
+   `<button type="button" id="iq-am-prev" style="white-space:nowrap">◀ 上一步</button>`+
+   `<button type="button" id="iq-am-next" class="primary" style="white-space:nowrap">下一步 ▶</button>`+
+  `</div></div>`+
+  `<div class="inquiry-grid" id="iq-am-grid" style="--grid-n:9" aria-label="9×9 灰度像素网格，点击任意格点选为当前滤波中心"></div>`+
+  `<p class="inquiry-note" style="text-align:center;margin:8px 0">青色粗内框为当前选中的处理中心 $(x,y)$（点击任意格子即可切换中心），橙色外框为当前阶段窗口 $S_{xy}$（边界越界处按重复端点采样）。</p>`+
+  `${info('iq-am-info')}`
+ );
+
+ function update(){
+  const max=num(r,'iq-am-max'),res=Q.adaptiveAt(patch,W,H,cx,cy,max);
+  step=Math.min(step,res.trace.length-1);
+  const t=res.trace[step],radius=(t.size-1)/2,cIdx=cy*W+cx;
+  grid(r,'iq-am-grid',patch,9,i=>{
+   const x=i%9,y=Math.floor(i/9),within=Math.abs(x-cx)<=radius&&Math.abs(y-cy)<=radius;
+   return (within?'outline:2px solid #c56e27;outline-offset:-2px;':'opacity:.52;')+(i===cIdx?'box-shadow:inset 0 0 0 3px #16858a;font-weight:700;':'');
+  });
+  const verdict=t.stage==='A'
+   ?(t.pass?'成立（中位数不是局部极值）→ 点击“下一步”进入阶段 B 检验中心像素。':t.size<max?'不成立（当前中位数本身仍是局部极值噪点）→ 点击“下一步”将窗口扩大一级重试阶段 A！':`已达最大窗口 ${max}×${max}，直接输出当前中位数 ${t.median}。`)
+   :(t.pass?`成立（中心像素并非局部极值）→ 原样保留中心值 ${t.center}，细节零损失！`:`不成立（中心像素为局部脉冲极值）→ 用可靠中位数 ${t.median} 替换原值 ${t.center}！`);
+  text(r,'iq-am-info',`中心 (列${cx}, 行${cy}) ｜ 步骤 ${step+1} / ${res.trace.length}（阶段 ${t.stage}，当前窗口 ${t.size}×${t.size}）：窗口极小值 z_min = ${t.min}，中位数 z_med = ${t.median}，极大值 z_max = ${t.max}，中心原值 z_xy = ${t.center}。检验不等式 ${t.stage==='A'?`${t.min} < ${t.median} < ${t.max}`:`${t.min} < ${t.center} < ${t.max}`}：${verdict}`);
+  g(r,'iq-am-prev').disabled=step===0;
+  g(r,'iq-am-next').disabled=step===res.trace.length-1;
+  done(r,{cx,cy,step,stage:t.stage,size:t.size,pass:t.pass,output:res.output});
+ }
+
+ g(r,'iq-am-grid').onclick=e=>{
+  const b=e.target.closest('[data-cell]');
+  if(!b)return;
+  const idx=+b.dataset.cell;
+  cx=idx%9;cy=Math.floor(idx/9);step=0;
+  update();
+ };
+ g(r,'iq-am-preset').addEventListener('change',()=>{
+  const pt=presets[value(r,'iq-am-preset')]||[4,4];
+  cx=pt[0];cy=pt[1];step=0;
+  update();
+ });
+ g(r,'iq-am-max').addEventListener('change',()=>{step=0;update();});
+ g(r,'iq-am-prev').onclick=()=>{if(step>0){step--;update();}};
+ g(r,'iq-am-next').onclick=()=>{step++;update();};
+ if(window.renderMathInElement)window.renderMathInElement(r,{delimiters:[{left:'$',right:'$',display:false}],throwOnError:false});
+ update();
 };
 initializers['dog-approx-log-lab']=section=>{
  const r=mount(section,`<div class="controls">${range('dog-s1','基准尺度 σ₁',.8,3,.1,1.5)}${range('dog-k','尺度比 k = σ₂ / σ₁',1.05,2.4,.05,1.6)}<div class="control" style="flex:0 0 auto"><label>经典比例预设</label><div style="display:flex;gap:6px"><button type="button" id="dog-p11">k = 1.1</button><button type="button" id="dog-p16" class="primary">k = 1.6（视网膜）</button><button type="button" id="dog-p20">k = 2.0</button></div></div></div><div class="plots">${plot('dog-gauss-pair','两个归一化二维高斯中心剖面 G_{σ₁}(x) 与 G_{σ₂}(x)')}${plot('dog-vs-log','归一化墨西哥草帽剖面重叠对比：DoG vs. 等效尺度 −∇²G')}</div><div class="image-pair">${figure('dog-2d-log','二维等效 LoG 核（−∇²G，中灰=0，白正黑负）')}${figure('dog-2d-dog','二维高斯差分核 DoG = G_{σ₁} − G_{σ₂}')}</div>${info('dog-approx-info')}`);

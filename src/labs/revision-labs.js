@@ -192,16 +192,158 @@ window.registerRevisionLabs=A=>{
  const finish=(r,info)=>{r.dataset.ready='true';r.dataset.signature=JSON.stringify(info);};
  const crop=(a,n,w,h)=>Float64Array.from({length:w*h},(_,i)=>a[Math.floor(i/w)*n+i%w]);
 
- // 1. Notch Filter Lab (standalone labels, zero PPT coupling)
+ // 1. Notch Filter Lab (brush-only with soft/hard feathering, radius control & real Moire images)
  initializers['notch-lab']=async host=>{
-  const r=mount(host,`<div class="controls">${select('notch-source','测试图像',[['C5-038-00','月球表面扫描条纹图'],['C5-058-00','人像合成斜向周期条纹'],['building','建筑立面合成周期条纹']],'C5-038-00')}${select('notch-mode','操作方式',[['gaussian','成对高斯凹口参数调节'],['brush','频谱画笔手工抹除']],'gaussian')}${range('notch-x','凹口横向频率 u₀',0,.45,.005,.1)}${range('notch-y','凹口纵向频率 v₀',-.45,.45,.005,.12)}${range('notch-width','凹口宽度 σ',.005,.1,.005,.015)}${range('notch-radius','画笔半径（频率格）',1,20,1,4)}<button id="notch-undo" type="button">撤销一笔</button><button id="notch-clear" type="button">清空画笔</button></div><div class="image-pair">${figure('notch-in','含周期干扰输入图像')}${figure('notch-out','频域陷波滤波结果')}</div><div class="image-pair">${figure('notch-spectrum','中心化对数幅度谱（可直接涂抹亮星）')}${figure('notch-h','陷波后的对数幅度谱')}</div><p id="notch-info" class="result-strip"></p>`);
-  let im,s,mask,history=[],run=0,last=null,drawing=false,queued=false;
-  function update(){if(!s)return;let z=value(r,'notch-mode')==='gaussian'?X.frequency(s,{kind:'notch',dx:num(r,'notch-x'),dy:num(r,'notch-y'),width:num(r,'notch-width')}).filtered:multiply(s,mask),inv=S.inverse(z),view=S.logView(s);paint(g(r,'notch-in'),im.gray,im.w,im.h);paint(g(r,'notch-out'),crop(inv.values,s.n,im.w,im.h),im.w,im.h);paint(g(r,'notch-spectrum'),view.values,s.n,s.n);paint(g(r,'notch-h'),S.logView(z,view.maximum).values,s.n,s.n);const removed=mask.reduce((a,v)=>a+(v===0),0);g(r,'notch-info').textContent=`计算网格补零至 ${s.n}×${s.n}；画笔自动同步抹除中心共轭对称频点（当前已抹除 ${removed} 个频点，逆变换最大虚部残差 ${inv.residue.toExponential(2)}）。留意避开正中心的直流亮点，以免丢失整体平均亮度。`;g(r,'notch-undo').disabled=!history.length;finish(r,[value(r,'notch-source'),value(r,'notch-mode'),removed,num(r,'notch-x'),num(r,'notch-width')]);}
-  async function load(){const serial=++run,key=value(r,'notch-source'),pic=await imageData(key,256);if(serial!==run)return;im={...pic,gray:Float64Array.from(pic.gray)};if(key!=='C5-038-00')for(let y=0;y<im.h;y++)for(let x=0;x<im.w;x++)im.gray[y*im.w+x]+=35*Math.cos(2*Math.PI*(.125*x+.0625*y));s=X.spectrum(im.gray,im.w,im.h,true);mask=new Float64Array(s.n*s.n).fill(1);history=[];update();}
-  function pos(e){const c=e.currentTarget,b=c.getBoundingClientRect(),k=Math.min(b.width/c.width,b.height/c.height),ox=(b.width-c.width*k)/2,oy=(b.height-c.height*k)/2;return [(e.clientX-b.left-ox)/k,(e.clientY-b.top-oy)/k];}
-  function dab(x,y){const radius=num(r,'notch-radius');for(let yy=Math.floor(y-radius);yy<=y+radius;yy++)for(let xx=Math.floor(x-radius);xx<=x+radius;xx++){if(xx<0||yy<0||xx>=s.n||yy>=s.n||Math.hypot(xx-x,yy-y)>radius)continue;const i=S.shiftIndex(yy*s.n+xx,s.n);mask[i]=mask[S.partner(i,s.n)]=0;}}
-  for(const id of ['notch-spectrum','notch-h']){const c=g(r,id);c.style.touchAction='none';c.style.cursor='crosshair';c.onpointerdown=e=>{if(!s)return;history.push(mask.slice());if(history.length>20)history.shift();drawing=true;last=pos(e);c.setPointerCapture(e.pointerId);g(r,'notch-mode').value='brush';dab(...last);update();};c.onpointermove=e=>{if(!drawing)return;const p=pos(e),n=Math.max(1,Math.ceil(Math.hypot(p[0]-last[0],p[1]-last[1])));for(let i=1;i<=n;i++)dab(last[0]+(p[0]-last[0])*i/n,last[1]+(p[1]-last[1])*i/n);last=p;if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;update();});}};c.onpointerup=c.onpointercancel=()=>{drawing=false;last=null;};}
-  g(r,'notch-undo').onclick=()=>{if(history.length)mask=history.pop();update();};g(r,'notch-clear').onclick=()=>{history.push(mask.slice());mask.fill(1);update();};onControls(r,update);g(r,'notch-source').onchange=load;await load();
+  const r=mount(host,
+   `<div class="controls">${
+    select('notch-source','测试图像',[
+     ['C5-038-00','月面周期正弦条纹（前文合成算例）'],
+     ['ch5-newsprint-car-moire','报纸网点印刷汽车摩尔纹（实采）'],
+     ['ch5-church-moire','砖墙建筑实拍摩尔纹（实采）'],
+     ['ch5-bentham-moire','雕版印刷肖像扫描摩尔纹（实采）']
+    ],'ch5-newsprint-car-moire')
+   }${
+    range('notch-radius','画笔粗细（半径）',2,22,1,7)
+   }${
+    range('notch-hardness','画笔硬度（0 软羽化 ↔ 1 硬截断）',0,1,.05,.25)
+   }<div style="display:flex;flex-direction:row;gap:8px;align-items:center;flex-wrap:nowrap;align-self:end;padding-bottom:2px"><button id="notch-undo" type="button">撤销一笔</button><button id="notch-clear" type="button">清空重涂</button></div></div>`+
+   `<div class="image-pair">${figure('notch-in','含周期条纹 / 摩尔纹输入图像')}${figure('notch-out','频谱画笔对称陷波结果')}</div>`+
+   `<div class="image-pair">${figure('notch-spectrum','中心化对数幅度谱（直接按住鼠标涂抹亮星）')}${figure('notch-h','陷波后的对数幅度谱（自动同步共轭对称点）')}</div>`+
+   `<div class="source-credit" id="notch-credit"></div>`+
+   `<p id="notch-info" class="result-strip"></p>`
+  );
+  let im,s,mask,baseView,modView,history=[],run=0,last=null,hover=null,drawing=false,queued=false,nearDcTouched=false;
+
+  function drawCursorRings(id,vals){
+   const cv=g(r,id);
+   paint(cv,vals,s.n,s.n);
+   if(!hover)return;
+   const ctx=cv.getContext('2d'),rad=num(r,'notch-radius'),hard=num(r,'notch-hardness');
+   const [hx,hy]=hover,px=s.n-hx,py=s.n-hy;
+   ctx.save();
+   ctx.lineWidth=1.2;
+   ctx.strokeStyle=hard>=0.85?'rgba(255,196,70,0.95)':'rgba(92,230,214,0.95)';
+   if(hard<0.85)ctx.setLineDash([3,3]);
+   ctx.beginPath();ctx.arc(hx,hy,rad,0,Math.PI*2);ctx.stroke();
+   ctx.strokeStyle='rgba(255,140,105,0.85)';
+   ctx.setLineDash([2,3]);
+   ctx.beginPath();ctx.arc(px,py,rad,0,Math.PI*2);ctx.stroke();
+   ctx.restore();
+  }
+
+  function update(){
+   if(!s)return;
+   const z=multiply(s,mask),inv=S.inverse(z);
+   baseView=S.logView(s);
+   modView=S.logView(z,baseView.maximum);
+   paint(g(r,'notch-in'),im.gray,im.w,im.h);
+   paint(g(r,'notch-out'),crop(inv.values,s.n,im.w,im.h),im.w,im.h);
+   drawCursorRings('notch-spectrum',baseView.values);
+   drawCursorRings('notch-h',modView.values);
+   const key=value(r,'notch-source'),meta=window.BOOK_ASSETS&&window.BOOK_ASSETS[key];
+   const creditEl=g(r,'notch-credit');
+   if(meta&&meta.source_url){
+    creditEl.innerHTML=`图像来源：<a href="${meta.source_url}" target="_blank" rel="noopener">${meta.source_name||'Wikimedia Commons'}</a>`;
+   }else{
+    creditEl.textContent='';
+   }
+   let suppressed=0;
+   for(let i=0;i<mask.length;i++)if(mask[i]<0.5)suppressed++;
+   const hard=num(r,'notch-hardness'),rad=num(r,'notch-radius');
+   const styleDesc=hard>=0.9?'硬边理想截断':hard<=0.35?'软边高斯羽化（平滑无振铃）':'半软羽化过渡';
+   g(r,'notch-info').textContent=
+    `当前画笔：半径 ${rad} 格 · 硬度 ${hard.toFixed(2)}（${styleDesc}）；计算网格补零至 ${s.n}×${s.n}，已显著衰减（H < 0.5）共 ${suppressed} 个对称频点，逆变换最大虚部残差 ${inv.residue.toExponential(2)}。`+
+    (nearDcTouched?' 提示：刚才笔画靠近正中心低频区（直流原点已自动保护），若涂抹中心十字主轴会损失画面整体对比度与边缘清晰度。':' 正中心直流原点已自动保护，请专门瞄准远离中心的对称干扰亮星涂抹。');
+   g(r,'notch-undo').disabled=!history.length;
+   finish(r,[key,rad,hard,suppressed]);
+  }
+
+  async function load(){
+   const serial=++run,key=value(r,'notch-source'),pic=await imageData(key,256);
+   if(serial!==run)return;
+   im={...pic,gray:Float64Array.from(pic.gray)};
+   s=X.spectrum(im.gray,im.w,im.h,true);
+   mask=new Float64Array(s.n*s.n).fill(1);
+   history=[];nearDcTouched=false;
+   update();
+  }
+
+  function pos(e){
+   const c=e.currentTarget,b=c.getBoundingClientRect(),k=Math.min(b.width/c.width,b.height/c.height);
+   const ox=(b.width-c.width*k)/2,oy=(b.height-c.height*k)/2;
+   return [(e.clientX-b.left-ox)/k,(e.clientY-b.top-oy)/k];
+  }
+
+  function dab(cx,cy){
+   const rad=num(r,'notch-radius'),hard=num(r,'notch-hardness'),n=s.n,half=n/2;
+   if(Math.hypot(cx-half,cy-half)<=rad+4)nearDcTouched=true;
+   const isHard=hard>=0.98;
+   const r0=isHard?rad:hard*rad*0.75;
+   const sigma=isHard?0.001:Math.max(0.6,(1-hard)*rad*0.55);
+   const reach=isHard?rad:r0+sigma*3.1;
+   const x0=Math.max(0,Math.floor(cx-reach)),x1=Math.min(n-1,Math.ceil(cx+reach));
+   const y0=Math.max(0,Math.floor(cy-reach)),y1=Math.min(n-1,Math.ceil(cy+reach));
+   for(let yy=y0;yy<=y1;yy++){
+    for(let xx=x0;xx<=x1;xx++){
+     const d=Math.hypot(xx-cx,yy-cy);
+     if(d>reach)continue;
+     let att=1;
+     if(isHard){
+      att=d<=rad?0:1;
+     }else if(d<=r0){
+      att=0;
+     }else{
+      const t=(d-r0)/sigma;
+      att=1-Math.exp(-0.5*t*t);
+     }
+     if(att>=0.999)continue;
+     const raw=S.shiftIndex(yy*n+xx,n),opp=S.partner(raw,n);
+     if(raw===0||opp===0)continue;
+     const next=Math.min(mask[raw],mask[opp],att);
+     mask[raw]=mask[opp]=next;
+    }
+   }
+  }
+
+  for(const id of ['notch-spectrum','notch-h']){
+   const c=g(r,id);
+   c.style.touchAction='none';
+   c.style.cursor='crosshair';
+   c.onpointerdown=e=>{
+    if(!s)return;
+    history.push(mask.slice());
+    if(history.length>25)history.shift();
+    drawing=true;
+    last=hover=pos(e);
+    c.setPointerCapture(e.pointerId);
+    dab(...last);
+    update();
+   };
+   c.onpointermove=e=>{
+    if(!s)return;
+    const p=pos(e);
+    hover=p;
+    if(!drawing){
+     if(baseView&&modView){drawCursorRings('notch-spectrum',baseView.values);drawCursorRings('notch-h',modView.values);}
+     return;
+    }
+    const steps=Math.max(1,Math.ceil(Math.hypot(p[0]-last[0],p[1]-last[1])*1.5));
+    for(let i=1;i<=steps;i++)dab(last[0]+(p[0]-last[0])*i/steps,last[1]+(p[1]-last[1])*i/steps);
+    last=p;
+    if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;update();});}
+   };
+   c.onpointerup=c.onpointercancel=()=>{drawing=false;last=null;};
+   c.onpointerleave=()=>{
+    hover=null;
+    if(!drawing&&baseView&&modView){paint(g(r,'notch-spectrum'),baseView.values,s.n,s.n);paint(g(r,'notch-h'),modView.values,s.n,s.n);}
+   };
+  }
+
+  g(r,'notch-undo').onclick=()=>{if(history.length){mask=history.pop();update();}};
+  g(r,'notch-clear').onclick=()=>{history.push(mask.slice());mask.fill(1);nearDcTouched=false;update();};
+  onControls(r,update);
+  g(r,'notch-source').onchange=load;
+  await load();
  };
 
  // 2. Atmospheric Turbulence 4-Way Restoration Lab

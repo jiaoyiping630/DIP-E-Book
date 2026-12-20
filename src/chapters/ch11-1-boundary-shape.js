@@ -1,49 +1,65 @@
 /* 第 11-1 章：边界、轮廓与形状 */
 'use strict';
 
-cp('11-1','0','ch11-1-intro','边界、轮廓与形状导读','有序边界追踪与链码 · 多边形、极径标记与傅里叶描述子 · 二值形状、灰度矩与 regionprops',reading(H`
-<p data-block-id="b-ch11-1-intro-lead">走完第 10-1、10-2 章的图像分割，计算机已经能把感兴趣的目标从背景里圈出来，得到二值前景掩膜或边缘像素。然而对后续的<strong>尺寸测量、零件分拣或细胞形态识别</strong>而言，直接抱着成千上万个原始像素坐标仍然寸步难行——同一个零件在传送带上平移几厘米、转过一个角度，或者镜头稍微拉近一点，所有像素的坐标都会面目全非。从第 11-1 章到第 11-4 章，我们将融合经典数字图像处理与现代计算机视觉的<strong>特征提取与匹配</strong>体系，打通从“处理像素”走向“理解视觉内容”的最后一环。作为这一系列的开篇，<strong>第 11-1 章</strong>聚焦于<strong>目标已被分割出来之后</strong>的描述方法：既可以沿着外圈提取<strong>边界与轮廓特征</strong>，也可以深入区域内部提取<strong>二值几何形状与结合像素灰度值的图像矩</strong>。</p>
+cp('11','0','ch11-1-intro','特征提取与匹配导读','第11-1章边界与形状矩 · 第11-2章关键点检测与描述 · 第11-3章图像全局特征 · 第11-4章特征与目标匹配',reading(H`
+<p data-block-id="b-ch11-1-intro-lead">前面十章帮我们完成了图像增强、复原与区域分割，但对于后续的<strong>零件测量、全景拼接、以图搜图、行人检测或视频目标跟踪</strong>而言，直接抱着成千上万个原始像素坐标依然寸步难行——同一个物体稍微平移旋转、拉近拉远或是局部被遮挡，像素矩阵就会面目全非。本章融合经典数字图像处理与现代计算机视觉体系，沿着<strong>“从已分割轮廓区域，到免分割局部关键点，再到整图全局表征，最终实现跨图/跨帧特征与目标匹配”</strong>的四步脉络，打通从处理像素走向理解视觉内容的完整闭环：</p>
 
 <figure data-block-id="b-ch11-1-intro-svg" data-block-kind="object" class="reading-figure">
-<svg viewBox="0 0 740 168" style="width:100%;max-width:730px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="第11-1章从外边界轮廓特征到内部二值形状与灰度矩特征的结构图">
+<svg viewBox="0 0 750 232" style="width:100%;max-width:740px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="第11章特征提取与匹配四大分支结构图">
   <g font-family="Segoe UI, Microsoft YaHei, sans-serif" text-anchor="middle">
-    <rect x="18" y="18" width="342" height="132" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.6"/>
-    <text x="189" y="42" font-size="13" font-weight="700" fill="#176d67">第一部分 · 外边界与轮廓特征（11-1.1 ~ 11-1.2）</text>
-    <text x="189" y="61" font-size="10.8" fill="#3b6158">关注闭合外轮廓的有序编码、几何简化与频域截断</text>
-    <line x1="36" y1="72" x2="342" y2="72" stroke="#cde0d9"/>
-    <text x="189" y="94" font-size="11.2" fill="#223e37"><tspan font-weight="700">11-1.1 追踪与链码</tspan>：Moore 顺时针追踪 → Freeman 链码</text>
-    <text x="189" y="113" font-size="10.8" fill="#35584f">一阶模差分抗整步旋转 · 最小循环移位得唯一形状数</text>
-    <text x="189" y="135" font-size="11.2" fill="#223e37"><tspan font-weight="700">11-1.2 轮廓描述子</tspan>：MPP 多边形 · 极径 r(θ) · 复数傅里叶描述子</text>
+    <!-- 11-1 -->
+    <rect x="14" y="14" width="352" height="94" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.6"/>
+    <text x="190" y="37" font-size="12.6" font-weight="700" fill="#176d67">第 11-1 章 · 边界、轮廓与形状（已分割目标）</text>
+    <line x1="30" y1="48" x2="350" y2="48" stroke="#cde0d9"/>
+    <text x="190" y="68" font-size="10.7" fill="#223e37"><tspan font-weight="700">外轮廓</tspan>：Moore 追踪 → Freeman 链码/形状数 → 傅里叶描述子</text>
+    <text x="190" y="88" font-size="10.7" fill="#223e37"><tspan font-weight="700">内区域</tspan>：纯二值几何拓扑 (圆度/欧拉数) vs. 耦合灰度的矩 &amp; regionprops</text>
 
-    <rect x="380" y="18" width="342" height="132" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.6"/>
-    <text x="551" y="42" font-size="13" font-weight="700" fill="#9c4c27">第二部分 · 区域形状与图像矩（11-1.3）</text>
-    <text x="551" y="61" font-size="10.8" fill="#78533f">区分“纯二值掩膜几何拓扑”与“耦合真实灰度的统计矩”</text>
-    <line x1="398" y1="72" x2="704" y2="72" stroke="#e6d5c8"/>
-    <text x="551" y="94" font-size="11.2" fill="#473226"><tspan font-weight="700">二值形状与拓扑</tspan>：面积 / 周长 / 圆度 / 偏心率 · 欧拉数 E=C−H</text>
-    <text x="551" y="113" font-size="10.8" fill="#5e4537">只依赖二值掩膜 BW∈{0,1}，刻画几何版图与孔洞连通关系</text>
-    <text x="551" y="135" font-size="11.2" fill="#473226"><tspan font-weight="700">灰度矩与工程工具</tspan>：灰度加权质心 · 中心矩/Hu 不变矩 · regionprops</text>
+    <!-- 11-2 -->
+    <rect x="384" y="14" width="352" height="94" rx="7" fill="#f7f5ee" stroke="#7a6f48" stroke-width="1.6"/>
+    <text x="560" y="37" font-size="12.6" font-weight="700" fill="#574d2c">第 11-2 章 · 关键点检测与描述（免分割局部特征）</text>
+    <line x1="400" y1="48" x2="720" y2="48" stroke="#e2dcc8"/>
+    <text x="560" y="68" font-size="10.7" fill="#3d3722"><tspan font-weight="700">找角点</tspan>：FAST 圆周连续弧 · Harris 结构张量特征值判据</text>
+    <text x="560" y="88" font-size="10.7" fill="#3d3722"><tspan font-weight="700">建描述</tspan>：BRIEF / LBP 相对大小二值码 · SIFT / SURF* 尺度旋转不变</text>
+
+    <!-- 11-3 -->
+    <rect x="14" y="122" width="352" height="94" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.6"/>
+    <text x="190" y="145" font-size="12.6" font-weight="700" fill="#9c4c27">第 11-3 章 · 图像全局特征（整图/固定窗定长向量）</text>
+    <line x1="30" y1="156" x2="350" y2="156" stroke="#e6d5c8"/>
+    <text x="190" y="176" font-size="10.7" fill="#473226"><tspan font-weight="700">材质纹理</tspan>：灰度共生矩阵 GLCM · 多尺度多方向 Gabor 滤波组</text>
+    <text x="190" y="196" font-size="10.7" fill="#473226"><tspan font-weight="700">结构与语义</tspan>：HOG 方向梯度直方图网格 · 预训练网络深度特征</text>
+
+    <!-- 11-4 -->
+    <rect x="384" y="122" width="352" height="94" rx="7" fill="#eff3fb" stroke="#365c96" stroke-width="1.6"/>
+    <text x="560" y="145" font-size="12.6" font-weight="700" fill="#27477a">第 11-4 章 · 特征匹配（跨视角点配对与跨帧目标追踪）</text>
+    <line x1="400" y1="156" x2="720" y2="156" stroke="#ced9ec"/>
+    <text x="560" y="176" font-size="10.7" fill="#1f3456"><tspan font-weight="700">点级匹配</tspan>：暴力匹配 BF · Lowe 比率检验 · 双向 BF · FLANN 索引</text>
+    <text x="560" y="196" font-size="10.7" fill="#1f3456"><tspan font-weight="700">目标追踪</tspan>：二分图匈牙利算法 · MeanShift · 卡尔曼与粒子滤波*</text>
   </g>
 </svg>
-<figcaption>第 11-1 章知识地图：沿外圈刻画“边界与轮廓”（左），向内部度量“二值几何形状与耦合灰度的统计矩”（右）</figcaption>
+<figcaption>第 11 章四大模块全景：已分割轮廓与区域形状矩（11-1）、局部关键点检测与描述（11-2）、整图全局特征（11-3）与特征及目标匹配（11-4）</figcaption>
 </figure>
 
-<h2 data-block-id="b-ch11-1-intro-logic">全章三节的递进脉络</h2>
-<p data-block-id="b-ch11-1-intro-p1">学习本章时，建议先分清一对基础概念：<strong>表示（Representation）</strong>关注怎样把无序的像素组织成规整紧凑的数据结构（如排好序的闭合链码、多边形顶点或一维波形），而<strong>描述子（Descriptor）</strong>则从中提炼出对平移、旋转、缩放尽量不敏感的定量特征值（如形状数、低频傅里叶系数幅值、圆度或不变矩）。</p>
-<p data-block-id="b-ch11-1-intro-p2"><a href="#chain-codes">11-1.1 节（边界追踪与链码）</a>从无序的二值前景出发，用 Moore 边界追踪排定顺时针轮廓点序，再编码为紧凑的 Freeman 方向链码与唯一<strong>形状数</strong>；<a href="#boundary-descriptors">11-1.2 节（多边形、边界标记与傅里叶描述子）</a>沿着“橡皮筋多边形近似 $\to$ 极坐标一维标记曲线 $r(\theta)$ $\to$ 复平面一维 DFT <strong>傅里叶描述子</strong>”步步升级，用极少数低频复系数抓准复杂轮廓的宏观骨架；<a href="#region-features">11-1.3 节（二值形状、灰度矩与 <code>regionprops</code> 详解）</a>转入区域内部，重点厘清<strong>纯二值几何形状量</strong>与<strong>同时纳入像素灰度值的图像矩</strong>之间的本质区别，并系统拆解工程中最常用的连通域属性提取工具 <code>regionprops</code>。</p>
+<h2 data-block-id="b-ch11-1-intro-logic">四大分支章节的核心脉络</h2>
+<p data-block-id="b-ch11-1-intro-p2"><strong>第 11-1 章（边界、轮廓与形状）</strong>面向已被分割出的前景区域：既可沿外边界用 <a href="#chain-codes">11-1.1 节</a>的 Moore 顺时针追踪、Freeman 链码与形状数编码，或借 <a href="#boundary-descriptors">11-1.2 节</a>的多边形近似、极径标记与复数<strong>傅里叶描述子</strong>提取抗几何变换的轮廓特征；也可在 <a href="#region-features">11-1.3 节</a>深入区域内部，厘清<strong>纯二值几何形状量</strong>（面积、圆度、欧拉数）与<strong>耦合像素灰度值的统计矩</strong>（灰度加权质心、Hu 不变矩）及 <code>regionprops</code> 工具。</p>
+<p data-block-id="b-ch11-2-intro-p2"><strong>第 11-2 章（关键点检测与描述）</strong>突破自然场景遮挡下难以完整分割的瓶颈，直接在灰度图上提取可重复定位的局部锚点：<a href="#keypoints">11-2.1 节</a>由“孔径问题”引出 <strong>FAST</strong> 圆周连续弧测试与 <strong>Harris</strong> 结构张量特征值角点判据；<a href="#binary-descriptors">11-2.2 节</a>并列讲解以像素相对大小关系生成抗光照二进制码的 <strong>BRIEF 与 LBP</strong>；<a href="#sift-features">11-2.3 节</a>拆解 <strong>SIFT</strong> 的 DoG 多尺度极值、主方向对齐与 128 维描述子闭环（附 <strong>SURF*</strong> 与积分图加速）。</p>
+<p data-block-id="b-ch11-3-intro-p2"><strong>第 11-3 章（图像全局特征）</strong>解释为什么局部关键点个数不定、不能直接硬拼送入常规分类器，转而将整幅图（或固定检测窗）统一编码为定长特征向量：<a href="#glcm-gabor">11-3.1 节</a>以<strong>灰度共生矩阵（GLCM）</strong>和 <strong>Gabor 多方向滤波器组</strong>刻画材质纹理，<a href="#hog-deep-features">11-3.2 节</a>以 <strong>HOG 方向梯度直方图</strong>刻画刚体轮廓结构，并延伸至现代预训练神经网络的<strong>深度全局特征</strong>。</p>
+<p data-block-id="b-ch11-4-intro-p1"><strong>第 11-4 章（特征匹配）</strong>把提取出的特征真正用起来：<a href="#descriptor-matching">11-4.1 节</a>讲清两幅图之间的局部描述子配对（<strong>BF、Lowe 比率检验、双向 BF 与 FLANN</strong>）；<a href="#meanshift-tracking">11-4.2 节</a>上升到视频跨帧<strong>目标的匹配</strong>（多目标检测后的 0-1 规划<strong>二分图匈牙利算法</strong>全局匹配，以及免检测的直方图反向投影 <strong>MeanShift</strong> 追踪）；<a href="#motion-filtering-tracking">11-4.3 节</a>选学融入运动动力学抗遮挡的<strong>卡尔曼滤波与粒子滤波*</strong>。</p>
 
 <h2 data-block-id="b-ch11-1-intro-goals">本章核心掌握目标</h2>
 <ul>
-  <li data-block-id="b-ch11-1-goal-1">掌握 Moore 边界追踪的回溯点规则与闭合停止条件，能够按 4-方向或 8-方向约定手算闭合轮廓的 Freeman 链码、一阶模差分及形状数。</li>
-  <li data-block-id="b-ch11-1-goal-2">理解极径边界标记函数与复数轮廓傅里叶描述子 $a[u]$ 的构造原理，明确轮廓平移、缩放、旋转和更换起点对傅里叶描述子的影响规律。</li>
-  <li data-block-id="b-ch11-1-goal-3">清晰区分纯二值形状特征（面积、周长、圆度、偏心率、欧拉数 $E = C - H$）与耦合灰度的统计矩（灰度加权质心、中心矩、归一化中心矩与 Hu 不变矩），熟练运用 <code>regionprops</code> 完成区域定量分析。</li>
+  <li data-block-id="b-ch11-1-goal-1">掌握 Moore 边界追踪终止准则、Freeman 链码的一阶模差分与形状数手算、轮廓傅里叶描述子的几何变换规律，能准确区分二值形状特征（圆度、欧拉数 $E = C - H$）与耦合灰度的图像矩（中心矩、归一化中心矩、Hu 不变矩）。</li>
+  <li data-block-id="b-ch11-2-goal-1">理解局部孔径问题，掌握 FAST-9 判据与 Harris 结构张量两特征值 $(\lambda_1, \lambda_2)$ 的区域判别规律；理解 BRIEF 与 LBP 相对大小二值编码的抗光照本质，掌握 SIFT 实现尺度与旋转不变的核心步骤。</li>
+  <li data-block-id="b-ch11-3-goal-1">掌握小矩阵灰度共生矩阵（GLCM）手算及五大统计指标含义、二维 Gabor“高斯窗 × 正弦波”构造、HOG 特征流程与总维数计算，了解预训练深度特征的提取位置与用法。</li>
+  <li data-block-id="b-ch11-4-goal-1">掌握浮点/二值描述子的距离选配原则，能给定距离矩阵手算单向 BF、双向 BF 与 Lowe 比率检验；理解多目标跨帧匹配的二分图匈牙利算法、MeanShift 反向投影追踪及卡尔曼/粒子滤波的基本思想。</li>
 </ul>
 
 <h2 data-block-id="b-ch11-1-qp-heading">要点速览</h2>
 <ul class="quick-points" data-block-id="b-ch11-1-qp-list">
-  <li><strong>Moore 追踪与 Freeman 链码归一化</strong>：Moore 追踪须等到再次沿最初第一步有向边离开起点 $b_0$ 才终止（防止“8”字单像素细腰提前截断）；Freeman 链码用<strong>循环一阶模差分</strong>消除整步旋转，再用<strong>最小循环移位</strong>消除起点依赖，合并得到唯一的<strong>形状数</strong>。<a class="qp-ref" href="#chain-codes">11-1.1 节</a></li>
-  <li><strong>复数傅里叶描述子变换性质</strong>：将有序边界写成复序列 $s[k] = x[k] + j\,y[k]$ 做一维 DFT，低频项刻画宏观轮廓、高频项对应棱角细节；<strong>轮廓平移仅改变直流项 $a[0]$</strong>，均匀缩放使全体系数按同比例缩放，整体旋转与改变追踪起点均只改变复系数的相位而不改变非零频幅值 $|a[u]|$。<a class="qp-ref" href="#boundary-descriptors">11-1.2 节</a></li>
-  <li><strong>二值形状 vs. 灰度矩的本质分野</strong>：面积、周长、圆度 $4\pi A/P^2$（正圆取最大值 $1$）及拓扑<strong>欧拉数 $E = C - H$</strong> 仅由二值掩膜 $BW \in \{0,1\}$ 决定；而图像矩 $m_{pq}=\sum x^p y^q f(x,y)$ 同时考虑每个像素的灰度权重 $f(x,y)$（当目标内部明暗不均时，<code>WeightedCentroid</code> 会偏向高光侧而与几何 <code>Centroid</code> 分离）。<a class="qp-ref" href="#region-features">11-1.3 节</a></li>
-  <li><strong>统计矩的不变性阶梯</strong>：<strong>中心矩 $\mu_{pq}$</strong> 将原点移至质心而具备<strong>平移不变性</strong>；<strong>归一化中心矩 $\eta_{pq}$</strong> 除以零阶矩幂次而进一步获得<strong>尺度不变性</strong>；<strong>Hu 七阶不变矩</strong>对平移、缩放与旋转均保持不变。<a class="qp-ref" href="#region-features">11-1.3 节</a></li>
+  <li><strong>链码归一化、傅里叶描述子与形状/矩分野</strong>：Freeman 链码用<strong>循环一阶模差分</strong>消除整步旋转、<strong>最小循环移位</strong>消除起点依赖得<strong>形状数</strong>；复数轮廓 $s[k]=x[k]+jy[k]$ 的<strong>平移仅改变直流项 $a[0]$</strong>，旋转与改起点不改非零频幅值 $|a[u]|$；圆度 $4\pi A/P^2$ 与<strong>欧拉数 $E=C-H$</strong> 仅取决于二值掩膜，而统计矩 $m_{pq}=\sum x^p y^q f(x,y)$ 同时耦合像素灰度（中心矩抗平移、归一化中心矩抗缩放、Hu 矩抗平缩旋）。<a class="qp-ref" href="#chain-codes">11-1.1 节</a><a class="qp-ref" href="#boundary-descriptors">11-1.2 节</a><a class="qp-ref" href="#region-features">11-1.3 节</a></li>
+  <li><strong>FAST / Harris 角点与 BRIEF / LBP / SIFT 描述</strong>：Harris 结构张量 $M$ 两特征值<strong>均小为平坦、一大一小为边缘（$R\lt 0$）、均大且相当为角点（$R\gg 0$）</strong>（抗旋转但不抗缩放）；BRIEF 与 LBP 均以<strong>相对灰度大小比较</strong>生成二值码而对单调亮度变化免疫（汉明距离比对）；SIFT 每组检 $S$ 个尺度需 <strong>$S+2$ 层 DoG 与 $S+3$ 层高斯图</strong>，在三维 <strong>$26$ 邻域</strong>取极值，主方向对齐后按 $4\times 4\times 8$ 拼成 <strong>$128$ 维</strong>向量。<a class="qp-ref" href="#keypoints">11-2.1 节</a><a class="qp-ref" href="#binary-descriptors">11-2.2 节</a><a class="qp-ref" href="#sift-features">11-2.3 节</a></li>
+  <li><strong>GLCM、Gabor、HOG 与深度全局特征</strong>：$M\times N$ 图像水平向右一步的 GLCM 总配对数恒为 $M(N-1)$，元素越集中于<strong>主对角线</strong>则同质性高、对比度低；Gabor 由<strong>高斯核 × 正弦平面波</strong>构成多尺度多方向滤波组；HOG 采用 <strong>$0^\circ\sim 180^\circ$ 无符号梯度</strong>分 $9$ 柱在 Cell 投票、重叠 Block 内归一化拼接；深度特征常取末端分类头前的 <strong>GAP 全局平均池化层</strong>或瓶颈层向量。<a class="qp-ref" href="#glcm-gabor">11-3.1 节</a><a class="qp-ref" href="#hog-deep-features">11-3.2 节</a></li>
+  <li><strong>描述子匹配（BF / Lowe 比率 / 双向 BF / FLANN）</strong>：浮点特征配<strong>欧氏距离</strong>，二值位串配<strong>汉明距离</strong>；<strong>Lowe 比率检验</strong>仅接受最近邻与次近邻之比 $d_1/d_2 \lt \tau$（$\tau$ 越小越严格）以剔除重复纹理歧义；<strong>双向 BF</strong> 要求互为最近邻以消除多对一错配；<strong>FLANN</strong> 用随机 KD 树/K-means 树（浮点）或 LSH（二值）加速大库检索。<a class="qp-ref" href="#descriptor-matching">11-4.1 节</a></li>
+  <li><strong>跨帧目标匹配与运动滤波追踪</strong>：多目标跨帧一对一关联建模为最小化总代价的 0-1 规划<strong>二分图分配问题（匈牙利算法求全局最优）</strong>，单变形目标免检测追踪可用直方图反向投影 + <strong>MeanShift</strong>；抗遮挡追踪中，<strong>卡尔曼滤波</strong>适用于线性高斯预测—更新，<strong>粒子滤波</strong>适用于非线性与多峰后验分布。<a class="qp-ref" href="#meanshift-tracking">11-4.2 节</a><a class="qp-ref" href="#motion-filtering-tracking">11-4.3 节</a></li>
 </ul>
 `));
 
