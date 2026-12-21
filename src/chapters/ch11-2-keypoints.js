@@ -215,8 +215,15 @@ ${cf('b-ch11-2-sift-fig','ch11-2-sift-pipeline','SIFT 特征检测与描述四�
 </ul>
 <p data-block-id="b-ch11-2-sift-hessian-p2">在微分几何与多元微积分中，极值点处各方向的法曲率由二维二阶导数构成的 $2\times 2$ <strong>Hessian 矩阵 $H$</strong> 刻画，两个主曲率正比于 $H$ 的两个特征值 $\alpha, \beta$（不妨设 $|\alpha| \ge |\beta|$，主曲率比值为 $r = \alpha / \beta$）：</p>
 ${formula('b-ch11-2-sift-hessian-eq',H`H = \begin{bmatrix}D_{xx} & D_{xy}\\ D_{xy} & D_{yy}\end{bmatrix},\qquad \frac{\bigl(\operatorname{tr} H\bigr)^2}{\det H} = \frac{(D_{xx} + D_{yy})^2}{D_{xx}D_{yy} - D_{xy}^2} = \frac{(\alpha + \beta)^2}{\alpha\beta} = \frac{(r\beta + \beta)^2}{r\beta^2} = \frac{(r + 1)^2}{r}`)}
-<p data-block-id="b-ch11-2-sift-hessian-p3">由此完全无需开方求解特征值：当两主曲率相等（$r = 1$）时，$\dfrac{(r+1)^2}{r}$ 取得最小值 $4$；两主曲率越悬殊（$r$ 越大），该比值单调增大。SIFT 默认设定主曲率比上限 $r_{\mathrm{th}} = 10$（对应门限 $\dfrac{(10+1)^2}{10} = 12.1$），仅保留满足 $\det(H) \gt 0$ 且 $\dfrac{(\operatorname{tr} H)^2}{\det H} \lt 12.1$ 的候选点，从而高效地剔除狭长边缘响应与异号鞍点。在下方实验中切换斑点、角点、边缘脊线与鞍点，旋转正交截平面观察截线弧度、密切曲率圆及法曲率曲线的变化：</p>
-`)+lab('sift-hessian-curvature-lab','曲面旋转法截面与 Hessian 主曲率探索','切换斑点、椭圆角点、狭长边缘脊线与鞍点，拖动截面方位角 φ（或自动旋转）观察过法线的两个正交平面截出的曲线、密切曲率圆以及法曲率随角度的变化（左图支持拖拽微调三维视角）。')+reading(H`
+<p data-block-id="b-ch11-2-sift-hessian-p3">由此完全无需开方求解特征值：当两主曲率相等（$r = 1$）时，$\dfrac{(r+1)^2}{r}$ 取得最小值 $4$；两主曲率越悬殊（$r$ 越大），该比值单调增大。SIFT 默认设定主曲率比上限 $r_{\mathrm{th}} = 10$（对应门限 $\dfrac{(10+1)^2}{10} = 12.1$），仅保留满足 $\det(H) \gt 0$ 且 $\dfrac{(\operatorname{tr} H)^2}{\det H} \lt 12.1$ 的候选点，从而高效地剔除狭长边缘响应与异号鞍点。为什么原图中看似只是单调斜坡的边缘，到了 DoG 图像里会变成主曲率极度悬殊的狭长山脊？在下方实验中切换狭长边缘、角点、圆对称斑点与鞍点四种典型局部图像，先对照上方原图灰度地形与 DoG 地形的演变关系，再旋转下方考察点 ★ 处的正交截平面，观察法截线弧度、密切曲率圆及 Hessian 判据的变化：</p>
+`)+lab('sift-hessian-curvature-lab','原图与 DoG 像素地形对照及 Hessian 主曲率探索','上方并排绘制原图 I(x,y) 与高斯差分 DoG D(x,y) 的像素网格填色地形（点击“从天空俯视”或拖拽顶图视角至 90° 即可还原为二维像素图）；下方放大考察点 ★ 邻域的 DoG 曲面，展示绕法线旋转的两个正交截平面、密切曲率圆与法曲率曲线。')+reading(H`
+${disclosure('易混辨析：去边缘响应的 Hessian 矩阵究竟是算在 DoG 曲面 D 上，还是算在原图 I 上？',H`
+<p data-block-id="b-ch11-2-hessian-dog-note1"><strong>严格算在候选关键点所在尺度的 DoG（高斯差分）图像 $D(x,y,\sigma)$ 上，而不是原始图像 $I(x,y)$ 上！</strong>（详见 Lowe, 2004, <em>IJCV</em>, §4.1 “Eliminating edge responses”：矩阵元素 $D_{xx}, D_{xy}, D_{yy}$ 直接由该尺度层 DoG 图 $D$ 的相邻采样点有限差分求得。）初学者常将 SIFT 各步作用的图像层混淆，可以按下面两层逻辑彻底厘清：</p>
+<ul data-block-id="b-ch11-2-hessian-dog-list">
+  <li><strong>为什么不能在原图 $I$（或高斯模糊图 $L$）的边缘上套用主曲率极值判据？</strong>在原图 $I$ 或高斯平滑图 $L = G * I$ 上，一条黑白阶跃边缘表现为一道<strong>单调上升的斜坡</strong>——斜坡中央梯度最大，二阶导数反而穿过零点（$L_{xx} = 0$），根本不是局部极值峰或山脊顶！只有先经过 DoG（近似拉普拉斯二阶导 $D \approx (k-1)\sigma^2 \nabla^2 L$）之后，原图中的阶跃边缘才会在 DoG 图 $D(x,y,\sigma)$ 中转化为一正一负两条<strong>狭长的山脊与沟槽</strong>。第一步 26 邻域搜索误检出的“伪边缘极值点”恰恰坐落在 <strong>DoG 山脊线</strong>上，因此自然要在 DoG 曲面 $D$ 上考察两个正交方向的主曲率是否悬殊（顺山脊方向 $D$ 曲率趋近 $0$，跨山脊方向 $D$ 曲率极大）。</li>
+  <li><strong>SIFT 流水线各步作用的图像层对比</strong>：第一步（26 邻域极值）与第二步（亚像素插值、低对比度剔除、<strong>Hessian 主曲率去边缘</strong>）全部在 <strong>DoG 金字塔 $D(x,y,\sigma)$</strong> 上完成；而紧接着的第三步（36 柱主方向直方图）与第四步（128 维一阶梯度描述子）则回到对应特征尺度的<strong>高斯平滑图像 $L(x,y,\sigma^*)$</strong> 上计算一阶梯度（也与 11-2.1 节在原图上算一阶梯度外积矩阵 $M$ 的单尺度 Harris 角点相区分）。</li>
+</ul>
+`,'b-ch11-2-hessian-on-dog-disc')}
 
 <h2 data-block-id="b-ch11-2-sift-s3">3. 第三步：36 柱邻域梯度直方图定主方向（赋予旋转不变性）</h2>
 <p data-block-id="b-ch11-2-sift-s3-p1">确定了关键点的位置 $(x^*, y^*)$ 和特征尺度 $\sigma^*$ 后，在对应尺度的高斯平滑图上，以 $\sigma^*$ 成正比的圆形半径采集邻域像素的梯度幅值与方向角，按每 $10^\circ$ 一柱统计覆盖 $0^\circ \sim 360^\circ$ 的 <strong>36 柱高斯加权梯度方向直方图</strong>（上图 c）：</p>

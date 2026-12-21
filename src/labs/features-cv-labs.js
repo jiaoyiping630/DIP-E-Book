@@ -1703,122 +1703,443 @@ window.registerFeaturesCvLabs = function(A) {
   syncUI();
  };
 
- // ==================== 11-2.3 SIFT 曲面旋转法截面与 Hessian 主曲率交互探索 ====================
+ // ==================== 11-2.3 SIFT 原图与 DoG 像素地形对照及 Hessian 主曲率交互探索 ====================
  initializers['sift-hessian-curvature-lab'] = async section => {
-  const PRESETS = {
-   edge: {
-    label: '边缘处：狭长边缘脊线（主曲率极悬殊 r = 18.0 > 10 → 剔除）',
-    alpha: 1.80, beta: 0.10, thetaDeg: 25, kind: 'peak'
-   },
-   corner: {
-    label: '非边缘 ①：椭圆角点极值（主曲率同量级 r = 3.0 < 10 → 保留）',
-    alpha: 1.50, beta: 0.50, thetaDeg: 25, kind: 'peak'
-   },
-   blob: {
-    label: '非边缘 ②：圆对称斑点极值（两主曲率近似相等 r = 1.2 < 10 → 保留）',
-    alpha: 1.20, beta: 1.00, thetaDeg: 25, kind: 'peak'
-   },
-   saddle: {
-    label: '对照：鞍点过渡区（两主曲率异号 Det(H) < 0 → 剔除）',
-    alpha: 1.30, beta: -0.75, thetaDeg: 25, kind: 'saddle'
+  const N_PIX = 23, HALF = 11; // integer pixel grid [-11..11] x [-11..11]
+  const STEP = 0.5, PAD_PIX = 11, R_SUB = Math.round((HALF + PAD_PIX) / STEP), M_SUB = 2 * R_SUB + 1;
+  const TH_DEG = 25, TH = TH_DEG * Math.PI / 180, CT = Math.cos(TH), ST = Math.sin(TH);
+  const SIG1 = 1.75, SIG2 = 1.75 * 1.6;
+  const R_WIN = 3.0, Z_GAIN = 3.2;
+
+  function erfApprox(x) {
+   const s = x < 0 ? -1 : 1, ax = Math.abs(x);
+   const t = 1 / (1 + 0.3275911 * ax);
+   const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-ax * ax);
+   return s * y;
+  }
+  const smoothStep = t => 0.5 * (1 + erfApprox(t / 0.85));
+
+  function rawImage(kind, x, y) {
+   const u = x * CT + y * ST, v = -x * ST + y * CT;
+   if (kind === 'edge') {
+    const ramp = smoothStep(u);
+    const undul = 0.11 * Math.exp(-0.5 * (v / 4.45) * (v / 4.45));
+    return 0.10 + (0.78 + undul) * ramp;
    }
+   if (kind === 'corner') {
+    const edgeDist = (u + 3.6) - 2.15 * (Math.sqrt(v * v + 0.09) - 0.30);
+    return 0.10 + 0.84 * smoothStep(edgeDist * 0.70);
+   }
+   if (kind === 'blob') {
+    const r = Math.hypot(u / 1.05, v);
+    return 0.10 + 0.85 * smoothStep(2.65 - r);
+   }
+   const r1 = Math.hypot(u / 1.15, v - 3.30), r2 = Math.hypot(u / 1.15, v + 3.30);
+   return 0.10 + 0.85 * Math.min(1.0, smoothStep(2.60 - r1) + smoothStep(2.60 - r2));
+  }
+
+  function convSepSub(src, sigmaPix) {
+   const sigSub = sigmaPix / STEP, rad = Math.ceil(sigSub * 3.5);
+   const ker = new Float64Array(2 * rad + 1);
+   let ks = 0;
+   for (let k = -rad; k <= rad; k++) { const w = Math.exp(-0.5 * (k / sigSub) * (k / sigSub)); ker[k + rad] = w; ks += w; }
+   for (let i = 0; i < ker.length; i++) ker[i] /= ks;
+   const tmp = new Float64Array(M_SUB * M_SUB), out = new Float64Array(M_SUB * M_SUB);
+   for (let r = 0; r < M_SUB; r++) {
+    const rOff = r * M_SUB;
+    for (let c = 0; c < M_SUB; c++) {
+     let acc = 0;
+     for (let k = -rad; k <= rad; k++) {
+      const cc = c + k < 0 ? 0 : (c + k >= M_SUB ? M_SUB - 1 : c + k);
+      acc += src[rOff + cc] * ker[k + rad];
+     }
+     tmp[rOff + c] = acc;
+    }
+   }
+   for (let c = 0; c < M_SUB; c++) {
+    for (let r = 0; r < M_SUB; r++) {
+     let acc = 0;
+     for (let k = -rad; k <= rad; k++) {
+      const rr = r + k < 0 ? 0 : (r + k >= M_SUB ? M_SUB - 1 : r + k);
+      acc += tmp[rr * M_SUB + c] * ker[k + rad];
+     }
+     out[r * M_SUB + c] = acc;
+    }
+   }
+   return out;
+  }
+
+  function sampleBicubic(arr, x, y) {
+   const fx = x / STEP + R_SUB, fy = y / STEP + R_SUB;
+   const ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
+   const crm = (p0, p1, p2, p3, t) => p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
+   const cols = [0, 0, 0, 0];
+   for (let j = 0; j < 4; j++) {
+    const yy = Math.max(0, Math.min(M_SUB - 1, iy + j - 1)), off = yy * M_SUB;
+    const c0 = Math.max(0, Math.min(M_SUB - 1, ix - 1)), c1 = Math.max(0, Math.min(M_SUB - 1, ix));
+    const c2 = Math.max(0, Math.min(M_SUB - 1, ix + 1)), c3 = Math.max(0, Math.min(M_SUB - 1, ix + 2));
+    cols[j] = crm(arr[off + c0], arr[off + c1], arr[off + c2], arr[off + c3], tx);
+   }
+   return crm(cols[0], cols[1], cols[2], cols[3], ty);
+  }
+
+  const SCENE_META = {
+   edge:   { label: '① 狭长边缘：原图为陡峭斜坡 → DoG 化为狭长山脊与沟槽（r > 10，剔除 ✗）', isSaddle: false, shortOrig: '左暗右亮陡峭斜坡（无山峰）', shortDog: '一正一负狭长山脊与深沟' },
+   corner: { label: '② 明亮角点：原图为尖角高台 → DoG 在角顶汇聚孤立椭圆峰（r < 10，保留 ✓）', isSaddle: false, shortOrig: '暗底上的明亮尖角高台', shortDog: '角顶内侧汇聚孤立椭圆正峰' },
+   blob:   { label: '③ 圆对称斑点：原图为圆形亮斑 → DoG 中心耸起对称圆锥峰（r ≈ 1，保留 ✓）', isSaddle: false, shortOrig: '暗底中央的圆形亮斑', shortDog: '中心耸起圆锥高峰（外环浅负槽）' },
+   saddle: { label: '④ 过渡鞍点：原图为双亮斑窄桥 → DoG 垭口呈一正一负马鞍面（Det(H) < 0，剔除 ✗）', isSaddle: true, shortOrig: '两个相邻亮斑之间的桥接区', shortDog: '两座正峰之间的马鞍形垭口' }
+  };
+
+  function buildScene(key) {
+   const meta = SCENE_META[key];
+   const subI = new Float64Array(M_SUB * M_SUB);
+   for (let ir = 0; ir < M_SUB; ir++) {
+    const y = (ir - R_SUB) * STEP;
+    for (let ic = 0; ic < M_SUB; ic++) subI[ir * M_SUB + ic] = rawImage(key, (ic - R_SUB) * STEP, y);
+   }
+   const g1 = convSepSub(subI, SIG1), g2 = convSepSub(subI, SIG2);
+   const subD = new Float64Array(M_SUB * M_SUB);
+   for (let i = 0; i < subD.length; i++) subD[i] = g1[i] - g2[i];
+
+   // Discrete 23x23 pixel grids + 24x24 shared corner vertex grids (watertight in 3D, exact pixel squares at 90° sky view!)
+   const pixI = new Float64Array(N_PIX * N_PIX), pixD = new Float64Array(N_PIX * N_PIX);
+   for (let r = 0; r < N_PIX; r++) {
+    const py = r - HALF;
+    for (let c = 0; c < N_PIX; c++) {
+     const px = c - HALF;
+     const idxSub = Math.round(py / STEP + R_SUB) * M_SUB + Math.round(px / STEP + R_SUB);
+     pixI[r * N_PIX + c] = subI[idxSub];
+     pixD[r * N_PIX + c] = subD[idxSub];
+    }
+   }
+   const NV = N_PIX + 1;
+   const vertI = new Float64Array(NV * NV), vertD = new Float64Array(NV * NV);
+   for (let vr = 0; vr < NV; vr++) {
+    for (let vc = 0; vc < NV; vc++) {
+     let sumI = 0, sumD = 0, cnt = 0;
+     for (let dr = -1; dr <= 0; dr++) {
+      const pr = vr + dr;
+      if (pr < 0 || pr >= N_PIX) continue;
+      for (let dc = -1; dc <= 0; dc++) {
+       const pc = vc + dc;
+       if (pc < 0 || pc >= N_PIX) continue;
+       sumI += pixI[pr * N_PIX + pc];
+       sumD += pixD[pr * N_PIX + pc];
+       cnt++;
+      }
+     }
+     vertI[vr * NV + vc] = sumI / cnt;
+     vertD[vr * NV + vc] = sumD / cnt;
+    }
+   }
+
+   // Locate exact stationary point ★ = (xs, ys) along symmetry axis v = 0
+   let ustar = 0;
+   if (key !== 'blob' && key !== 'saddle') {
+    let bestD = -1e9;
+    for (let k = -500; k <= 500; k++) {
+     const uu = k * 0.01, val = sampleBicubic(subD, uu * CT, uu * ST);
+     if (val > bestD) { bestD = val; ustar = uu; }
+    }
+   }
+   const xs = ustar * CT, ys = ustar * ST;
+   const evalZ = (lx, ly) => Z_GAIN * sampleBicubic(subD, xs + R_WIN * lx, ys + R_WIN * ly);
+   const h = 0.06, z0 = evalZ(0, 0);
+   const dxx = (evalZ(h, 0) + evalZ(-h, 0) - 2 * z0) / (h * h);
+   const dyy = (evalZ(0, h) + evalZ(0, -h) - 2 * z0) / (h * h);
+   const dxy = (evalZ(h, h) - evalZ(h, -h) - evalZ(-h, h) + evalZ(-h, -h)) / (4 * h * h);
+   const tr = dxx + dyy, det = dxx * dyy - dxy * dxy;
+   const disc = Math.sqrt(Math.max(0, tr * tr - 4 * det));
+   const k1 = 0.5 * (-tr + disc), k2 = 0.5 * (-tr - disc);
+   const alpha = k1 >= k2 ? k1 : k2, beta = k1 >= k2 ? k2 : k1;
+
+   let zLocalMin = z0, zLocalMax = z0;
+   for (let i = -8; i <= 8; i++) {
+    for (let j = -8; j <= 8; j++) {
+     const zz = evalZ((i / 8) * 1.25, (j / 8) * 1.25);
+     if (zz < zLocalMin) zLocalMin = zz;
+     if (zz > zLocalMax) zLocalMax = zz;
+    }
+   }
+   return {
+    key, label: meta.label, isSaddle: meta.isSaddle, shortOrig: meta.shortOrig, shortDog: meta.shortDog,
+    thetaDeg: TH_DEG, subI, subD, pixI, pixD, vertI, vertD,
+    xs, ys, evalZ, z0, zLocalMin, zLocalMax, dxx, dxy, dyy, alpha, beta
+   };
+  }
+
+  const SCENES = {
+   edge: buildScene('edge'),
+   corner: buildScene('corner'),
+   blob: buildScene('blob'),
+   saddle: buildScene('saddle')
   };
 
   const root = mount(section,
    `<div class="controls" style="flex-wrap:wrap;gap:10px;align-items:flex-end">` +
-   select('shc-case', '考察位置与局部 DoG 曲面形态', [
-    ['edge', PRESETS.edge.label],
-    ['corner', PRESETS.corner.label],
-    ['blob', PRESETS.blob.label],
-    ['saddle', PRESETS.saddle.label]
+   select('shc-case', '考察场景与候选点 ★ 位置', [
+    ['edge', SCENES.edge.label],
+    ['corner', SCENES.corner.label],
+    ['blob', SCENES.blob.label],
+    ['saddle', SCENES.saddle.label]
    ], 'edge') +
    range('shc-phi', '截平面旋转角 φ（°）', 0, 180, 1, 25) +
    `<div style="display:flex;gap:6px;flex-wrap:wrap">` +
+   `<button id="shc-sky" type="button">⬇ 从天空俯视（看像素图）</button>` +
    `<button id="shc-play" type="button" class="primary">▶ 自动旋转截面</button>` +
    `<button id="shc-align" type="button">对齐主曲率方向</button>` +
    `</div></div>` +
+   `<div class="image-pair">` +
+   figure('shc-orig-terrain', '① 原图灰度地形图 I(x, y)（像素网格填色）', '每个网格填涂该像素的原图灰度并按亮度隆起；垂直向下俯视即为二维原像素图（拖拽顶图可同步调节俯仰视角）。') +
+   figure('shc-dog-terrain', '② 高斯差分地形图 DoG D(x, y)（像素网格填色）', '展示细尺度减粗尺度 [G(σ)−G(kσ)]*I（与粗减细仅差整体正负号，海森比值完全相同；中灰为 0，亮白为正峰/山脊，深黑为负沟槽）。虚线框内 ★ 放大至下方三图。') +
+   `</div>` +
    `<div class="image-triple">` +
-   figure('shc-3d', '① 三维 DoG 曲面与过法线的两个正交截平面', '红面 Π(φ) 与蓝面 Π(φ+90°) 均过极值点法线 n 且互相垂直；拖拽可微调三维视角。') +
-   figure('shc-prof', '② 两条正交法截线展开剖面与密切曲率圆', '实线为两平面截出的曲线，虚线圆为顶点处的密切曲率圆（曲率越大，曲率圆越小）。') +
-   figure('shc-curv', '③ 法曲率 κ(φ) 随旋转角变化与 Hessian 判据', '红点为 κ(φ)，蓝点为正交方向 κ(φ+90°)，水平虚线标出两主曲率 α 与 β。') +
+   figure('shc-3d', '③ ★ 处局部 DoG 放大曲面与正交双截平面', '红面 Π(φ) 与蓝面 Π(φ+90°) 均过考察点 ★ 的法线 n 且互相垂直（支持拖拽微调视角）。') +
+   figure('shc-prof', '④ 两条正交法截线展开剖面与密切曲率圆', '实线为两平面截出的 DoG 剖面曲线，虚线圆为 ★ 处的密切曲率圆（曲率越大，曲率圆越小）。') +
+   figure('shc-curv', '⑤ 法曲率 κ(φ) 随旋转角变化与 Hessian 判据', '红点为 κ(φ)，蓝点为正交方向 κ(φ+90°)，水平虚线标出两主曲率 α 与 β。') +
    `</div>` +
    `<div class="result-strip" id="shc-info"></div>`
   );
 
+  const cvOrig = g(root, 'shc-orig-terrain'), cvDog = g(root, 'shc-dog-terrain');
   const cv3d = g(root, 'shc-3d'), cvProf = g(root, 'shc-prof'), cvCurv = g(root, 'shc-curv');
+  cvOrig.width = 460; cvOrig.height = 302;
+  cvDog.width = 460; cvDog.height = 302;
   cv3d.width = 360; cv3d.height = 290;
   cvProf.width = 360; cvProf.height = 290;
   cvCurv.width = 360; cvCurv.height = 290;
-  cv3d.style.cursor = 'grab';
-  cv3d.style.touchAction = 'none';
+  for (const cv of [cvOrig, cvDog, cv3d]) {
+   cv.style.cursor = 'grab';
+   cv.style.touchAction = 'none';
+  }
 
-  let yaw = -0.62, pitch = 0.52, dragging = false, lastX = 0, lastY = 0;
+  const OBLIQUE_YAW = -0.56, OBLIQUE_ELEV = 0.62;
+  let topYaw = OBLIQUE_YAW, topElev = OBLIQUE_ELEV, skyAnimId = 0;
+  let yaw = -0.62, pitch = 0.52;
+  let dragTarget = '', lastX = 0, lastY = 0;
   let playing = false, rafId = 0, lastTs = 0, phiFloat = 25;
 
-  // Smooth surface z(x, y) on [-L, L]^2 with exact apex at (0,0, z0), zero gradient, and second derivatives -alpha, -beta along rotated axes
-  const L = 1.35;
-  function evalZ(x, y, p) {
-   const th = p.thetaDeg * Math.PI / 180;
-   const ct = Math.cos(th), st = Math.sin(th);
-   const u = x * ct + y * st, v = -x * st + y * ct;
-   if (p.kind === 'peak') {
-    // Gaussian-like smooth dome/ridge: at (0,0), z=1, z_uu = -alpha, z_vv = -beta (downward curvature = +alpha, +beta)
-    return Math.exp(-0.5 * (p.alpha * u * u + p.beta * v * v));
+  const isSkyView = () => topElev > Math.PI / 2 - 0.035 && Math.abs(topYaw) < 0.05;
+  function syncSkyBtn() {
+   g(root, 'shc-sky').textContent = isSkyView() ? '⛰ 恢复斜视（看三维地形）' : '⬇ 从天空俯视（看像素图）';
+  }
+
+  // Downward bending curvature kappa(phi) = -d^2 z / ds^2 at ★ (exact directional derivative of Hessian)
+  function evalKappa(phiDeg, sc) {
+   const rad = phiDeg * Math.PI / 180, ca = Math.cos(rad), sa = Math.sin(rad);
+   return -(sc.dxx * ca * ca + 2 * sc.dxy * ca * sa + sc.dyy * sa * sa);
+  }
+
+  // Orthographic projection for top pixel-grid terrains: at topElev = pi/2 & topYaw = 0, collapses strictly to 2D pixel grid!
+  function makeTopProjector(W, H, zRef) {
+   const cy = Math.cos(topYaw), sy = Math.sin(topYaw);
+   const ce = Math.cos(topElev), se = Math.sin(topElev);
+   const cellPx = 10.1;
+   const cx = W * 0.50, midY = H * 0.515;
+   return (gx, gy, gz) => {
+    const rx = gx * cy - gy * sy;
+    const ry = gx * sy + gy * cy;
+    return {
+     sx: cx + rx * cellPx,
+     sy: midY + (ry * se - (gz - zRef) * ce) * cellPx,
+     closeness: ry * ce + gz * se
+    };
+   };
+  }
+
+  function dogToGray(dVal) {
+   // Map D=0 -> 128 mid-gray, D>0 -> bright white, D<0 -> dark charcoal
+   const norm = Math.tanh(dVal / 0.115);
+   return Math.max(10, Math.min(252, Math.round(128 + norm * 122)));
+  }
+
+  function drawTopTerrain(cv, sc, mode, phiDeg) {
+   const ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+   ctx.fillStyle = '#fbfcfa';
+   ctx.fillRect(0, 0, W, H);
+
+   const isOrig = mode === 'orig';
+   const zScale = isOrig ? 8.0 : 33.0;
+   const zRef = isOrig ? 3.8 : 1.5;
+   const proj = makeTopProjector(W, H, zRef);
+   const vert = isOrig ? sc.vertI : sc.vertD;
+   const pix = isOrig ? sc.pixI : sc.pixD;
+   const NV = N_PIX + 1;
+   const ce = Math.cos(topElev); // 0 at vertical sky view, ~0.81 at oblique 3D view
+
+   // Optional D = 0 zero-elevation perimeter frame in oblique DoG mode
+   if (!isOrig && ce > 0.04) {
+    const b0 = proj(-HALF - 0.5, -HALF - 0.5, 0), b1 = proj(HALF + 0.5, -HALF - 0.5, 0);
+    const b2 = proj(HALF + 0.5, HALF + 0.5, 0), b3 = proj(-HALF - 0.5, HALF + 0.5, 0);
+    ctx.save();
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = 'rgba(100, 116, 139, 0.50)';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.moveTo(b0.sx, b0.sy); ctx.lineTo(b1.sx, b1.sy);
+    ctx.lineTo(b2.sx, b2.sy); ctx.lineTo(b3.sx, b3.sy);
+    ctx.closePath(); ctx.stroke();
+    ctx.restore();
    }
-   // Smooth damped saddle: at (0,0), z=0.45, z_uu = -alpha (downward), z_vv = -beta = +|beta| (upward)
-   const q = -0.5 * (p.alpha * u * u + p.beta * v * v);
-   return 0.45 + q * Math.exp(-0.18 * (u * u + v * v));
+
+   // Build 23x23 pixel-grid terrain quads
+   const cells = new Array(N_PIX * N_PIX);
+   let idx = 0;
+   for (let r = 0; r < N_PIX; r++) {
+    const y0 = r - HALF - 0.5, y1 = y0 + 1;
+    for (let c = 0; c < N_PIX; c++) {
+     const x0 = c - HALF - 0.5, x1 = x0 + 1;
+     const z00 = vert[r * NV + c] * zScale, z10 = vert[r * NV + c + 1] * zScale;
+     const z11 = vert[(r + 1) * NV + c + 1] * zScale, z01 = vert[(r + 1) * NV + c] * zScale;
+     const p00 = proj(x0, y0, z00), p10 = proj(x1, y0, z10), p11 = proj(x1, y1, z11), p01 = proj(x0, y1, z01);
+     const rawVal = pix[r * N_PIX + c];
+     let baseG = isOrig ? Math.round(C.clamp(rawVal, 0, 1) * 255) : dogToGray(rawVal);
+     // Subtle slope shading ONLY when tilted in 3D (vanishes to 0 at 90° sky view so sky view is 100% pure pixel intensity!)
+     if (ce > 0.01) {
+      const dzx = (z10 + z11 - z00 - z01) * 0.5, dzy = (z01 + z11 - z00 - z10) * 0.5;
+      const shade = C.clamp((-dzx * 0.45 - dzy * 0.35) * 6.5 * ce, -16, 16);
+      baseG = Math.round(C.clamp(baseG + shade, 6, 253));
+     }
+     cells[idx++] = {
+      p00, p10, p11, p01,
+      closeness: 0.25 * (p00.closeness + p10.closeness + p11.closeness + p01.closeness),
+      gray: baseG
+     };
+    }
+   }
+   cells.sort((a, b) => a.closeness - b.closeness);
+
+   const gridAlpha = 0.24 + 0.14 * (1 - ce);
+   for (let i = 0; i < cells.length; i++) {
+    const q = cells[i], gv = q.gray;
+    ctx.fillStyle = `rgb(${gv},${gv},${gv})`;
+    ctx.strokeStyle = gv > 145 ? `rgba(52, 70, 63, ${gridAlpha.toFixed(2)})` : `rgba(210, 222, 216, ${(gridAlpha * 0.85).toFixed(2)})`;
+    ctx.lineWidth = 0.65;
+    ctx.beginPath();
+    ctx.moveTo(q.p00.sx, q.p00.sy);
+    ctx.lineTo(q.p10.sx, q.p10.sy);
+    ctx.lineTo(q.p11.sx, q.p11.sy);
+    ctx.lineTo(q.p01.sx, q.p01.sy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+   }
+
+   // Surface height sampler for draping the local inspection window & ★ pin cleanly over the terrain
+   const surfZ = (x, y) => sampleBicubic(isOrig ? sc.subI : sc.subD, x, y) * zScale + 0.12 * ce;
+
+   // Dashed local zoom window [xs - R_WIN, xs + R_WIN] x [ys - R_WIN, ys + R_WIN]
+   const segs = 12;
+   const corners = [[-R_WIN, -R_WIN], [R_WIN, -R_WIN], [R_WIN, R_WIN], [-R_WIN, R_WIN], [-R_WIN, -R_WIN]];
+   ctx.save();
+   ctx.setLineDash([4, 3]);
+   ctx.strokeStyle = '#f59e0b';
+   ctx.lineWidth = 1.9;
+   ctx.beginPath();
+   let started = false;
+   for (let e = 0; e < 4; e++) {
+    const [ax, ay] = corners[e], [bx, by] = corners[e + 1];
+    for (let k = 0; k <= segs; k++) {
+     if (e > 0 && k === 0) continue;
+     const t = k / segs, xx = sc.xs + ax + (bx - ax) * t, yy = sc.ys + ay + (by - ay) * t;
+     const pt = proj(xx, yy, surfZ(xx, yy));
+     if (!started) { ctx.moveTo(pt.sx, pt.sy); started = true; } else ctx.lineTo(pt.sx, pt.sy);
+    }
+   }
+   ctx.stroke();
+   ctx.restore();
+
+   // On DoG terrain, also draw the two rotating orthogonal section traces inside the zoom box!
+   if (!isOrig) {
+    for (const [ang, col] of [[phiDeg + 90, '#2563eb'], [phiDeg, '#dc2626']]) {
+     const rad = ang * Math.PI / 180, ca = Math.cos(rad), sa = Math.sin(rad);
+     ctx.strokeStyle = col;
+     ctx.lineWidth = 2.2;
+     ctx.beginPath();
+     for (let k = -10; k <= 10; k++) {
+      const s = (k / 10) * (R_WIN * 0.95);
+      const xx = sc.xs + s * ca, yy = sc.ys + s * sa;
+      const pt = proj(xx, yy, surfZ(xx, yy) + 0.08 * ce);
+      if (k === -10) ctx.moveTo(pt.sx, pt.sy); else ctx.lineTo(pt.sx, pt.sy);
+     }
+     ctx.stroke();
+    }
+   }
+
+   // Candidate inspection point ★
+   const pStar = proj(sc.xs, sc.ys, surfZ(sc.xs, sc.ys) + 0.18 * ce);
+   ctx.fillStyle = '#dc2626';
+   ctx.strokeStyle = '#ffffff';
+   ctx.lineWidth = 1.8;
+   ctx.beginPath();
+   ctx.arc(pStar.sx, pStar.sy, 4.6, 0, Math.PI * 2);
+   ctx.fill();
+   ctx.stroke();
+
+   // Top-left status badge & top-right scene feature tag
+   const elevDeg = Math.round(topElev * 180 / Math.PI);
+   ctx.font = 'bold 11.2px Segoe UI, Microsoft YaHei, sans-serif';
+   ctx.fillStyle = '#1c3039';
+   ctx.fillText(elevDeg >= 88 ? `视角：天空垂直俯视 (90° 二维像素图)` : `视角：斜视三维地形 (俯仰 ${elevDeg}°)`, 12, 19);
+   ctx.font = '11px Segoe UI, Microsoft YaHei, sans-serif';
+   ctx.fillStyle = '#0f5f58';
+   ctx.fillText(isOrig ? `形态：${sc.shortOrig}` : `响应：${sc.shortDog}`, 12, 36);
+
+   // Bottom compact grayscale legend bar
+   const barW = 112, barH = 8, barX = W - barW - 14, barY = H - 19;
+   const grad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+   grad.addColorStop(0, 'rgb(12,12,12)');
+   grad.addColorStop(0.5, 'rgb(128,128,128)');
+   grad.addColorStop(1, 'rgb(250,250,250)');
+   ctx.fillStyle = grad;
+   ctx.fillRect(barX, barY, barW, barH);
+   ctx.strokeStyle = '#94a3b8';
+   ctx.lineWidth = 0.8;
+   ctx.strokeRect(barX, barY, barW, barH);
+   ctx.font = '10.2px Segoe UI, Microsoft YaHei, sans-serif';
+   ctx.fillStyle = '#52655d';
+   ctx.textAlign = 'right';
+   ctx.fillText(isOrig ? '黑 0 (低) → 白 255 (高)' : '负槽 (<0) · 中灰 0 · 正峰 (>0)', barX - 7, barY + 7.5);
+   ctx.textAlign = 'left';
+   ctx.fillStyle = '#b45309';
+   ctx.fillText('橙色虚线框 + 红点 ★：下方放大考察邻域', 12, H - 11.5);
   }
 
-  function apexZ(p) {
-   return p.kind === 'peak' ? 1.0 : 0.45;
-  }
-
-  // Downward bending curvature kappa(phi) = -d^2 z / ds^2 at s=0 (positive = bends downward like peak, negative = bends upward)
-  function evalKappa(phiDeg, p) {
-   const d = (phiDeg - p.thetaDeg) * Math.PI / 180;
-   const cd = Math.cos(d), sd = Math.sin(d);
-   return p.alpha * cd * cd + p.beta * sd * sd;
-  }
-
-  function hessianEntries(p) {
-   // D_xx, D_xy, D_yy at (0,0) (note D_uu = -alpha, D_vv = -beta)
-   const th = p.thetaDeg * Math.PI / 180, ct = Math.cos(th), st = Math.sin(th);
-   const dxx = -(p.alpha * ct * ct + p.beta * st * st);
-   const dyy = -(p.alpha * st * st + p.beta * ct * ct);
-   const dxy = -(p.alpha - p.beta) * ct * st;
-   return { dxx, dxy, dyy };
-  }
-
-  function proj3D(x, y, z) {
-   const zShift = z - 0.52;
+  // Smooth local DoG surface z(lx, ly) on [-L, L]^2 directly zoomed from ★ in Top-Right DoG terrain!
+  const L = 1.25;
+  function proj3D(x, y, z, zCenter) {
+   const zShift = z - zCenter;
    const cy = Math.cos(yaw), sy = Math.sin(yaw);
    const cp = Math.cos(pitch), sp = Math.sin(pitch);
    const x1 = x * cy - y * sy;
    const y1 = x * sy + y * cy;
    const y2 = y1 * cp - zShift * sp;
    const z2 = y1 * sp + zShift * cp;
-   const scale = 104 * (3.6 / (3.6 + y2 * 0.42));
+   const scale = 108 * (3.6 / (3.6 + y2 * 0.40));
    return {
     sx: cv3d.width * 0.50 + x1 * scale,
-    sy: cv3d.height * 0.57 - z2 * scale,
+    sy: cv3d.height * 0.56 - z2 * scale,
     depth: y2
    };
   }
 
-  function draw3DPanel(p, phiDeg) {
+  function draw3DPanel(sc, phiDeg) {
    const ctx = cv3d.getContext('2d');
    ctx.fillStyle = '#fbfcfa';
    ctx.fillRect(0, 0, cv3d.width, cv3d.height);
 
-   // 1. Painter's algorithm surface mesh quads
+   const zCenter = 0.5 * (sc.zLocalMin + sc.z0);
+   const span = Math.max(0.35, sc.zLocalMax - sc.zLocalMin);
+
+   // 1. Painter's algorithm surface mesh quads (colored consistently with DoG grayscale + subtle warm teal tint)
    const N = 22, step = (2 * L) / N, quads = [];
    for (let i = 0; i < N; i++) {
     const x0 = -L + i * step, x1 = x0 + step;
     for (let j = 0; j < N; j++) {
      const y0 = -L + j * step, y1 = y0 + step;
-     const z00 = evalZ(x0, y0, p), z10 = evalZ(x1, y0, p), z11 = evalZ(x1, y1, p), z01 = evalZ(x0, y1, p);
-     const p00 = proj3D(x0, y0, z00), p10 = proj3D(x1, y0, z10), p11 = proj3D(x1, y1, z11), p01 = proj3D(x0, y1, z01);
+     const z00 = sc.evalZ(x0, y0), z10 = sc.evalZ(x1, y0), z11 = sc.evalZ(x1, y1), z01 = sc.evalZ(x0, y1);
+     const p00 = proj3D(x0, y0, z00, zCenter), p10 = proj3D(x1, y0, z10, zCenter);
+     const p11 = proj3D(x1, y1, z11, zCenter), p01 = proj3D(x0, y1, z01, zCenter);
      const zm = 0.25 * (z00 + z10 + z11 + z01);
      quads.push({
       pts: [p00, p10, p11, p01],
@@ -1829,13 +2150,12 @@ window.registerFeaturesCvLabs = function(A) {
    }
    quads.sort((a, b) => b.depth - a.depth);
    for (const q of quads) {
-    const t = Math.max(0, Math.min(1, q.zm));
-    // Warm ivory-gold-teal terrain shading (harmonizes with PPT s79_image136 & textbook palette)
-    const rr = Math.round(212 - 58 * (1 - t));
-    const gg = Math.round(224 - 46 * (1 - t));
-    const bb = Math.round(214 - 30 * (1 - t));
-    ctx.fillStyle = `rgba(${rr},${gg},${bb},0.86)`;
-    ctx.strokeStyle = 'rgba(82, 104, 96, 0.26)';
+    const t = C.clamp((q.zm - sc.zLocalMin) / span, 0, 1);
+    const rr = Math.round(226 - 88 * (1 - t));
+    const gg = Math.round(234 - 76 * (1 - t));
+    const bb = Math.round(228 - 62 * (1 - t));
+    ctx.fillStyle = `rgba(${rr},${gg},${bb},0.88)`;
+    ctx.strokeStyle = 'rgba(72, 94, 86, 0.26)';
     ctx.lineWidth = 0.6;
     ctx.beginPath();
     ctx.moveTo(q.pts[0].sx, q.pts[0].sy);
@@ -1848,13 +2168,13 @@ window.registerFeaturesCvLabs = function(A) {
    }
 
    // 2. Draw two mutually perpendicular translucent vertical planes passing through normal n
-   const zTop = 1.38, zBot = -0.10, R_PLANE = L * 0.96;
+   const zTop = Math.max(sc.zLocalMax, sc.z0) + 0.36, zBot = sc.zLocalMin - 0.14, R_PLANE = L * 0.96;
    function drawNormalPlane(angDeg, fillCol, strokeCol) {
     const rad = angDeg * Math.PI / 180, ca = Math.cos(rad), sa = Math.sin(rad);
-    const c1 = proj3D(-R_PLANE * ca, -R_PLANE * sa, zBot);
-    const c2 = proj3D(R_PLANE * ca, R_PLANE * sa, zBot);
-    const c3 = proj3D(R_PLANE * ca, R_PLANE * sa, zTop);
-    const c4 = proj3D(-R_PLANE * ca, -R_PLANE * sa, zTop);
+    const c1 = proj3D(-R_PLANE * ca, -R_PLANE * sa, zBot, zCenter);
+    const c2 = proj3D(R_PLANE * ca, R_PLANE * sa, zBot, zCenter);
+    const c3 = proj3D(R_PLANE * ca, R_PLANE * sa, zTop, zCenter);
+    const c4 = proj3D(-R_PLANE * ca, -R_PLANE * sa, zTop, zCenter);
     ctx.fillStyle = fillCol;
     ctx.strokeStyle = strokeCol;
     ctx.lineWidth = 1.1;
@@ -1868,7 +2188,7 @@ window.registerFeaturesCvLabs = function(A) {
    drawNormalPlane(phiDeg + 90, 'rgba(37, 99, 235, 0.14)', 'rgba(37, 99, 235, 0.55)');
    drawNormalPlane(phiDeg, 'rgba(225, 65, 52, 0.15)', 'rgba(225, 65, 52, 0.60)');
 
-   // 3. Draw the two bold 3D intersection curves on the surface!
+   // 3. Draw the two bold 3D intersection curves on the zoomed DoG surface
    function drawSectionCurve3D(angDeg, color) {
     const rad = angDeg * Math.PI / 180, ca = Math.cos(rad), sa = Math.sin(rad);
     ctx.strokeStyle = color;
@@ -1877,8 +2197,8 @@ window.registerFeaturesCvLabs = function(A) {
     const M = 64;
     for (let k = 0; k <= M; k++) {
      const s = -R_PLANE + (2 * R_PLANE * k) / M;
-     const x = s * ca, y = s * sa, z = evalZ(x, y, p);
-     const pt = proj3D(x, y, z);
+     const x = s * ca, y = s * sa, z = sc.evalZ(x, y);
+     const pt = proj3D(x, y, z, zCenter);
      if (k === 0) ctx.moveTo(pt.sx, pt.sy); else ctx.lineTo(pt.sx, pt.sy);
     }
     ctx.stroke();
@@ -1886,9 +2206,8 @@ window.registerFeaturesCvLabs = function(A) {
    drawSectionCurve3D(phiDeg + 90, '#1d4ed8');
    drawSectionCurve3D(phiDeg, '#dc2626');
 
-   // 4. Draw vertical surface normal vector n at apex P(0, 0, z0)
-   const z0 = apexZ(p);
-   const pBase = proj3D(0, 0, zBot), pApex = proj3D(0, 0, z0), pTip = proj3D(0, 0, 1.48);
+   // 4. Vertical surface normal vector n at ★
+   const pBase = proj3D(0, 0, zBot, zCenter), pApex = proj3D(0, 0, sc.z0, zCenter), pTip = proj3D(0, 0, zTop + 0.10, zCenter);
    ctx.save();
    ctx.setLineDash([3, 3]);
    ctx.strokeStyle = '#334155';
@@ -1899,7 +2218,6 @@ window.registerFeaturesCvLabs = function(A) {
    ctx.strokeStyle = '#0f172a';
    ctx.lineWidth = 2.0;
    ctx.beginPath(); ctx.moveTo(pApex.sx, pApex.sy); ctx.lineTo(pTip.sx, pTip.sy); ctx.stroke();
-   // Arrowhead for n
    ctx.fillStyle = '#0f172a';
    ctx.beginPath();
    ctx.moveTo(pTip.sx, pTip.sy - 3);
@@ -1909,13 +2227,11 @@ window.registerFeaturesCvLabs = function(A) {
    ctx.font = 'bold 12px Segoe UI, sans-serif';
    ctx.fillText('法线 n', pTip.sx + 7, pTip.sy + 4);
 
-   // Apex point P
-   ctx.fillStyle = '#ffffff';
-   ctx.strokeStyle = '#0f172a';
+   ctx.fillStyle = '#dc2626';
+   ctx.strokeStyle = '#ffffff';
    ctx.lineWidth = 2.0;
-   ctx.beginPath(); ctx.arc(pApex.sx, pApex.sy, 4.0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+   ctx.beginPath(); ctx.arc(pApex.sx, pApex.sy, 4.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
-   // Compact legend top-left
    ctx.font = '11.5px Segoe UI, Microsoft YaHei, sans-serif';
    ctx.fillStyle = '#dc2626';
    ctx.fillText(`━ 截线 ① (φ = ${phiDeg}°)`, 10, 18);
@@ -1923,41 +2239,37 @@ window.registerFeaturesCvLabs = function(A) {
    ctx.fillText(`━ 正交截线 ② (φ+90° = ${(phiDeg + 90) % 180}°)`, 10, 35);
   }
 
-  function drawProfilePanel(p, phiDeg) {
+  function drawProfilePanel(sc, phiDeg) {
    const ctx = cvProf.getContext('2d');
    const W = cvProf.width, H = cvProf.height;
    ctx.fillStyle = '#fbfcfa';
    ctx.fillRect(0, 0, W, H);
 
    // Equal-scale 2D coordinate frame (s, z) so osculating circles are true geometric circles!
-   const cx = W * 0.50, z0 = apexZ(p);
-   const scale = 96; // pixels per unit in both s and z!
-   const apexY = H * 0.40;
+   const cx = W * 0.50, z0 = sc.z0;
+   const scale = 96;
+   const apexY = sc.isSaddle ? H * 0.52 : H * 0.40;
    const toX = s => cx + s * scale;
    const toY = z => apexY - (z - z0) * scale;
 
-   // Subtle grid & axes
    ctx.strokeStyle = '#e3ebe6';
    ctx.lineWidth = 1;
    for (let gVal = -1.5; gVal <= 1.5; gVal += 0.5) {
     ctx.beginPath(); ctx.moveTo(toX(gVal), 16); ctx.lineTo(toX(gVal), H - 22); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(18, apexY + gVal * scale); ctx.lineTo(W - 18, apexY + gVal * scale); ctx.stroke();
    }
-   // Tangent horizontal line & normal vertical axis
    ctx.strokeStyle = '#94a3b8';
    ctx.lineWidth = 1.1;
    ctx.beginPath(); ctx.moveTo(20, apexY); ctx.lineTo(W - 20, apexY); ctx.stroke();
    ctx.beginPath(); ctx.moveTo(cx, 18); ctx.lineTo(cx, H - 22); ctx.stroke();
 
-   const k1 = evalKappa(phiDeg, p), k2 = evalKappa(phiDeg + 90, p);
+   const k1 = evalKappa(phiDeg, sc), k2 = evalKappa(phiDeg + 90, sc);
 
-   // Clip drawing area for huge osculating circles
    ctx.save();
    ctx.beginPath(); ctx.rect(14, 14, W - 28, H - 36); ctx.clip();
 
    function drawOsculatingCircle(kappa, color) {
-    if (Math.abs(kappa) < 0.03) {
-     // Nearly flat line -> infinite radius tangent
+    if (Math.abs(kappa) < 0.025) {
      ctx.save();
      ctx.setLineDash([5, 4]);
      ctx.strokeStyle = color;
@@ -1966,7 +2278,7 @@ window.registerFeaturesCvLabs = function(A) {
      ctx.restore();
      return;
     }
-    const R = 1.0 / Math.abs(kappa); // in math units; positive kappa -> circle center below apex at z0 - R
+    const R = 1.0 / Math.abs(kappa);
     const centerZ = kappa > 0 ? (z0 - R) : (z0 + R);
     const py = toY(centerZ), pr = R * scale;
     ctx.save();
@@ -1987,10 +2299,10 @@ window.registerFeaturesCvLabs = function(A) {
     ctx.strokeStyle = color;
     ctx.lineWidth = 2.6;
     ctx.beginPath();
-    const M = 80, S_MAX = 1.32;
+    const M = 80, S_MAX = 1.24;
     for (let i = 0; i <= M; i++) {
      const s = -S_MAX + (2 * S_MAX * i) / M;
-     const z = evalZ(s * ca, s * sa, p);
+     const z = sc.evalZ(s * ca, s * sa);
      const px = toX(s), py = toY(z);
      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
     }
@@ -2000,16 +2312,14 @@ window.registerFeaturesCvLabs = function(A) {
    draw2DSection(phiDeg, '#dc2626');
    ctx.restore();
 
-   // Apex dot
-   ctx.fillStyle = '#ffffff';
-   ctx.strokeStyle = '#0f172a';
+   ctx.fillStyle = '#dc2626';
+   ctx.strokeStyle = '#ffffff';
    ctx.lineWidth = 2.0;
-   ctx.beginPath(); ctx.arc(cx, apexY, 4.0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+   ctx.beginPath(); ctx.arc(cx, apexY, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
-   // Readout labels
    ctx.font = '11.5px Segoe UI, Microsoft YaHei, sans-serif';
-   const r1Str = Math.abs(k1) < 0.03 ? '∞' : fmt(1 / Math.abs(k1), 2);
-   const r2Str = Math.abs(k2) < 0.03 ? '∞' : fmt(1 / Math.abs(k2), 2);
+   const r1Str = Math.abs(k1) < 0.025 ? '∞' : fmt(1 / Math.abs(k1), 2);
+   const r2Str = Math.abs(k2) < 0.025 ? '∞' : fmt(1 / Math.abs(k2), 2);
    ctx.fillStyle = '#dc2626';
    ctx.fillText(`截线 ①: κ(φ) = ${fmt(k1, 2)} (曲率圆半径 R₁ = ${r1Str})`, 16, 24);
    ctx.fillStyle = '#1d4ed8';
@@ -2017,11 +2327,11 @@ window.registerFeaturesCvLabs = function(A) {
    ctx.fillStyle = '#566860';
    ctx.font = '10.8px Segoe UI, Microsoft YaHei, sans-serif';
    ctx.textAlign = 'center';
-   ctx.fillText('横轴：截面内水平距离 s ｜ 虚线圆：顶点密切曲率圆 R = 1/|κ|', W / 2, H - 7);
+   ctx.fillText('横轴：截面内水平距离 s ｜ 虚线圆：★ 处密切曲率圆 R = 1/|κ|', W / 2, H - 7);
    ctx.textAlign = 'left';
   }
 
-  function drawCurvatureChart(p, phiDeg) {
+  function drawCurvatureChart(sc, phiDeg) {
    const ctx = cvCurv.getContext('2d');
    const W = cvCurv.width, H = cvCurv.height;
    ctx.fillStyle = '#fbfcfa';
@@ -2029,12 +2339,10 @@ window.registerFeaturesCvLabs = function(A) {
 
    const padL = 44, padR = 18, padT = 26, padB = 82;
    const pw = W - padL - padR, ph = H - padT - padB;
-   const kMin = p.kind === 'saddle' ? -1.0 : -0.15;
-   const kMax = 2.05;
-   const toX = deg => padL + ((deg % 180 + 180) % 180) / 180 * pw;
+   const kMin = sc.isSaddle ? -2.30 : -0.18;
+   const kMax = sc.isSaddle ? 1.50 : 2.15;
    const toY = k => padT + (1 - (k - kMin) / (kMax - kMin)) * ph;
 
-   // Plot frame & zero baseline
    ctx.fillStyle = '#ffffff';
    ctx.strokeStyle = '#cbd6ce';
    ctx.lineWidth = 1;
@@ -2046,7 +2354,6 @@ window.registerFeaturesCvLabs = function(A) {
    ctx.lineWidth = 1;
    ctx.beginPath(); ctx.moveTo(padL, yZero); ctx.lineTo(padL + pw, yZero); ctx.stroke();
 
-   // Principal curvature horizontal dashed lines alpha & beta
    function drawHRef(val, label, col) {
     const y = toY(val);
     ctx.save();
@@ -2057,39 +2364,34 @@ window.registerFeaturesCvLabs = function(A) {
     ctx.restore();
     ctx.fillStyle = col;
     ctx.font = 'bold 10.5px Segoe UI, sans-serif';
-    ctx.fillText(label, padL + 5, y - 4);
+    ctx.fillText(label, padL + 5, y > padT + 14 ? y - 4 : y + 12);
    }
-   drawHRef(p.alpha, `主曲率 α = ${fmt(p.alpha, 2)}`, '#b45309');
-   drawHRef(p.beta, `主曲率 β = ${fmt(p.beta, 2)}`, '#0f766e');
+   drawHRef(sc.alpha, `主曲率 α = ${fmt(sc.alpha, 2)}`, '#b45309');
+   drawHRef(sc.beta, `主曲率 β = ${fmt(sc.beta, 2)}`, '#0f766e');
 
-   // Y ticks & X ticks
    ctx.fillStyle = '#4f6159';
    ctx.font = '10px Segoe UI, sans-serif';
    ctx.textAlign = 'right';
-   for (const tv of (p.kind === 'saddle' ? [-0.5, 0, 0.5, 1.0, 1.5] : [0, 0.5, 1.0, 1.5, 2.0])) {
+   for (const tv of (sc.isSaddle ? [-2.0, -1.0, 0, 1.0] : [0, 0.5, 1.0, 1.5, 2.0])) {
     if (tv < kMin || tv > kMax) continue;
-    const yy = toY(tv);
-    ctx.fillText(tv.toFixed(1), padL - 5, yy + 3.5);
+    ctx.fillText(tv.toFixed(1), padL - 5, toY(tv) + 3.5);
    }
    ctx.textAlign = 'center';
    for (const deg of [0, 45, 90, 135, 180]) {
-    const xx = padL + (deg / 180) * pw;
-    ctx.fillText(`${deg}°`, xx, padT + ph + 14);
+    ctx.fillText(`${deg}°`, padL + (deg / 180) * pw, padT + ph + 14);
    }
 
-   // Euler normal curvature curve kappa(phi)
    ctx.strokeStyle = '#1c3039';
    ctx.lineWidth = 2.0;
    ctx.beginPath();
    for (let d = 0; d <= 180; d++) {
-    const xx = padL + (d / 180) * pw, yy = toY(evalKappa(d, p));
+    const xx = padL + (d / 180) * pw, yy = toY(evalKappa(d, sc));
     if (d === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
    }
    ctx.stroke();
 
-   // Current phi (red dot) and phi + 90 (blue dot)
    const d1 = ((phiDeg % 180) + 180) % 180, d2 = (d1 + 90) % 180;
-   const k1 = evalKappa(d1, p), k2 = evalKappa(d2, p);
+   const k1 = evalKappa(d1, sc), k2 = evalKappa(d2, sc);
    for (const [d, k, col] of [[d2, k2, '#1d4ed8'], [d1, k1, '#dc2626']]) {
     const xx = padL + (d / 180) * pw, yy = toY(k);
     ctx.save();
@@ -2103,9 +2405,7 @@ window.registerFeaturesCvLabs = function(A) {
     ctx.beginPath(); ctx.arc(xx, yy, 5.0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
    }
 
-   // Bottom Hessian Matrix & SIFT Criterion Box
-   const { dxx, dxy, dyy } = hessianEntries(p);
-   const tr = dxx + dyy, det = dxx * dyy - dxy * dxy;
+   const tr = sc.dxx + sc.dyy, det = sc.dxx * sc.dyy - sc.dxy * sc.dxy;
    const ratioVal = (tr * tr) / det;
    const retained = det > 0 && ratioVal < 12.1;
 
@@ -2119,41 +2419,62 @@ window.registerFeaturesCvLabs = function(A) {
    ctx.textAlign = 'left';
    ctx.font = '11px Segoe UI, Microsoft YaHei, sans-serif';
    ctx.fillStyle = '#1c3039';
-   ctx.fillText(`H = [ ${fmt(dxx, 2)} , ${fmt(dxy, 2)} ; ${fmt(dxy, 2)} , ${fmt(dyy, 2)} ]`, 20, boxY + 18);
-   const rStr = p.beta > 0 ? `r = α/β = ${fmt(p.alpha / p.beta, 1)}` : 'α, β 异号';
+   ctx.fillText(`DoG Hessian H = [ ${fmt(sc.dxx, 2)} , ${fmt(sc.dxy, 2)} ; ${fmt(sc.dxy, 2)} , ${fmt(sc.dyy, 2)} ]`, 18, boxY + 18);
+   const rStr = sc.beta > 0 ? `r = α/β = ${fmt(sc.alpha / sc.beta, 1)}` : 'α, β 异号';
    ctx.font = 'bold 11.2px Segoe UI, Microsoft YaHei, sans-serif';
    ctx.fillStyle = retained ? '#0f5f58' : '#b91c1c';
    const verdict = det <= 0
     ? `Det(H) = ${fmt(det, 2)} < 0 → 异号鞍点，剔除 ✗`
     : `Tr(H)²/Det(H) = ${fmt(ratioVal, 2)} ${retained ? '< 12.1 → 保留关键点 ✓' : '> 12.1 → 边缘点剔除 ✗'}`;
-   ctx.fillText(`${rStr} ｜ ${verdict}`, 20, boxY + 39);
+   ctx.fillText(`${rStr} ｜ ${verdict}`, 18, boxY + 39);
   }
 
   function render() {
-   const key = value(root, 'shc-case');
-   const p = PRESETS[key];
+   const sc = SCENES[value(root, 'shc-case')];
    const phiDeg = num(root, 'shc-phi');
-   draw3DPanel(p, phiDeg);
-   drawProfilePanel(p, phiDeg);
-   drawCurvatureChart(p, phiDeg);
+   syncSkyBtn();
+   drawTopTerrain(cvOrig, sc, 'orig', phiDeg);
+   drawTopTerrain(cvDog, sc, 'dog', phiDeg);
+   draw3DPanel(sc, phiDeg);
+   drawProfilePanel(sc, phiDeg);
+   drawCurvatureChart(sc, phiDeg);
 
-   const k1 = evalKappa(phiDeg, p), k2 = evalKappa(phiDeg + 90, p);
-   const { dxx, dxy, dyy } = hessianEntries(p);
-   const tr = dxx + dyy, det = dxx * dyy - dxy * dxy;
+   const k1 = evalKappa(phiDeg, sc), k2 = evalKappa(phiDeg + 90, sc);
+   const tr = sc.dxx + sc.dyy, det = sc.dxx * sc.dyy - sc.dxy * sc.dxy;
    const ratioVal = (tr * tr) / det;
-   if (p.kind === 'saddle') {
+   if (sc.isSaddle) {
     g(root, 'shc-info').textContent =
-     `当前截面角 φ = ${phiDeg}°：截线 ① 曲率 κ(φ) = ${fmt(k1, 2)}，正交截线 ② 曲率 κ(φ+90°) = ${fmt(k2, 2)}。` +
-     `两主曲率一正一负（α = ${fmt(p.alpha, 2)}, β = ${fmt(p.beta, 2)}），行列式 Det(H) = αβ = ${fmt(det, 2)} < 0，不是局部极值，SIFT 直接剔除。`;
+     `原图→DoG 对照：原图为${sc.shortOrig}，经高斯差分后在中心 ★ 处形成${sc.shortDog}。` +
+     `当前截面角 φ = ${phiDeg}°：κ(φ) = ${fmt(k1, 2)}，κ(φ+90°) = ${fmt(k2, 2)}；两主曲率一正一负（α = ${fmt(sc.alpha, 2)}, β = ${fmt(sc.beta, 2)}），Det(H) = ${fmt(det, 2)} < 0，不是局部极值，SIFT 直接剔除。`;
    } else {
-    const r = p.alpha / p.beta;
+    const r = sc.alpha / sc.beta;
     const retained = ratioVal < 12.1;
     g(root, 'shc-info').textContent =
-     `当前截面角 φ = ${phiDeg}°：截线 ① 曲率 κ(φ) = ${fmt(k1, 2)}，正交截线 ② 曲率 κ(φ+90°) = ${fmt(k2, 2)}（注意任意角度下 κ(φ)+κ(φ+90°) ≡ |Tr(H)| = ${fmt(Math.abs(tr), 2)} 恒定不变！）。` +
-     `主曲率之比 r = α/β = ${fmt(r, 1)}，对应 Tr(H)²/Det(H) = (r+1)²/r = ${fmt(ratioVal, 2)} ${retained ? '< 12.1（默认阈值 r_th = 10），两个方向弯曲均显著，作为稳定关键点保留！' : '> 12.1（默认阈值 r_th = 10），顺边缘脊线方向截线近乎平坦直线（曲率极小），判定为不稳定边缘响应并剔除！'}`;
+     `原图→DoG 对照：原图为${sc.shortOrig}，经高斯差分后化为${sc.shortDog}。` +
+     `在 DoG 考察点 ★ 处（φ = ${phiDeg}°）：κ(φ) = ${fmt(k1, 2)}，κ(φ+90°) = ${fmt(k2, 2)}（κ(φ)+κ(φ+90°) ≡ |Tr(H)| = ${fmt(Math.abs(tr), 2)} 恒定）。` +
+     `主曲率比 r = α/β = ${fmt(r, 1)}，Tr(H)²/Det(H) = (r+1)²/r = ${fmt(ratioVal, 2)} ${retained ? '< 12.1（门限 r_th = 10），两个方向弯曲均显著，作为稳定关键点保留 ✓' : '> 12.1（门限 r_th = 10），顺 DoG 山脊延伸方向近乎水平直线，判定为不稳定边缘响应并剔除 ✗'}`;
    }
    root.dataset.ready = 'true';
   }
+
+  // Smooth camera transition between oblique 3D terrain view and 90° sky-down 2D pixel view
+  g(root, 'shc-sky').addEventListener('click', () => {
+   if (skyAnimId) { cancelAnimationFrame(skyAnimId); skyAnimId = 0; }
+   const toSky = !isSkyView();
+   const y0 = topYaw, e0 = topElev;
+   const y1 = toSky ? 0 : OBLIQUE_YAW, e1 = toSky ? Math.PI / 2 : OBLIQUE_ELEV;
+   const tStart = performance.now(), dur = 380;
+   function stepCam(now) {
+    const u = Math.min(1, (now - tStart) / dur);
+    const ease = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+    topYaw = y0 + (y1 - y0) * ease;
+    topElev = e0 + (e1 - e0) * ease;
+    render();
+    if (u < 1) skyAnimId = requestAnimationFrame(stepCam);
+    else skyAnimId = 0;
+   }
+   skyAnimId = requestAnimationFrame(stepCam);
+  });
 
   function animLoop(ts) {
    if (!playing) return;
@@ -2184,29 +2505,41 @@ window.registerFeaturesCvLabs = function(A) {
 
   g(root, 'shc-align').addEventListener('click', () => {
    stopAnim();
-   const p = PRESETS[value(root, 'shc-case')];
-   phiFloat = p.thetaDeg;
-   g(root, 'shc-phi').value = p.thetaDeg;
+   const sc = SCENES[value(root, 'shc-case')];
+   phiFloat = sc.thetaDeg;
+   g(root, 'shc-phi').value = sc.thetaDeg;
    ranges(root);
    render();
   });
 
-  cv3d.addEventListener('pointerdown', ev => {
-   dragging = true;
-   lastX = ev.clientX; lastY = ev.clientY;
-   cv3d.style.cursor = 'grabbing';
-   if (cv3d.setPointerCapture) cv3d.setPointerCapture(ev.pointerId);
-  });
-  cv3d.addEventListener('pointermove', ev => {
-   if (!dragging) return;
-   yaw += (ev.clientX - lastX) * 0.011;
-   pitch = C.clamp(pitch + (ev.clientY - lastY) * 0.009, 0.15, 1.25);
-   lastX = ev.clientX; lastY = ev.clientY;
-   render();
-  });
-  const endDrag = () => { dragging = false; cv3d.style.cursor = 'grab'; };
-  cv3d.addEventListener('pointerup', endDrag);
-  cv3d.addEventListener('pointercancel', endDrag);
+  function bindDrag(cv, kind) {
+   cv.addEventListener('pointerdown', ev => {
+    if (kind === 'top' && skyAnimId) { cancelAnimationFrame(skyAnimId); skyAnimId = 0; }
+    dragTarget = kind;
+    lastX = ev.clientX; lastY = ev.clientY;
+    cv.style.cursor = 'grabbing';
+    if (cv.setPointerCapture) cv.setPointerCapture(ev.pointerId);
+   });
+   cv.addEventListener('pointermove', ev => {
+    if (dragTarget !== kind) return;
+    const dx = ev.clientX - lastX, dy = ev.clientY - lastY;
+    lastX = ev.clientX; lastY = ev.clientY;
+    if (kind === 'top') {
+     topYaw -= dx * 0.011;
+     topElev = C.clamp(topElev + dy * 0.009, 0.20, Math.PI / 2);
+    } else {
+     yaw += dx * 0.011;
+     pitch = C.clamp(pitch + dy * 0.009, 0.15, 1.25);
+    }
+    render();
+   });
+   const endDrag = () => { dragTarget = ''; cv.style.cursor = 'grab'; };
+   cv.addEventListener('pointerup', endDrag);
+   cv.addEventListener('pointercancel', endDrag);
+  }
+  bindDrag(cvOrig, 'top');
+  bindDrag(cvDog, 'top');
+  bindDrag(cv3d, 'bot');
 
   onControls(root, ev => {
    if (ev && ev.target && ev.target.id && ev.target.id.endsWith('shc-phi')) {

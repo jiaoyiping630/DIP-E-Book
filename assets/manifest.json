@@ -1532,16 +1532,6 @@
     "bytes": 488405
   },
   {
-    "id": "ch5-dehaze-demo",
-    "file": "ch5-dehaze-demo.png",
-    "mime": "image/png",
-    "label": "暗通道先验（Dark Channel Prior）单幅图像去雾四步中间量与复原对比（底图源自美国谢南多厄国家公园公有领域卫星影像）",
-    "sha256": "05dfe045b2790e3a0c547b2fbc07e6c2c3e17ffe7313076a5e496f2828c8562b",
-    "bytes": 803424,
-    "source_url": "https://commons.wikimedia.org/wiki/File:Shenandoah_National_Park_(3771).jpg",
-    "source_note": "Wikimedia Commons (NASA / US National Park Service, Public Domain)"
-  },
-  {
     "id": "ch5-mse-vs-ssim",
     "file": "ch5-mse-vs-ssim.png",
     "mime": "image/png",
@@ -2114,5 +2104,19 @@
     "height": 664,
     "bytes": 110038,
     "sha256": "c7f92383a45ab695248d0faed4d168a0295d6be8e626ca98801ffdc3c4a34552"
+  },
+  {
+    "id": "ch5-hazy-aerial",
+    "kind": "image",
+    "file": "ch5-hazy-aerial.jpg",
+    "mime": "image/jpeg",
+    "format": "jpg",
+    "label": "含薄雾的谢南多厄国家公园航拍遥感彩色原图（源自 Wikimedia Commons / NASA & NPS 公有领域影像）",
+    "width": 468,
+    "height": 324,
+    "bytes": 58984,
+    "sha256": "d6eff96c1729520714ccf844e726d7c9b6ea541a2304ae2b0f4a605ff28bd98e",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Shenandoah_National_Park_(3771).jpg",
+    "source_name": "Wikimedia Commons / NASA & NPS 公有领域谢南多厄国家公园卫星影像"
   }
 ]

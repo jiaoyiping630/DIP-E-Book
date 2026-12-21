@@ -1364,5 +1364,209 @@ window.registerRevisionLabs=A=>{
   buildPattern();
   render();
  };
+
+ // 9. 5.5 暗通道先验单幅图像去雾与导向滤波去光晕实验
+ initializers['dehaze-dcp-lab']=async host=>{
+  const r=mount(host,
+   `<div class="controls" style="flex-wrap:wrap;gap:10px;align-items:flex-end">${
+    select('dcp-src','测试场景',[
+     ['ch5-hazy-aerial','谢南多厄国家公园含薄雾航拍影像（实拍）'],
+     ['sky-haze','含浓雾的建筑与明亮天空场景（观察边缘光晕与天空边界）']
+    ],'ch5-hazy-aerial')
+   }${
+    select('dcp-refine','透射率处理',[
+     ['guided','导向滤波保边细化（消除块状白边光晕）'],
+     ['raw','直接使用粗估透射率（可见窗口块效应与边缘光晕）']
+    ],'guided')
+   }${
+    range('dcp-win','暗通道窗口尺寸',3,31,2,15)
+   }${
+    range('dcp-omega','去雾强度 ω',0.50,1.00,0.05,0.95)
+   }${
+    range('dcp-t0','透射率下限 t₀',0.05,0.35,0.05,0.10)
+   }</div>`+
+   `<div class="image-quad">${
+    figure('dcp-in','① 含雾输入图像 I(x)')
+   }${
+    figure('dcp-dark','② 含雾暗通道图 I_dark(x)')
+   }${
+    figure('dcp-trans','③ 估计透射率 t(x)（亮=近处透射高）')
+   }${
+    figure('dcp-out','④ 去雾复原图像 J(x)')
+   }</div>`+
+   `<div class="source-credit" id="dcp-credit"></div>`+
+   `<div class="result-strip" id="dcp-info"></div>`
+  );
+
+  // Fast O(N) 1D Van Herk sliding minimum for exact 2D square erosion of radius rad
+  function minLine1D(buf,len,stride,off0,rad){
+   if(rad<=0||len<=1)return;
+   const win=2*rad+1,f=new Float64Array(len),b=new Float64Array(len),out=new Float64Array(len);
+   for(let i=0;i<len;i++){
+    const v=buf[off0+i*stride];
+    f[i]=(i%win===0)?v:Math.min(f[i-1],v);
+   }
+   for(let i=len-1;i>=0;i--){
+    const v=buf[off0+i*stride];
+    b[i]=(i===len-1||(i+1)%win===0)?v:Math.min(b[i+1],v);
+   }
+   for(let i=0;i<len;i++){
+    const l=i-rad,rr=i+rad;
+    if(l<0&&rr>=len)out[i]=b[0];
+    else if(l<0)out[i]=f[rr];
+    else if(rr>=len)out[i]=b[l];
+    else out[i]=Math.min(b[l],f[rr]);
+   }
+   for(let i=0;i<len;i++)buf[off0+i*stride]=out[i];
+  }
+  function minFilter2D(src,w,h,win){
+   const rad=Math.floor(win/2),out=Float64Array.from(src);
+   if(rad<=0)return out;
+   for(let y=0;y<h;y++)minLine1D(out,w,1,y*w,rad);
+   for(let x=0;x<w;x++)minLine1D(out,h,w,x,rad);
+   return out;
+  }
+
+  // Fast O(N) 2D box mean via integral image (with clamped border count) for real-time Guided Filter
+  function boxMean2D(src,w,h,rad){
+   const W1=w+1,sat=new Float64Array((w+1)*(h+1));
+   for(let y=0;y<h;y++){
+    let rowSum=0;
+    for(let x=0;x<w;x++){
+     rowSum+=src[y*w+x];
+     sat[(y+1)*W1+(x+1)]=sat[y*W1+(x+1)]+rowSum;
+    }
+   }
+   const out=new Float64Array(w*h);
+   for(let y=0;y<h;y++){
+    const y0=Math.max(0,y-rad),y1=Math.min(h-1,y+rad)+1;
+    for(let x=0;x<w;x++){
+     const x0=Math.max(0,x-rad),x1=Math.min(w-1,x+rad)+1;
+     const sum=sat[y1*W1+x1]-sat[y0*W1+x1]-sat[y1*W1+x0]+sat[y0*W1+x0];
+     out[y*w+x]=sum/((y1-y0)*(x1-x0));
+    }
+   }
+   return out;
+  }
+  function guidedFilter2D(guide,p,w,h,rad,eps){
+   const mI=boxMean2D(guide,w,h,rad),mp=boxMean2D(p,w,h,rad);
+   const Ip=new Float64Array(w*h),II=new Float64Array(w*h);
+   for(let i=0;i<w*h;i++){Ip[i]=guide[i]*p[i];II[i]=guide[i]*guide[i];}
+   const covIp=boxMean2D(Ip,w,h,rad),mII=boxMean2D(II,w,h,rad);
+   const a=new Float64Array(w*h),b=new Float64Array(w*h);
+   for(let i=0;i<w*h;i++){
+    const varI=Math.max(0,mII[i]-mI[i]*mI[i]);
+    a[i]=(covIp[i]-mI[i]*mp[i])/(varI+eps);
+    b[i]=mp[i]-a[i]*mI[i];
+   }
+   const ma=boxMean2D(a,w,h,rad),mb=boxMean2D(b,w,h,rad),q=new Float64Array(w*h);
+   for(let i=0;i<w*h;i++)q[i]=Math.max(0,Math.min(1,ma[i]*guide[i]+mb[i]));
+   return q;
+  }
+
+  let curKey='',hazyIm=null,serial=0;
+  async function loadScene(){
+   const run=++serial,key=value(r,'dcp-src');
+   if(key==='ch5-hazy-aerial'){
+    const loaded=await imageData('ch5-hazy-aerial',280);
+    if(run!==serial)return false;
+    curKey=key;hazyIm={w:loaded.w,h:loaded.h,rgb:Uint8ClampedArray.from(loaded.rgb)};
+    g(r,'dcp-credit').innerHTML='图像来源：<a href="https://commons.wikimedia.org/wiki/File:Shenandoah_National_Park_(3771).jpg" target="_blank" rel="noopener">Wikimedia Commons / NASA &amp; NPS 公有领域谢南多厄国家公园卫星影像</a>';
+   }else{
+    const base=await imageData('iq-sky',280);
+    if(run!==serial)return false;
+    const w=base.w,h=base.h,rgb=new Uint8ClampedArray(w*h*4);
+    const Ar=236,Ag=241,Ab=246;
+    // Synthesize realistic depth-dependent atmospheric scattering on outdoor building + sky scene:
+    // Upper sky & distant horizon have low transmission t ≈ 0.24, foreground building/lawn has higher t ≈ 0.55~0.78, sharp depth jump at roof boundary!
+    for(let y=0;y<h;y++){
+     for(let x=0;x<w;x++){
+      const i=(y*w+x)*4;
+      const pr=base.rgb[i],pg=base.rgb[i+1],pb=base.rgb[i+2];
+      // Sky pixels in iq-sky have high blue & moderate luminance in upper half
+      const isSky=(y<h*0.68)&&(pb>pr*1.12)&&(pb>115);
+      const tTrue=isSky?0.23:(0.44+0.36*(y/(h-1)));
+      rgb[i]=Math.round(pr*tTrue+Ar*(1-tTrue));
+      rgb[i+1]=Math.round(pg*tTrue+Ag*(1-tTrue));
+      rgb[i+2]=Math.round(pb*tTrue+Ab*(1-tTrue));
+      rgb[i+3]=255;
+     }
+    }
+    curKey=key;hazyIm={w,h,rgb};
+    g(r,'dcp-credit').textContent='基于蓝天建筑实拍图按大气散射模型 I(x) = J(x)t(x) + A(1−t(x)) 合成的非均匀景深浓雾场景（含屋檐景深跳变边界与大片明亮天空）。';
+   }
+   return true;
+  }
+
+  async function update(){
+   if(value(r,'dcp-src')!==curKey||!hazyIm){
+    const ok=await loadScene();
+    if(!ok)return;
+   }
+   const w=hazyIm.w,h=hazyIm.h,N=w*h,src=hazyIm.rgb;
+   const win=num(r,'dcp-win'),omega=num(r,'dcp-omega'),t0=num(r,'dcp-t0'),useGuided=value(r,'dcp-refine')==='guided';
+
+   // 1. Per-pixel min channel & luminance guide in [0, 1]
+   const minCh=new Float64Array(N),guide=new Float64Array(N);
+   for(let i=0;i<N;i++){
+    const rr=src[i*4]/255,gg=src[i*4+1]/255,bb=src[i*4+2]/255;
+    minCh[i]=Math.min(rr,gg,bb);
+    guide[i]=0.299*rr+0.587*gg+0.114*bb;
+   }
+   const dark=minFilter2D(minCh,w,h,win);
+
+   // 2. Top 0.1% brightest dark-channel pixels -> pick highest intensity in I as A = [Ar, Ag, Ab]
+   const idxArr=Int32Array.from({length:N},(_,i)=>i);
+   idxArr.sort((a,b)=>dark[b]-dark[a]);
+   const topK=Math.max(1,Math.floor(N*0.001));
+   let bestI=idxArr[0],bestSum=-1;
+   for(let k=0;k<topK;k++){
+    const id=idxArr[k],s=src[id*4]+src[id*4+1]+src[id*4+2];
+    if(s>bestSum){bestSum=s;bestI=id;}
+   }
+   const Ar=Math.max(0.05,src[bestI*4]/255),Ag=Math.max(0.05,src[bestI*4+1]/255),Ab=Math.max(0.05,src[bestI*4+2]/255);
+
+   // 3. Coarse transmission t_raw & optional Guided Filter refinement
+   const normMin=new Float64Array(N);
+   for(let i=0;i<N;i++){
+    normMin[i]=Math.min((src[i*4]/255)/Ar,(src[i*4+1]/255)/Ag,(src[i*4+2]/255)/Ab);
+   }
+   const erodedNorm=minFilter2D(normMin,w,h,win);
+   const tRaw=new Float64Array(N);
+   for(let i=0;i<N;i++)tRaw[i]=Math.max(0,Math.min(1,1-omega*erodedNorm[i]));
+   const tFinal=useGuided?guidedFilter2D(guide,tRaw,w,h,Math.max(win,18),1e-3):tRaw;
+
+   // 4. Recover scene radiance J(x)
+   const outRgb=new Uint8ClampedArray(N*4),darkVis=new Float64Array(N),tVis=new Float64Array(N);
+   let tSum=0;
+   for(let i=0;i<N;i++){
+    darkVis[i]=dark[i]*255;
+    tVis[i]=tFinal[i]*255;
+    tSum+=tFinal[i];
+    const denom=Math.max(tFinal[i],t0);
+    const jr=((src[i*4]/255-Ar)/denom+Ar)*255;
+    const jg=((src[i*4+1]/255-Ag)/denom+Ag)*255;
+    const jb=((src[i*4+2]/255-Ab)/denom+Ab)*255;
+    outRgb[i*4]=Math.max(0,Math.min(255,Math.round(jr)));
+    outRgb[i*4+1]=Math.max(0,Math.min(255,Math.round(jg)));
+    outRgb[i*4+2]=Math.max(0,Math.min(255,Math.round(jb)));
+    outRgb[i*4+3]=255;
+   }
+
+   paint(g(r,'dcp-in'),src,w,h,null,true);
+   paint(g(r,'dcp-dark'),darkVis,w,h);
+   paint(g(r,'dcp-trans'),tVis,w,h);
+   paint(g(r,'dcp-out'),outRgb,w,h,null,true);
+
+   g(r,'dcp-info').textContent=
+    `估计全局大气光 A = RGB(${Math.round(Ar*255)}, ${Math.round(Ag*255)}, ${Math.round(Ab*255)})｜平均透射率 t̄ = ${(tSum/N).toFixed(2)}｜`+
+    (useGuided
+     ?`已启用导向滤波保边细化（窗口 ${win}×${win}，ω = ${omega.toFixed(2)}，t₀ = ${t0.toFixed(2)}）：透射率跳变边界紧贴景物真实边缘，无块状白边光晕。`
+     :`当前直接使用 ${win}×${win} 粗估透射率：可见 ③ 中呈现明显马赛克方块，并在 ④ 的景深跳变边缘（如建筑屋檐与树冠轮廓外侧）产生一圈白边光晕（Halo）。`);
+   finish(r,[curKey,useGuided?1:0,win,Math.round(omega*100),Math.round(t0*100)]);
+  }
+  onControls(r,update);
+  await update();
+ };
 };
 })();

@@ -33,7 +33,7 @@ cp('9','0','ch9-intro','形态学运算导读','结构元几何探测 · 二值�
     <text x="480" y="48" font-size="12.5" font-weight="700" fill="#176d67">9.4–9.6 连通与测地重建</text>
     <text x="480" y="70" font-size="11" fill="#35584f">9.4 边界 · 连通域 · 单点填孔</text>
     <text x="480" y="88" font-size="11" fill="#35584f">9.6 测地膨胀/腐蚀与自动填孔</text>
-    <text x="480" y="108" font-size="10.2" fill="#6b7c74">9.5* 凸包、细化与骨架拓展</text>
+    <text x="480" y="108" font-size="10.2" fill="#6b7c74">9.5* 凸包、细化粗化与骨架</text>
 
     <line x1="562" y1="74" x2="586" y2="74" stroke="#176d67" stroke-width="1.8" marker-end="url(#ch9-arr)"/>
 
@@ -50,7 +50,7 @@ cp('9','0','ch9-intro','形态学运算导读','结构元几何探测 · 二值�
 <h2 data-block-id="b-ch9-intro-logic">从二值像素网格到灰度地形曲面的推演路径</h2>
 <p data-block-id="b-ch9-intro-p1">学习本章时千万不要死记一长串集合公式，顺着“解决上一节留下的小遗憾”就能水到渠成地记住每一节：</p>
 <p data-block-id="b-ch9-intro-p2"><a href="#morphology">9.1 节</a>先立下<strong>腐蚀</strong>（探针完全装进前景才留中心）与<strong>膨胀</strong>（反射探针擦着一点前景就点亮中心）两块基石。腐蚀虽能刮掉细毛刺和孤立白点，却会让主目标也跟着“瘦一圈”；膨胀虽能堵上窄裂缝和小孔洞，又会让主目标“胖一圈”。于是 <a href="#opening-hitmiss">9.2 节</a>很自然地把两者先后配对：先腐蚀掉毛刺、紧接着用同一结构元膨胀回原尺寸，就是<strong>开运算</strong>；先膨胀填死小暗孔、再腐蚀退回原外轮廓，就是<strong>闭运算</strong>（两者就像拿着圆形刚性抹布在前景内部或背景外部擦拭可触达区域）。<a href="#hit-or-miss">9.3 节</a>则同时约束窗口内的前景与背景邻域，引出能够精准锁定特定局部图案的<strong>击中—击不中变换</strong>。</p>
-<p data-block-id="b-ch9-intro-p3">进一步，如果只让种子点每膨胀一步都拿原图（或原图补集）当“围栏”拦回来，就进入了 <a href="#reconstruction">9.4 节</a>的<strong>形态学连通迭代算法</strong>：原图减去腐蚀内核直接给出单像素宽内边界（膨胀减原图给出外边界），而约束在前景内的迭代生长能抽出单个<strong>连通分量</strong>，约束在背景围栏内的迭代生长能完成给定起点的<strong>孔洞填充</strong>（<a href="#skeleton">9.5 节</a>拓展介绍凸包、细化与骨架）；<a href="#geodesic-morphology">9.6 节</a>再将这类“标记图像 + 掩膜图像”双图受限运算统一提炼为<strong>测地膨胀与测地腐蚀（形态学重建）</strong>，一举解决无需人工点种子的全自动多孔填充与贴边残缺目标清理。</p>
+<p data-block-id="b-ch9-intro-p3">进一步，如果只让种子点每膨胀一步都拿原图（或原图补集）当“围栏”拦回来，就进入了 <a href="#reconstruction">9.4 节</a>的<strong>形态学连通迭代算法</strong>：原图减去腐蚀内核直接给出单像素宽内边界（膨胀减原图给出外边界），而约束在前景内的迭代生长能抽出单个<strong>连通分量</strong>，约束在背景围栏内的迭代生长能完成给定起点的<strong>孔洞填充</strong>（<a href="#skeleton">9.5 节</a>拓展介绍凸包、细化粗化与骨架）；<a href="#geodesic-morphology">9.6 节</a>再将这类“标记图像 + 掩膜图像”双图受限运算统一提炼为<strong>测地膨胀与测地腐蚀（形态学重建）</strong>，一举解决无需人工点种子的全自动多孔填充与贴边残缺目标清理。</p>
 <p data-block-id="b-ch9-intro-p4">最后，<a href="#gray-morphology">9.7 节</a>把二值形态学里“窗口一碰到背景 $0$ 就变暗（腐蚀）”、“一碰到前景 $1$ 就点亮（膨胀）”的规则，通过邻域取 $\min$ 与取 $\max$ 自然地推广到灰度形态学：用尺寸大于目标颗粒的结构元做灰度开运算，就能单独估出起伏缓慢的不均匀背景光；从原图里减掉它（<strong>白顶帽变换</strong>；暗目标则用<strong>黑底帽变换</strong>），原本一头亮一头暗的米粒和金属垫片便回到了平坦统一的背景上，为下一章的阈值分割铺平道路。</p>
 
 <h2 data-block-id="b-ch9-intro-goals">本章核心掌握目标</h2>
@@ -291,54 +291,6 @@ ${lab('closing-wipe-lab','闭运算几何直觉：在背景中涂抹并实时取
 <p data-block-id="b-373dbc21694e42c7">开运算与闭运算都满足<strong>幂等性（Idempotency）</strong>：$(A \circ B) \circ B = A \circ B$，$(A \bullet B) \bullet B = A \bullet B$——窗户已经被这块半径为 $r$ 的抹布彻底擦过一遍后，拿同一块抹布再擦第二遍不会产生任何新变化。在实际二值掩膜清理中，常将“先开运算去除背景孤立白噪点、再闭运算填补目标内部小暗孔”串联使用：</p>
 ${cf('b-6a769fb286754ccb','C9-047-00','二值硬币掩膜的形态学组合清理对照：左图含散落噪点与内部小孔洞，右图经先开后闭串联滤波后恢复干净完整圆盘')}
 ${quiz('morph-idempotent','开运算的幂等性 (A∘B)∘B = A∘B 表示什么含义？',['一次开运算不会改变原图像','用同一个结构元连续做两次开运算，第二次结果与第一次完全相同','先做开运算再做闭运算一定能恢复原图'],1,'幂等性说明第一次开运算得到的形状已经处处能容纳结构元 B，因此用同一个 B 再做开运算不会产生新的变化；但这既不代表 A∘B = A，也不代表开闭互为逆运算。')}
-${codeExample('b-ch9-2-open-close-code', {
-  kind: 'library',
-  title: '先开运算去散落噪点、再闭运算填内部小孔的串联清理',
-  matlab: {
-    filename: 'open_close_clean.m',
-    key: H`se = strel('disk', 3, 0);
-BW_open  = imopen(BW, se);          % 先腐蚀后膨胀：抹除背景孤立白点与细毛刺
-BW_clean = imclose(BW_open, se);    % 先膨胀后腐蚀：填平目标内部小暗孔`,
-    full: H`clear; close all;
-file = '输入图片.png'; % 修改为自己的图片路径
-I = im2double(imread(file));
-if size(I, 3) == 3, I = rgb2gray(I); end
-BW = I > 0.5;
-se = strel('disk', 3, 0);
-BW_open  = imopen(BW, se);
-BW_clean = imclose(BW_open, se);
-subplot(1, 3, 1); imshow(BW);       title('输入含噪二值图');
-subplot(1, 3, 2); imshow(BW_open);  title('开运算（除外部白噪点）');
-subplot(1, 3, 3); imshow(BW_clean); title('开后接闭（再填内部暗孔）');`,
-    env: '代码需要 Image Processing Toolbox。'
-  },
-  python: {
-    filename: 'open_close_clean.py',
-    env: '依赖 numpy, pillow, scikit-image, matplotlib：pip install numpy pillow scikit-image matplotlib',
-    key: H`from skimage.morphology import disk, binary_opening, binary_closing
-se = disk(3)
-BW_open  = binary_opening(BW, footprint=se)      # 开运算：除背景白噪点与毛刺
-BW_clean = binary_closing(BW_open, footprint=se) # 闭运算：填目标内部小暗孔`,
-    full: H`import numpy as np
-from PIL import Image
-from skimage.morphology import disk, binary_opening, binary_closing
-import matplotlib.pyplot as plt
-
-plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
-plt.rcParams['axes.unicode_minus'] = False
-
-I = np.asarray(Image.open('input.png').convert('L'), dtype=float) / 255.0
-BW = I > 0.5
-se = disk(3)
-BW_open  = binary_opening(BW, footprint=se)
-BW_clean = binary_closing(BW_open, footprint=se)
-
-fig, axes = plt.subplots(1, 3, figsize=(10.5, 3.6))
-for ax, im, ttl in zip(axes, [BW, BW_open, BW_clean], ['输入含噪二值图', '开运算（除外部白噪点）', '开后接闭（填内部暗孔）']):
-    ax.imshow(im, cmap='gray'); ax.set_title(ttl); ax.axis('off')
-plt.tight_layout(); plt.show()`
-  }
-})}
 `));
 
 cp('9','3','hit-or-miss','击中—击不中变换','腐蚀形状匹配直觉 · 前景与背景双层约束 · 忽略元（×）容差优化',reading(H`
@@ -391,7 +343,134 @@ cp('9','3','hit-or-miss','击中—击不中变换','腐蚀形状匹配直觉 ·
 </figure>
 
 <h2 data-block-id="b-87827e869f9a4f56">背景与前景同样重要</h2>
-<p data-block-id="b-c9d80830065848fa">既然腐蚀可以检测图案，那么面对更一般的形状识别任务——例如在下方含两行英文单词 <code>moon  crop</code>、<code>code  tool</code>（不同位置的字母 <code>o</code> 带有 1 个像素的细微边角差异）以及右侧<strong>大片实心五角星</strong>的二值图像中<strong>找出所有的字母 <code>o</code></strong>——直接拿字母 <code>o</code> 的白色圆环作为前景结构元 $B_1$ 去腐蚀图像，会发生什么？</p>
+<p data-block-id="b-c9d80830065848fa">既然腐蚀可以检测图案，那么面对更一般的形状识别任务——例如在下方含两行英文单词 <code>moon  crop</code>、<code>code  tool</code>（不同位置的字母 <code>o</code> 带有 1 个像素的细微边角差异）以及右侧<strong>大片实心五角星</strong>的二值图像中<strong>找出所有的字母 <code>o</code></strong>——直接拿字母 <code>o</code> 的白色圆环作为前景结构元 $B_1$ 去腐蚀图像，会发生什么？不妨先将前景模板 $B_1$ 与图像中几个典型干扰字符及五角星局部的 $9\times 9$ 像素窗口摆在一起逐格对照：</p>
+<figure data-block-id="b-ch9-3-fp-windows-svg" data-block-kind="object" class="reading-figure">
+  <svg viewBox="0 0 730 176" style="width:100%;max-width:720px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="前景模板B1与字母p、d、e及实心五角星区域的9x9像素窗口对比示意图">
+    <g font-family="Segoe UI, Microsoft YaHei, sans-serif" text-anchor="middle">
+      ${(() => {
+        const b1Rows = [
+          '.........',
+          '..#####..',
+          '.##...##.',
+          '.##...##.',
+          '.##...##.',
+          '.##...##.',
+          '.##...##.',
+          '..#####..',
+          '.........'
+        ];
+        const panels = [
+          {
+            title: '(a) 前景模板 B₁（目标 o）',
+            verdict: '22 格白色圆环探针',
+            vCol: '#176d67',
+            isTpl: true,
+            rows: b1Rows
+          },
+          {
+            title: '(b) 字母 p 像素窗口',
+            verdict: 'B₁ 全落入白格 → 误检 ✗',
+            vCol: '#c83e2b',
+            rows: [
+              '.........',
+              '.######..',
+              '.##...##.',
+              '.##...##.',
+              '.##...##.',
+              '.##...##.',
+              '.##...##.',
+              '.######..',
+              '.##......'
+            ]
+          },
+          {
+            title: '(c) 字母 d 像素窗口',
+            verdict: 'B₁ 全落入白格 → 误检 ✗',
+            vCol: '#c83e2b',
+            rows: [
+              '......##.',
+              '..######.',
+              '.##...##.',
+              '.##...##.',
+              '.##...##.',
+              '.##...##.',
+              '.##...##.',
+              '..######.',
+              '.........'
+            ]
+          },
+          {
+            title: '(d) 字母 e 像素窗口',
+            verdict: '右下缺 2 白格 → 未命中',
+            vCol: '#54665e',
+            rows: [
+              '.........',
+              '..#####..',
+              '.##...##.',
+              '.##...##.',
+              '.#######.',
+              '.##......',
+              '.##...##.',
+              '..#####..',
+              '.........'
+            ]
+          },
+          {
+            title: '(e) 实心五角星局部窗口',
+            verdict: '中心无孔仍全包 B₁ → 误检 ✗',
+            vCol: '#c83e2b',
+            rows: [
+              '..#####..',
+              '.#######.',
+              '#########',
+              '#########',
+              '#########',
+              '#########',
+              '#########',
+              '.#######.',
+              '..##.##..'
+            ]
+          }
+        ];
+        const cs = 12, gw = 9 * cs;
+        return panels.map((p, idx) => {
+          const ox = 18 + idx * 142, oy = 30;
+          let s = `<text x="${ox + gw / 2}" y="19" font-size="11" font-weight="700" fill="#1c3039">${p.title}</text>`;
+          s += `<rect x="${ox}" y="${oy}" width="${gw}" height="${gw}" fill="#141c1a" stroke="#5c6e66" stroke-width="1"/>`;
+          for (let r = 0; r < 9; r++) {
+            for (let c = 0; c < 9; c++) {
+              const x = ox + c * cs, y = oy + r * cs;
+              const inB1 = b1Rows[r][c] === '#';
+              const isFg = p.rows[r][c] === '#';
+              let fill = '#182220';
+              if (p.isTpl) {
+                fill = inB1 ? '#f5f8f6' : '#263330';
+              } else if (isFg && inB1) {
+                fill = '#f5f8f6';
+              } else if (isFg && !inB1) {
+                fill = '#ffd4c9'; // extra foreground pixels not constrained by B1
+              } else if (!isFg && inB1) {
+                fill = '#3b1d22'; // missing required B1 foreground
+              }
+              s += `<rect x="${x}" y="${y}" width="${cs}" height="${cs}" fill="${fill}" stroke="#3e4f48" stroke-width="0.6"/>`;
+              if (!p.isTpl && inB1 && isFg) {
+                s += `<rect x="${x + 1.2}" y="${y + 1.2}" width="${cs - 2.4}" height="${cs - 2.4}" fill="none" stroke="#1f9d73" stroke-width="0.9"/>`;
+              }
+              if (!p.isTpl && inB1 && !isFg) {
+                s += `<text x="${x + cs / 2}" y="${y + cs / 2 + 3.3}" font-size="9.5" font-weight="700" fill="#ff7a85">×</text>`;
+              }
+            }
+          }
+          s += `<circle cx="${ox + 4.5 * cs}" cy="${oy + 4.5 * cs}" r="2.2" fill="#e5532d"/>`;
+          s += `<text x="${ox + gw / 2}" y="${oy + gw + 17}" font-size="10.5" font-weight="700" fill="${p.vCol}">${p.verdict}</text>`;
+          return s;
+        }).join('') +
+        `<text x="365" y="169" font-size="10.2" fill="#5b6d65">白格（绿框）：与模板 B₁ 重合的前景像素 ｜ 浅粉格：窗口内多出的额外前景像素（仅靠 B₁ 腐蚀无法察觉！） ｜ 红 ×：缺失的 B₁ 前景格</text>`;
+      })()}
+    </g>
+  </svg>
+  <figcaption>前景模板 B₁ 与典型错误字符（p、d、e）及实心五角星局部 9×9 像素窗口的逐格对照</figcaption>
+</figure>
 <p data-block-id="b-ch9-3-bg-matters-p2">立即就会暴露出严重的<strong>误检问题（False Positive）</strong>：<strong>一个特定形状不仅由它的前景像素所定义，同样由紧挨着它的背景像素所界定！</strong>对比以下三种匹配策略：</p>
 <ul>
   <li data-block-id="b-hmt-case-fg"><strong>仅考虑前景（$A \ominus B_1$）</strong>：只要局部白色区域装得下圆环 $B_1$ 就算命中——结果不仅带圆肚子的字母 <code>p</code>、<code>d</code>（圆环外还连着竖笔）被误检，右侧<strong>大片实心五角星内部更是处处都能完整装下白色圆环 $B_1$</strong>，爆出一整团误检！</li>
@@ -399,79 +478,14 @@ cp('9','3','hit-or-miss','击中—击不中变换','腐蚀形状匹配直觉 ·
   <li data-block-id="b-hmt-case-both"><strong>前景与背景两个因素同时考虑</strong>：要求窗口内的前景部分必须落入 $A$（即 $A \ominus B_1$），<strong>同时</strong>紧邻的中心内孔与外围边框必须落入背景补集 $A^c$（即 $A^c \ominus B_2$），对两步腐蚀结果取交集，就得到了<strong>击中—击不中变换（Hit-or-Miss Transform, HMT）</strong>：</li>
 </ul>
 ${formula('b-0effee4207634091',H`I \circledast B_{1,2} = (A \ominus B_1) \cap (A^c \ominus B_2),\qquad B_1 \cap B_2 = \varnothing`)}
-<p data-block-id="b-ch9-3-slide-lead">在下方交互实验中切换匹配策略，既可点击像素或单步推进查看每个滑动位置上半透明前景与背景结构元的覆盖关系，也可自动扫完全图统计命中点：</p>
+<p data-block-id="b-ch9-book-cde-note">课本中也用三个大小不同的实心图形 $A = C \cup D \cup E$ 直观展示了这一双层筛选机理：若只用目标正方形尺寸的前景核 $B_1$ 腐蚀，更大的实心长方形 $C$ 内部也会整片误检；只有再配合紧贴外围的一圈背景框 $B_2$ 对补集做腐蚀并取交集 $(A\ominus B_1)\cap(A^c\ominus B_2)$，才能唯一锁定尺寸恰好等于 $D$ 的正方形中心：</p>
+${cf('ch9-2-hitmiss-fig','hitmiss-example','利用击中—击不中变换在 A = C ∪ D ∪ E 中唯一锁定目标正方形 D 中心的全过程图解')}
+<p data-block-id="b-ch9-3-slide-lead">回到字母 <code>o</code> 的检测任务，在下方交互实验中切换匹配策略，既可点击像素或单步推进查看每个滑动位置上半透明前景与背景结构元的覆盖关系，也可自动扫完全图统计命中点：</p>
 ${lab('hmt-sliding-lab','击中—击不中变换滑动窗口匹配实验','切换“仅前景 B₁”、“仅背景 B₂”、“前景+背景严格匹配”或“带忽略元 × 优化模板”；点击画面任意位置、单步移动或自动扫描全图，观察半透明前景（绿色）与背景（蓝色）结构元在滑动中的匹配与冲突。')}
 <h2 data-block-id="b-ch9-3-dontcare-heading">引入忽略元（<code>×</code>）容忍局部字形差异</h2>
 <p data-block-id="b-d5661b183f784976">观察上方实验中“前景+背景严格匹配（无忽略元）”的全图扫描结果可以发现一个新问题：加上背景约束后，实心五角星（内部没有黑孔）以及字母 <code>p</code>、<code>d</code>（上或下伸出的竖笔撞上了外框背景 $B_2$）确实被干脆地筛除了；<strong>但两行英文里明明有 6 个字母 <code>o</code>，严丝合缝的互补模板 $(B_1, B_2)$ 却只检出了 2 个与模板像素一模一样的标准 <code>o</code>，其余 4 个边角仅相差 1 个像素的 <code>o</code> 全部被漏检（假阴性）！</strong></p>
 <p data-block-id="b-ch9-hmt-dontcare-explain">怎样在保持零误检的同时容忍字形的细微差异？关键就是灵活运用 9.1 节提到过的<strong>忽略元（Don't-care，记作 <code>×</code>）</strong>：在结构元窗口中，并非每个像素都必须非 <code>1</code> 即 <code>0</code>——我们只把圆环最核心的骨架笔画设为前景 $B_1$（白色 <code>1</code>），把中心暗孔以及阻挡 <code>p</code>、<code>d</code> 上下竖笔的外框设为背景 $B_2$（黑色 <code>0</code>），而<strong>把容易出现 1 像素粗细或圆角波动的内外过渡边缘设为忽略元 <code>×</code>（既不放入 $B_1$，也不放入 $B_2$）</strong>。如下方对比图所示（也可在上方实验中切到第 4 项“带忽略元 × 优化模板”亲自扫描验证），优化后的三值结构元将两行共 6 个字母 <code>o</code> 悉数精准检出，同时对其他字母与实心五角星依然保持零误检：</p>
 ${cf('b-ch9-hmt-dontcare-fig','ch9-2-hmt-dontcare-o','引入忽略元（×）优化结构元前后对比：(a–c) 无忽略元的严格互补模板因 1 像素冲突漏检了 4 个微差字母 o；(d–f) 将内外过渡边缘设为灰色忽略元 × 后，全部 6 个字母 o 均被准确检出且无一误检')}
-${disclosure('课本经典算例与孤立点检测：用 (B₁, B₂) 锁定特定尺寸正方形或单像素亮点',H`<p data-block-id="b-ch9-book-cde-note">课本中同样用三个大小不同的实心矩形 $A = C \cup D \cup E$ 说明了 HMT 的双层筛选作用：若只用目标正方形尺寸的前景核 $B_1$ 腐蚀，更大的长方形 $C$ 内部也会整片误检；配合紧贴外围的一圈背景框 $B_2$ 取交集 $(A\ominus B_1)\cap(A^c\ominus B_2)$ 后，唯独尺寸恰好等于 $D$ 的正方形中心被单像素锁定：</p>${cf('ch9-2-hitmiss-fig','hitmiss-example','利用击中—击不中变换在 A = C ∪ D ∪ E 中唯一锁定目标正方形 D 中心的全过程图解')}<p data-block-id="b-ff5aabff45c24163">同理，若要寻找 8-邻域全黑的<strong>孤立单像素亮点</strong>，只需在 $3\times 3$ 窗口中令中心 $(0,0)$ 属于 $B_1$（前景 <code>1</code>）、周围 8 个邻居全部属于 $B_2$（背景 <code>0</code>）；若检测细线端点或拐角，则将不关心的对角位置标为忽略元 <code>×</code> 即可。</p>`,'b-ch9-hmt-book-disc')}
-${lab('hitmiss-lab','孤立点与细线端点的 3×3 三值模板局部核对','在二值图像上点击不同位置，对照 3×3 窗口内的前景要求、背景要求与忽略位置核对击中—击不中输出。')}
-${codeExample('b-second-open-core', {
-  kind: 'library',
-  title: '使用击中—击不中变换检测孤立亮点与带忽略元端点',
-  matlab: {
-    filename: 'hitmiss_demo.m',
-    key: H`% 方法 1：分别传入前景核 B1 与背景核 B2（检测孤立单像素亮点）
-B1 = logical([0 0 0; 0 1 0; 0 0 0]);
-B2 = logical([1 1 1; 1 0 1; 1 1 1]);
-H_iso = bwhitmiss(BW, B1, B2);
-
-% 方法 2：直接传入三值矩阵（1=前景, -1=背景, 0=忽略元 ×，检测向上细线端点）
-interval = [-1 -1 -1; 0 1 0; 0 1 0];
-H_end = bwhitmiss(BW, interval);`,
-    full: H`clear; close all;
-BW = false(11, 15);
-BW(3, 4) = true;                 % 孤立单像素亮点
-BW(5:9, 9) = true;               % 竖直细线（顶端 (5,9) 为向上端点）
-BW(4:8, 12:14) = true;           % 3×5 实心矩形块
-
-B1 = logical([0 0 0; 0 1 0; 0 0 0]);
-B2 = logical([1 1 1; 1 0 1; 1 1 1]);
-H_iso = bwhitmiss(BW, B1, B2);
-
-interval = [-1 -1 -1; 0 1 0; 0 1 0]; % 1=前景, -1=背景, 0=忽略元 ×
-H_end = bwhitmiss(BW, interval);
-
-subplot(1, 3, 1); imshow(BW, 'InitialMagnification', 'fit');    title('输入二值图 BW');
-subplot(1, 3, 2); imshow(H_iso, 'InitialMagnification', 'fit'); title('孤立亮点检出结果');
-subplot(1, 3, 3); imshow(H_end, 'InitialMagnification', 'fit'); title('向上端点检出结果');`,
-    env: '代码需要 Image Processing Toolbox。'
-  },
-  python: {
-    filename: 'hitmiss_demo.py',
-    env: '依赖 numpy, scipy, matplotlib：pip install numpy scipy matplotlib',
-    key: H`from scipy.ndimage import binary_hit_or_miss
-# 分别指定前景结构元 structure1 与背景结构元 structure2（两者均为 0 的位置即为忽略元 ×！）
-B1_end = np.array([[0, 0, 0], [0, 1, 0], [0, 1, 0]], dtype=bool)
-B2_end = np.array([[1, 1, 1], [0, 0, 0], [0, 0, 0]], dtype=bool)
-H_end = binary_hit_or_miss(BW, structure1=B1_end, structure2=B2_end)`,
-    full: H`import numpy as np
-from scipy.ndimage import binary_hit_or_miss
-import matplotlib.pyplot as plt
-
-plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
-plt.rcParams['axes.unicode_minus'] = False
-
-BW = np.zeros((11, 15), dtype=bool)
-BW[2, 3] = True            # 孤立单像素亮点
-BW[4:9, 8] = True          # 竖直细线（顶端 (4,8) 为向上端点）
-BW[3:8, 11:14] = True      # 3×5 实心矩形块
-
-B1_iso = np.array([[0,0,0],[0,1,0],[0,0,0]], dtype=bool)
-B2_iso = ~B1_iso
-H_iso = binary_hit_or_miss(BW, structure1=B1_iso, structure2=B2_iso)
-
-B1_end = np.array([[0,0,0],[0,1,0],[0,1,0]], dtype=bool)
-B2_end = np.array([[1,1,1],[0,0,0],[0,0,0]], dtype=bool) # 其余为 False 的位置即忽略元 ×
-H_end = binary_hit_or_miss(BW, structure1=B1_end, structure2=B2_end)
-
-fig, axes = plt.subplots(1, 3, figsize=(10, 3.3))
-for ax, im, ttl in zip(axes, [BW, H_iso, H_end], ['输入二值图 BW', '孤立亮点检出结果', '向上端点检出结果']):
-    ax.imshow(im, cmap='gray'); ax.set_title(ttl); ax.axis('off')
-plt.tight_layout(); plt.show()`
-  }
-})}
 `));
 
 cp('9','4','reconstruction','边界、连通分量与孔洞填充','形态学边界提取 · 像素网格连通分量抽取 · 洞内种子孔洞填充',reading(H`
@@ -602,56 +616,99 @@ ${quiz('ch9-multi-hole-seed',H`
 ],0,H`迭代式 $X_k = (X_{k-1} \oplus B) \cap I^c$ 每次一碰到白色前景墙壁（不属于补集 $I^c$）就会被截断；虽然 $H_1$ 与 $H_2$ 处在同一个白色前景对象内部，但它们之间被白色前景横梁完全隔开，在背景补集 $I^c$ 中属于互不连通的两个独立区域，因此从 $X_0$ 出发的生长只能填满 $H_1$。这也说明单种子填孔无法自动应对未知数量与位置的孔洞——这一局限将在 <a href="#geodesic-morphology">9.6 节</a>通过外边框测地重建彻底解决。`)}
 `));
 
-cp('9','5','skeleton','凸包、细化与骨架 *','凸包与迭代细化 · 草原火模型与多尺度骨架重建',reading(H`
-<p data-block-id="ch9-4-hook">在指纹识别、手写字符分析或血管网络测量中，粗细不均的区域掩膜往往包含大量冗余像素：我们有时关心目标的整体外包络（忽略局部凹陷），有时则希望把宽窄不一的笔画浓缩成单像素宽的中心轴线。围绕这一需求，形态学提供了三种保留不同几何信息的形状抽象工具：<strong>凸包（Convex Hull）</strong>、<strong>细化（Thinning）</strong>与<strong>形态学骨架（Skeleton）</strong>。</p>
+cp('9','5','skeleton','凸包、细化粗化与骨架 *','四向形态学凸包与边界框裁剪 · 细化与对偶粗化 · 草原火骨架与多尺度重建',reading(H`
+<p data-block-id="ch9-4-hook">借助前几节建立的腐蚀、开运算与击中—击不中变换，形态学进一步发展出一组经典的二值形状抽象算子：用<strong>凸包（Convex Hull）</strong>填平局部凹湾提取外包络，用互为对偶的<strong>细化（Thinning）与粗化（Thickening）</strong>在不破坏连通拓扑的前提下缩减笔画或扩张影响域，再用<strong>形态学骨架（Skeleton）</strong>提取保留局部厚度信息的中轴表示。</p>
 
-<h2 data-block-id="ch9-4-hull-thin">凸包与迭代细化</h2>
-<p data-block-id="b-308b77ec2f5a44dd">如果平面集合内任意两点连成的线段都完全落在该集合内部，就称它是<strong>凸集</strong>；包含目标 $A$ 的最小凸集称为 $A$ 的<strong>凸包</strong>。直观地说，凸包就像在目标外围套上一根绷紧的橡皮筋，把所有向内凹陷的海湾全部拉平。用凸包减去原目标（凸缺，Convex Deficiency），就能定量刻画物体边缘凹陷的位置与大小。</p>
-<p data-block-id="b-88e57e6d231e44ac">与向外填平凹陷相反，<strong>细化（Thinning）</strong>旨在像剥洋葱一样从外向内逐层削去边界像素，把粗条纹压缩成单像素连通细线。它借助第 9.3 节的击中—击不中变换定义单步剥离 $A \otimes B = A - (A \circledast B)$：算法准备北、东北、东、东南……共 8 个方向的边界判定模板 $B^{(1)}, \dots, B^{(8)}$，每一轮按顺序检查——只要某个边界像素被删掉后<strong>既不会切断局部连通性、也不会缩短已有细线的端点</strong>，就将它安全剥除，如此循环迭代直到整幅图不再变化。</p>
+<h2 data-block-id="ch9-4-hull-thin">1. 凸包（Convex Hull）</h2>
+<p data-block-id="b-308b77ec2f5a44dd">在欧氏平面中，如果集合 $S$ 内任意两点连成的直线段都完全落在 $S$ 内部，就称 $S$ 为<strong>凸集</strong>（两个凸集 $S_1, S_2$ 的交集 $S_1 \cap S_2$ 仍为凸集）；包含任意目标集合 $A$ 的最小凸集称为 $A$ 的<strong>凸包</strong>，直观上就像在目标外围套上一根绷紧的橡皮筋，把所有向内凹陷的海湾拉平（凸包减去原目标 $C(A) - A$ 称为凸缺，常用于识别手势指缝或零件凹槽）。</p>
+<p data-block-id="b-ch9-5-hull-algo">在离散像素网格上，课本给出了一种基于 <a href="#hit-or-miss">9.3 节</a>击中—击不中变换的简单形态学凸包算法：准备左、上、右、下四个朝向的 $3\times 3$ 三值结构元 $B^1, B^2, B^3, B^4$（每个模板仅要求一侧连续 3 格为前景 <code>1</code>、中心原点为背景 <code>0</code>，其余 5 格均为忽略元 <code>×</code>）。对每个方向 $i = 1, 2, 3, 4$ 独立令初值 $X_0^i = A$，反复把命中位置并入集合直至收敛为 $D^i$，再将四个方向的收敛结果取并集：</p>
+${formula('b-ch9-5-hull-eq',H`X_k^i = \bigl(X_{k-1}^i \circledast B^i\bigr) \cup X_{k-1}^i\quad (i=1,2,3,4;\; k=1,2,\dots),\qquad C_{\mathrm{raw}}(A) = \bigcup_{i=1}^{4} D^i`)}
+<p data-block-id="b-ch9-5-hull-bbox">需要注意的是，由于四个模板只沿水平、竖直及 $45^\circ$ 对角线补齐凹陷，直接合并出的 $C_{\mathrm{raw}}(A)$ 往往会沿 $45^\circ$ 斜角向外多长出一截（超出原图形在横、纵坐标上的最大范围）。工程上通常附加一步<strong>外接边界框裁剪限制</strong>：规定生长出的像素不得越出原集合 $A$ 的最小外接矩形 $[x_{\min}, x_{\max}] \times [y_{\min}, y_{\max}]$，即可获得紧贴真实欧氏凸包的多边形网格近似。在下方交互网格中切换四个方向模板 $B^1\sim B^4$ 逐步追踪填凹生长，并对比边界框限制前后的凸包形态：</p>
+${lab('convex-hull-lab','形态学四向迭代凸包与边界框限制实验','切换 B¹～B⁴ 四个方向模板逐步观察击中—击不中填凹过程，对照未裁剪并集 ⋃ Dⁱ 与附加外接框限制后的形态学凸包及欧氏凸包多边形（点击左图格子也可自由增删前景像素测试）。')}
 
-<h2 data-block-id="b-cbebb4d9fe4243da">形态学骨架：草原火燃烧与多尺度精确重建</h2>
-<p data-block-id="ch9-4-grassfire">细化得到的中心线虽然紧凑，却丢掉了目标原本“哪里粗、哪里细”的厚度信息。<strong>骨架（Skeleton / Medial Axis）</strong>则从几何内切圆与传播时间的角度定义中轴：可以用著名的<strong>草原火模型（Grassfire Model）</strong>来比喻——假设在目标的全部外边界同时点火，火线以恒定速度向内部均匀蔓延，两条或多条火线迎面相遇并熄灭的轨迹就是骨架；也可以等价看作目标内部所有<strong>最大内切圆（Maximal Inscribed Disks）</strong>圆心的集合，每个圆心同时记录着内切圆半径（即到边界的最短距离）。</p>
+<h2 data-block-id="b-ch9-5-thin-thick-h2">2. 细化与粗化（Thinning and Thickening）</h2>
+<p data-block-id="b-88e57e6d231e44ac">在手写字符识别、指纹脊线分析与印制电路板走线检测中，常需要像剥洋葱一样从粗笔画四周逐层削去边界像素，将其浓缩为单像素宽的连通细线，这一运算称为<strong>细化（Thinning）</strong>。集合 $A$ 被三值结构元 $B$ 细化记作 $A \otimes B$，直接借助击中—击不中变换定义为“从 $A$ 中减去被模板 $B$ 命中的边界像素”：</p>
+${formula('b-ch9-5-thin-eq',H`A \otimes B = A - (A \circledast B) = A \cap (A \circledast B)^c`)}
+<p data-block-id="b-ch9-5-thin-seq">实用细化算法使用一组共 8 个依次旋转 $45^\circ$ 的边界判定模板 $\{B\} = \{B^1, B^2, \dots, B^8\}$（如下图所示：分别检查北、西北、西、西南、南、东南、东、东北侧紧邻背景而反侧紧靠前景的边缘点，中心原点必为前景），按顺序循环扫描 $A \otimes \{B\} = \bigl((\dots((A \otimes B^1)\otimes B^2)\dots)\otimes B^8\bigr)$——只要某个边界像素被剥除后<strong>既不切断局部连通性、也不缩短已有单像素细线的端点</strong>，就将其安全删去，一轮轮重复 8 个模板直至整幅图像不再变化（收敛后通常再消去多余对角桥接点转为 m-连通单像素线）：</p>
+<figure data-block-id="b-ch9-5-thin-se-svg" data-block-kind="object" class="reading-figure">
+  <svg viewBox="0 0 696 106" style="width:100%;max-width:686px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="形态学顺序细化使用的8个旋转3x3三值结构元B1至B8">
+    <g font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11" text-anchor="middle">
+      ${[
+        ['B¹', [0,0,0, -1,1,-1, 1,1,1]],
+        ['B²', [-1,0,0, 1,1,0, 1,1,-1]],
+        ['B³', [1,-1,0, 1,1,0, 1,-1,0]],
+        ['B⁴', [1,1,-1, 1,1,0, -1,0,0]],
+        ['B⁵', [1,1,1, -1,1,-1, 0,0,0]],
+        ['B⁶', [-1,1,1, 0,1,1, 0,0,-1]],
+        ['B⁷', [0,-1,1, 0,1,1, 0,-1,1]],
+        ['B⁸', [0,0,-1, 0,1,1, -1,1,1]]
+      ].map(([lbl, g], idx) => {
+        const ox = 16 + idx * 84, oy = 14, cs = 21;
+        let cells = '';
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < 3; c++) {
+            const v = g[r * 3 + c], x = ox + c * cs, y = oy + r * cs;
+            const fill = v === 1 ? '#bed6d0' : '#ffffff';
+            cells += `<rect x="${x}" y="${y}" width="${cs}" height="${cs}" fill="${fill}" stroke="#7f9189" stroke-width="0.9"/>`;
+            if (v === -1) cells += `<text x="${x + cs/2}" y="${y + cs/2 + 3.8}" fill="#5b6d65" font-size="11.5">×</text>`;
+          }
+        }
+        cells += `<circle cx="${ox + 1.5*cs}" cy="${oy + 1.5*cs}" r="2.6" fill="#182825"/>`;
+        cells += `<text x="${ox + 1.5*cs}" y="${oy + 3*cs + 17}" font-weight="700" fill="#1c3039">${lbl}</text>`;
+        return cells;
+      }).join('')}
+    </g>
+  </svg>
+  <figcaption>顺序拓扑保持细化的 8 个旋转结构元 B¹～B⁸（涂色格为前景 1，空白格为背景 0，× 为忽略元，黑点为原点）</figcaption>
+</figure>
+<p data-block-id="b-ch9-5-thickening-p1">与细化互为<strong>形态学对偶</strong>的算子是<strong>粗化（Thickening）</strong>，记作 $A \odot B$：细化是把命中的前景边界点剥掉，粗化则是把命中的紧邻背景点并入前景：</p>
+${formula('b-ch9-5-thick-eq',H`A \odot B = A \cup (A \circledast B),\qquad A \odot \{B\} = \bigl((\dots((A \odot B^1)\odot B^2)\dots)\odot B^8\bigr)`)}
+<p data-block-id="b-ch9-5-thickening-dual">粗化所用的结构元序列与上方 $B^1 \sim B^8$ 形式一致，只需把模板中的前景 <code>1</code> 与背景 <code>0</code> 对调。不过在实际编程中，单独编写一套粗化循环既繁琐又容易产生孤立毛刺；利用前景与背景的对偶性，<strong>标准做法是先取原图的背景补集 $C = A^c$，直接调用现成的细化算法对背景 $C$ 进行细化，最后再取一次补集得到 $C^c$</strong>（必要时剔除因背景细化断线留下的孤立单点）。这样一来，各个前景目标会均匀向外扩张粗化，直到撞上背景细化留下的单像素等距分界网为止，既填满了各自领地又绝不会粘连合并成一团。</p>
+
+<h2 data-block-id="b-cbebb4d9fe4243da">3. 形态学骨架（Skeleton）及其与细化的区别</h2>
+<p data-block-id="ch9-4-grassfire"><strong>骨架（Skeleton / Medial Axis）</strong>从几何内切圆与波前传播的角度刻画形状中轴：可以用<strong>草原火模型（Grassfire Model）</strong>来比喻——假设在目标的全部外边界同时点火，火线以恒定速度向内部均匀蔓延，两条或多条火线迎面相遇并熄灭的轨迹就是骨架（相比之下，细化更像是边界着火燃烧一段时间后“尚未烧完的中心细余烬”，而骨架则是“多股火线迎头相撞的脊线”）；几何上，骨架也等价于目标内部所有<strong>最大内切圆（Maximal Inscribed Disks）</strong>圆心的集合，每个圆心同时记录着内切圆半径：</p>
 ${cf('b-a6dee514a54140b5','C9-105-02','用最大内切圆圆心轨迹解释目标骨架（中轴）的几何含义')}
 <p data-block-id="b-8ebf058563fb409a">在离散网格上，Lantuéjoul 给出了用逐层腐蚀与开运算构造<strong>形态学骨架子集 $S_k(A)$</strong> 的公式（其中 $A \ominus kB$ 表示用结构元 $B$ 连续腐蚀 $k$ 次，$K$ 是目标被彻底腐蚀为空集前的最后一层深度）：</p>
 ${formula('b-e1bbf4b119e64a3a',H`S_k(A) = (A \ominus kB) - \bigl[(A \ominus kB) \circ B\bigr],\qquad S(A) = \bigcup_{k=0}^{K} S_k(A)`)}
-<p data-block-id="b-425f95dc65f04ad6">式中的减法非常精妙：$A \ominus kB$ 是剥去 $k$ 层后的剩余核，而对它做一次开运算 $(A \ominus kB) \circ B$ 会抹掉这一层上“再窄一点就会消失”的脊线尖端；两者相减，恰好提取出<strong>尺度（厚度等级）为 $k$ 的骨架层 $S_k(A)$</strong>。更妙的是，只要我们分开保存每一层 $S_k(A)$ 及其尺度标签 $k$，把每一层各自用 $B$ 膨胀 $k$ 次再取并集，就能<strong>一像素不差地完全重建原形状 $A$</strong>：</p>
+<p data-block-id="b-425f95dc65f04ad6">式中的减法非常精妙：$A \ominus kB$ 是剥去 $k$ 层后的剩余核，而对它做一次开运算 $(A \ominus kB) \circ B$ 会抹掉这一层上“再窄一点就会消失”的脊线尖端；两者相减，恰好提取出<strong>尺度（厚度等级）为 $k$ 的骨架层 $S_k(A)$</strong>。更妙的是，只要分开保存每一层 $S_k(A)$ 及其尺度标签 $k$，把每一层各自用 $B$ 膨胀 $k$ 次再取并集，就能<strong>一像素不差地完全重建原形状 $A$</strong>：</p>
 ${formula('ch9-4-recon-formula',H`A = \bigcup_{k=0}^{K} (S_k(A) \oplus kB)`)}
-<p data-block-id="ch9-4-lab-lead">如果把各层直接合并成单张二值图 $S(A)$ 而丢掉层号 $k$，粗细信息就会丢失。下面在分层实验中逐层查看 $S_k(A)$，再观察按对应尺度膨胀合并后如何完整复原原始目标：</p>
+<p data-block-id="ch9-4-lab-lead">这也点明了<strong>形态学骨架与细化的核心区别</strong>：细化专注保证拓扑连通地削出单像素中心线，但完全丢掉了原目标“哪里粗、哪里细”的尺寸信息，无法还原原形状；而形态学骨架的分层表示 $\{S_k(A)\}$ 完整保留了局部厚度信息、支持无损逆向重建（但若丢掉层号直接合并为单张二值图 $S(A)$，在离散网格上未必处处保证连通）。在下方实验中逐层查看 $S_k(A)$ 并验证多尺度无损形状重建：</p>
 ${lab('skeleton-layer-lab','骨架层与原形状重建','逐层查看 Sₖ，再把每层按对应尺度膨胀并取并集，验证多尺度骨架的无损形状重建。')}
 ${codeExample('b-second-thin-core', {
   kind: 'library',
-  title: '凸包与拓扑保持细化',
+  title: '凸包、拓扑保持细化与对偶粗化实现',
   matlab: {
-    filename: 'thin_demo.m',
-    key: H`hull = bwconvhull(BW);
-% 第三个参数填 Inf 表示迭代细化至收敛（也可填 1, 5 等正整数指定迭代轮数）
-T = bwmorph(BW, 'thin', Inf);`,
+    filename: 'hull_thin_thicken_demo.m',
+    key: H`hull   = bwconvhull(BW);                % 计算目标凸包
+T_thin = bwmorph(BW, 'thin', Inf);      % 迭代细化至收敛
+T_thck = bwmorph(BW, 'thicken', 5);     % 对偶粗化 5 轮（Inf 则粗化至背景骨架分界网）`,
     full: H`clear; close all;
 file = '输入图片.png'; % 修改为自己的图片路径
 I = im2double(imread(file));
 if size(I, 3) == 3, I = rgb2gray(I); end
 BW = I > 0.5;
-hull = bwconvhull(BW);
-T1 = bwmorph(BW, 'thin', 1);
-T5 = bwmorph(BW, 'thin', 5);
-T  = bwmorph(BW, 'thin', Inf);
-subplot(2, 2, 1); imshow(hull); title('凸包');
-subplot(2, 2, 2); imshow(T1);   title('细化 1 轮');
-subplot(2, 2, 3); imshow(T5);   title('细化 5 轮');
-subplot(2, 2, 4); imshow(T);    title('细化至稳定');`,
+hull   = bwconvhull(BW);
+T_thin = bwmorph(BW, 'thin', Inf);
+% 粗化等价于对背景 ~BW 做细化后再取补集（bwmorph 内置 'thicken' 已封装该对偶过程）
+T_thck = bwmorph(BW, 'thicken', 6);
+T_skel = bwmorph(BW, 'skel', Inf);
+subplot(2, 2, 1); imshow(hull);   title('凸包');
+subplot(2, 2, 2); imshow(T_thin); title('细化至稳定');
+subplot(2, 2, 3); imshow(T_thck); title('粗化 6 轮');
+subplot(2, 2, 4); imshow(T_skel); title('形态学骨架');`,
     env: '代码需要 Image Processing Toolbox。'
   },
   python: {
-    filename: 'thin_demo.py',
+    filename: 'hull_thin_thicken_demo.py',
     env: '依赖 numpy, pillow, scikit-image, matplotlib：pip install numpy pillow scikit-image matplotlib',
-    key: H`from skimage.morphology import convex_hull_image, thin
-hull = convex_hull_image(BW)
-# max_num_iter=None（默认）表示迭代细化至收敛（也可填 1, 5 等正整数指定迭代轮数）
-T = thin(BW, max_num_iter=None)`,
+    key: H`from skimage.morphology import convex_hull_image, thin, medial_axis
+hull   = convex_hull_image(BW)
+T_thin = thin(BW, max_num_iter=None)    # 细化至收敛
+T_thck = ~thin(~BW, max_num_iter=6)     # 利用对偶性：细化背景补集再取反实现粗化`,
     full: H`import os
 import numpy as np
 from PIL import Image
-from skimage.morphology import convex_hull_image, thin
+from skimage.morphology import convex_hull_image, thin, medial_axis
 import matplotlib.pyplot as plt
 
 plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
@@ -662,15 +719,15 @@ if os.path.exists('input.png'):
     BW = I > 0.5
 else:
     Y, X = np.ogrid[:120, :120]
-    BW = ((X - 45)**2 + (Y - 60)**2 <= 26**2) | ((np.abs(X - 75) <= 22) & (np.abs(Y - 60) <= 10))
+    BW = ((X - 45)**2 + (Y - 60)**2 <= 24**2) | ((np.abs(X - 75) <= 22) & (np.abs(Y - 60) <= 9))
 
-hull = convex_hull_image(BW)
-T1 = thin(BW, max_num_iter=1)
-T5 = thin(BW, max_num_iter=5)
-T  = thin(BW, max_num_iter=None)
+hull   = convex_hull_image(BW)
+T_thin = thin(BW, max_num_iter=None)
+T_thck = ~thin(~BW, max_num_iter=6)     # 对偶法：对背景 ~BW 细化 6 轮后取补集
+T_skel = medial_axis(BW)
 
-fig, axes = plt.subplots(2, 2, figsize=(7, 7))
-for ax, im, ttl in zip(axes.ravel(), [hull, T1, T5, T], ['凸包', '细化 1 轮', '细化 5 轮', '细化至收敛']):
+fig, axes = plt.subplots(2, 2, figsize=(7.2, 7.2))
+for ax, im, ttl in zip(axes.ravel(), [hull, T_thin, T_thck, T_skel], ['凸包', '细化至收敛', '对偶粗化 6 轮', '中轴骨架']):
     ax.imshow(im, cmap='gray')
     ax.set_title(ttl)
     ax.axis('off')
@@ -681,113 +738,108 @@ plt.show()`
 `));
 
 cp('9','6','geodesic-morphology','测地膨胀与测地腐蚀','标记与掩膜双图像约束 · 测地膨胀与测地腐蚀 · 形态学重建与全自动孔洞填充',reading(H`
-<p data-block-id="b-ch9-6-hook">前面各节介绍的基本腐蚀、膨胀、开运算与闭运算，每次都只接收<strong>一幅输入图像</strong>和<strong>一个结构元 $B$</strong>。然而回顾 <a href="#reconstruction">9.4 节</a>的连通分量抽取 $X_k = (X_{k-1} \oplus B) \cap I$ 与单点孔洞填充 $X_k = (X_{k-1} \oplus B) \cap I^c$，可以发现它们其实共享着同一种更强大的双图像协作机制：一幅图像提供生长或收缩的种子起点，称为<strong>标记图像（Marker）$F$</strong>；另一幅图像充当限制范围的边界护栏，称为<strong>掩膜图像（Mask）$G$</strong>。将这类受掩膜约束的形态学运算系统提炼出来，便是<strong>测地膨胀（Geodesic Dilation）</strong>、<strong>测地腐蚀（Geodesic Erosion）</strong>与<strong>形态学重建（Morphological Reconstruction）</strong>。</p>
+<p data-block-id="b-ch9-6-hook">前面各节介绍的基本腐蚀、膨胀、开运算与闭运算，每次都只接收<strong>一幅输入图像</strong>和<strong>一个结构元 $B$</strong>。然而回顾 <a href="#reconstruction">9.4 节</a>的连通分量抽取与单点孔洞填充，可以发现它们其实共享着同一种更强大的双图像协作机制：一幅图像提供生长或收缩的起始区域，称为<strong>标记图像（Marker）$F$</strong>；另一幅图像充当限制范围的边界护栏，称为<strong>掩膜图像（Mask）$G$</strong>。将这类受掩膜约束的形态学运算系统提炼出来，便是<strong>测地膨胀（Geodesic Dilation）</strong>、<strong>测地腐蚀（Geodesic Erosion）</strong>与<strong>形态学重建（Morphological Reconstruction）</strong>。</p>
+${disclosure('为什么叫“测地”与“形态学重建”？',H`
+<ul data-block-id="b-ch9-6-name-origin-list">
+  <li><strong>“测地（Geodesic）”的由来</strong>：测地线原指地球曲面上无法穿地而过、只能贴着地表行走的最短路径。借用到带有障碍护栏的图像中，两点之间的<strong>测地距离</strong>指严格限制在掩膜区域 $G$ 内部绕行（绝不允许跨出 $G$ 穿墙抄近道）的最短路程——就像曲折河道里水流的实际绕行距离。每向前推进 $n$ 步受限膨胀，覆盖的恰好是掩膜 $G$ 内与起点测地距离不超过 $n$ 的像素区域（测地圆盘），“测地膨胀 / 测地腐蚀”由此得名。</li>
+  <li><strong>“形态学重建（Morphological Reconstruction）”的由来</strong>：在用腐蚀滤除细小噪点与碎屑时，保留下来的大目标往往也被削得残缺变形，只剩下一小块幸存内核（标记 $F$）。如果随后以原图 $G$ 为掩膜护栏反复执行测地膨胀直至不再变化，这块残存种子就能顺着原图轮廓，把目标<strong>一像素不差地重新恢复（Reconstruct）回原本的完整几何形状</strong>，而已被彻底抹空的小碎屑则不会再生——这正是“形态学重建”一词的来历。</li>
+</ul>
+`,'b-ch9-6-name-origin-disc')}
 
 <h2 data-block-id="b-ch9-6-geo-dilate">1. 测地膨胀与膨胀形态学重建</h2>
-<p data-block-id="b-ch9-6-geo-dilate-p1">设二值标记图像与掩膜图像满足包含条件 $F \subseteq G$，并取最基本的各向同性单位结构元 $B$（提取 8-连通结构时取 $3\times 3$ 全 <code>1</code> 方形核，提取 4-连通结构时取 $3\times 3$ 十字核）。标记 $F$ 相对于掩膜 $G$ 的 <strong>1 阶（单步）测地膨胀</strong>记作 $D_G^{(1)}(F)$，定义为先对 $F$ 做一次普通膨胀，再立即与掩膜 $G$ 取交集裁去越出围栏的像素；将单步测地膨胀递归重复 $n$ 次，即得到 <strong>$n$ 阶测地膨胀 $D_G^{(n)}(F)$</strong>：</p>
-${formula('b-ch9-6-geo-dilate-eq',H`D_G^{(1)}(F) = (F \oplus B) \cap G,\qquad D_G^{(n)}(F) = D_G^{(1)}\!\bigl[D_G^{(n-1)}(F)\bigr]\quad (F \subseteq G)`)}
-<p data-block-id="b-ch9-6-recon-dilate-p2">普通膨胀 $F \oplus nB$ 会随着轮数 $n$ 的增加无休止地向四周发散变形；而测地膨胀被掩膜 $G$ 牢牢限制在“围栏”内部，在有限尺寸的数字图像上不断推进步数 $n = 1, 2, \dots$，必定会在某一有限步 $k$ 后不再增加任何新像素（即 $D_G^{(k+1)}(F) = D_G^{(k)}(F)$）。这一收敛极限称为标记 $F$ 对掩膜 $G$ 的<strong>膨胀形态学重建（Morphological Reconstruction by Dilation）</strong>：</p>
+<p data-block-id="b-ch9-6-geo-dilate-review">先回顾 <a href="#reconstruction">9.4 节</a>抽取连通分量的迭代过程：给定前景内部的起始点 $X_0$，每一步先用最基本的单位结构元 $B$（考虑 8-连通时取 $3\times 3$ 全 <code>1</code> 方形核，考虑 4-连通时取 $3\times 3$ 十字核）向外膨胀一圈，紧接着立刻与原图 $I$ 取交集，把越出前景边界的像素拦回来：</p>
+${formula('b-ch9-6-cc-recap-eq',H`X_1 = (X_0 \oplus B) \cap I,\qquad X_2 = (X_1 \oplus B) \cap I,\qquad \dots`)}
+<p data-block-id="b-ch9-6-geo-dilate-p1">对照上面的连通分量抽取过程，就能非常直观地读懂<strong>测地膨胀</strong>的公式：把提供生长起点的集合统一记作<strong>标记图像 $F$</strong>（对应 $X_0$，但不必局限于单个像素，也可以包含多个点或任意子区域），把充当约束护栏的集合记作<strong>掩膜图像 $G$</strong>（对应原图 $I$）。那么从 $F$ 迈出的<strong>第 1 步</strong>“先膨胀一圈、再与 $G$ 取交集”（即从 $X_0$ 到 $X_1$ 的单步操作），就称为标记 $F$ 相对于掩膜 $G$ 的 <strong>1 阶（单步）测地膨胀</strong>，记作 $D_G^{(1)}(F)$；像 $X_1 \to X_2 \to \dots \to X_n$ 那样将单步测地膨胀连续递归执行 $n$ 次，就得到 <strong>$n$ 阶测地膨胀 $D_G^{(n)}(F)$</strong>：</p>
+${formula('b-ch9-6-geo-dilate-eq',H`D_G^{(1)}(F) = (F \oplus B) \cap G,\qquad D_G^{(n)}(F) = D_G^{(1)}\!\bigl[D_G^{(n-1)}(F)\bigr]`)}
+<p data-block-id="b-ch9-6-recon-dilate-p2">普通膨胀 $F \oplus nB$ 会随着轮数 $n$ 的增加无休止地向四周发散；而测地膨胀每一步都被掩膜 $G$ 拦在围栏之内，和连通分量抽取完全一样，在有限尺寸的数字图像上不断推进步数，必定会在某一步 $k$ 后不再增加任何新像素（$D_G^{(k+1)}(F) = D_G^{(k)}(F)$）。这一收敛终态就称为标记 $F$ 对掩膜 $G$ 的<strong>膨胀形态学重建（Morphological Reconstruction by Dilation）</strong>：</p>
 ${formula('b-ch9-6-recon-dilate-eq',H`R_G^D(F) = D_G^{(k)}(F),\qquad \text{其中 } k \text{ 满足 } D_G^{(k+1)}(F) = D_G^{(k)}(F)`)}
-<p data-block-id="b-ch9-6-recon-meaning">它的几何作用一目了然：<strong>从掩膜 $G$ 的众多连通分量中，原封不动地完整保留所有“至少包含一个标记像素 $F$”的连通分量，而把未接触标记的其余连通分量全部筛除</strong>——9.4 节的单种子连通分量抽取正是 $G = I$ 时的膨胀形态学重建 $R_I^D(X_0)$。</p>
+<p data-block-id="b-ch9-6-recon-meaning">它的几何作用与连通分量抽取一脉相承：<strong>掩膜 $G$ 中凡是接触到标记 $F$ 的连通区域都会被原封不动地完整保留下来，而未接触标记的其余连通区域则全部被筛除</strong>（9.4 节的单点连通分量抽取正是 $F = X_0,\; G = I$ 时的特例 $R_I^D(X_0)$）。最后还需留意一个自然的前提条件：就像抽连通分量时起点 $X_0$ 必须点在目标前景里一样，测地膨胀要求满足 <strong>$F \subseteq G$</strong>——也就是说，<strong>起始区域 $F$ 总要落在约束范围 $G$ 以内</strong>。</p>
 
 <h2 data-block-id="b-ch9-6-geo-erode">2. 测地腐蚀与腐蚀形态学重建</h2>
-<p data-block-id="b-ch9-6-geo-erode-p1">与“在围栏 $G$ 内部向外生长”严格对偶，若标记图像反过来包含掩膜图像（$F \supseteq G$），此时的掩膜 $G$ 就扮演了<strong>“绝对不允许被腐蚀削穿的保底内核”</strong>：每对 $F$ 做一次普通腐蚀 $F \ominus B$，立刻与掩膜 $G$ <strong>取并集 $\cup G$</strong>，强制恢复所有属于底座 $G$ 的像素，由此定义 <strong>1 阶与 $n$ 阶测地腐蚀</strong>以及迭代至收敛的<strong>腐蚀形态学重建 $R_G^E(F)$</strong>：</p>
-${formula('b-ch9-6-geo-erode-eq',H`E_G^{(1)}(F) = (F \ominus B) \cup G,\qquad E_G^{(n)}(F) = E_G^{(1)}\!\bigl[E_G^{(n-1)}(F)\bigr],\qquad R_G^E(F) = E_G^{(k)}(F)\quad (F \supseteq G)`)}
-<p data-block-id="b-ch9-6-duality-p2">测地膨胀与测地腐蚀关于集合补集完全对偶（设结构元 $B$ 中心对称）：$E_G^{(n)}(F) = \bigl[D_{G^c}^{(n)}(F^c)\bigr]^c$，因此一切测地腐蚀重建问题在编程实现时都可以通过对补集执行测地膨胀重建后再取补集来完成。</p>
+<p data-block-id="b-ch9-6-geo-erode-p1">与“在围栏 $G$ 内部向外扩张”相反，测地腐蚀是在向内收缩的过程中设置一块<strong>“绝不允许被腐蚀削掉的保底内核 $G$”</strong>：每对起始图像 $F$ 做一次普通腐蚀 $F \ominus B$，立刻与掩膜 $G$ <strong>取并集 $\cup G$</strong>，强制补回所有属于保底范围 $G$ 的像素，由此定义 <strong>1 阶与 $n$ 阶测地腐蚀</strong>以及迭代至收敛的<strong>腐蚀形态学重建 $R_G^E(F)$</strong>（这里起始区域 $F$ 必须先把保底约束范围 $G$ 包在里面，即满足 $F \supseteq G$）：</p>
+${formula('b-ch9-6-geo-erode-eq',H`E_G^{(1)}(F) = (F \ominus B) \cup G,\qquad E_G^{(n)}(F) = E_G^{(1)}\!\bigl[E_G^{(n-1)}(F)\bigr],\qquad R_G^E(F) = E_G^{(k)}(F)`)}
+<p data-block-id="b-ch9-6-duality-p2">测地膨胀与测地腐蚀关于集合补集互为对偶（设结构元 $B$ 中心对称）：$E_G^{(n)}(F) = \bigl[D_{G^c}^{(n)}(F^c)\bigr]^c$，因此实际计算测地腐蚀重建时，只需对补集执行测地膨胀重建后再取一次补集即可。</p>
 
 <h2 data-block-id="b-ch9-6-auto-hole">3. 无需人工种子的全自动孔洞填充</h2>
-<p data-block-id="b-ch9-6-auto-hole-p1">回到 9.4 节末尾测试题留下的工程痛点：真实图像中可能有成百上千个目标、单个目标内部有<strong>多个互不连通的孔洞</strong>、孔洞中央甚至<strong>嵌套着白色小岛与更内层的孔洞</strong>，还可能存在<strong>顶天立地把背景切成左右两半的长目标</strong>，或者<strong>被图像边框截断的半开口凹湾</strong>。既然事先根本不知道孔洞在哪里、有几个，怎样不点任何洞内种子就一次性全自动填平所有真正的封闭孔洞？</p>
-<p data-block-id="b-ch9-6-auto-hole-p2">测地形态学给出了一个极为巧妙的<strong>“四周边框逆向注水 + 取补集”</strong>方案：与其费力去寻找内部孔洞，不如反过来找出<strong>所有与图像外边界相连通的外部背景</strong>！构造与原图 $I$ 同尺寸的边框标记图像 $F$——仅在图像的<strong>上、下、左、右四条外边框</strong>上提取背景像素（$F = 1 - I$），其余内部位置一律置 <code>0</code>；随后以原图补集 $I^c$ 为掩膜围栏、4-连通十字核为 $B$，执行膨胀形态学重建 $R_{I^c}^D(F)$，最后对重建出的外部可达背景<strong>整体取一次补集</strong>：</p>
+<p data-block-id="b-ch9-6-auto-hole-p1">回到 9.4 节末尾测试题留下的问题：如果事先不知道画面里有多少个孔洞、各自藏在哪里，怎样不点任何洞内种子就一次性全自动填平所有孔洞？在设计算法之前，不妨先观察下方两组二值图形，思考一个最基础的问题：<strong>究竟什么才算“孔洞”？</strong></p>
+<figure data-block-id="b-ch9-6-hole-ambiguity-svg" data-block-kind="object" class="reading-figure">
+  <svg viewBox="0 0 740 198" style="width:100%;max-width:730px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="内部封闭孔洞与接触图像外边界时的孔洞歧义对比示意图">
+    <defs>
+      <clipPath id="hole-frame-b">
+        <rect x="404" y="38" width="306" height="122"/>
+      </clipPath>
+    </defs>
+    <g font-family="Segoe UI, Microsoft YaHei, sans-serif">
+      <!-- Left Panel (a): Unambiguous interior holes (PPT Slide 116) -->
+      <text x="180" y="22" text-anchor="middle" font-size="11.8" font-weight="700" fill="#1c3039">(a) 全部悬于画幅内部：孔洞毫无歧义</text>
+      <rect x="26" y="38" width="308" height="122" fill="#121817" stroke="#5a6d64" stroke-width="1.4"/>
+      <!-- 1. Single-hole ring -->
+      <ellipse cx="64" cy="99" rx="23" ry="20" fill="#f5f8f6"/>
+      <ellipse cx="64" cy="99" rx="9.5" ry="8" fill="#121817"/>
+      <!-- 2. Double-hole object -->
+      <ellipse cx="132" cy="99" rx="24" ry="39" fill="#f5f8f6"/>
+      <circle cx="132" cy="79" r="8.5" fill="#121817"/>
+      <circle cx="132" cy="119" r="8.5" fill="#121817"/>
+      <!-- 3. Ring hole with solid inner island -->
+      <rect x="178" y="62" width="60" height="74" rx="22" fill="#f5f8f6"/>
+      <circle cx="208" cy="96" r="18" fill="#121817"/>
+      <circle cx="208" cy="96" r="11" fill="#f5f8f6"/>
+      <!-- 4. Nested island + inner pinhole -->
+      <rect x="256" y="62" width="62" height="74" rx="22" fill="#f5f8f6"/>
+      <circle cx="287" cy="96" r="19" fill="#121817"/>
+      <circle cx="287" cy="96" r="11.5" fill="#f5f8f6"/>
+      <circle cx="289" cy="96" r="4.5" fill="#121817"/>
+      <text x="180" y="179" text-anchor="middle" font-size="10.5" fill="#495c54">单孔、同目标双孔、孔内含白岛及多层嵌套孔——四周均被白墙严密合拢</text>
+
+      <!-- Right Panel (b): Border-touching ambiguity (PPT Slide 117) -->
+      <text x="557" y="22" text-anchor="middle" font-size="11.8" font-weight="700" fill="#b45309">(b) 目标或暗腔与画框外边界接壤：出现孔洞歧义！</text>
+      <!-- Faint dashed out-of-frame ghost showing camera crop boundary -->
+      <ellipse cx="566" cy="99" rx="23" ry="77" fill="none" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="3,3"/>
+      <ellipse cx="668" cy="126" rx="34" ry="48" fill="none" stroke="#cbd5e1" stroke-width="1.2" stroke-dasharray="3,3"/>
+      <rect x="404" y="38" width="306" height="122" fill="#121817"/>
+      <g clip-path="url(#hole-frame-b)">
+        <!-- Closed interior ring 1 -->
+        <ellipse cx="446" cy="102" rx="22" ry="18" fill="#f5f8f6"/>
+        <ellipse cx="446" cy="102" rx="8.5" ry="7" fill="#121817"/>
+        <!-- Closed interior ring 2 -->
+        <ellipse cx="508" cy="100" rx="20" ry="34" fill="#f5f8f6"/>
+        <ellipse cx="508" cy="100" rx="7.5" ry="13" fill="#121817"/>
+        <!-- Tall dividing ring crossing BOTH top and bottom borders -->
+        <ellipse cx="566" cy="99" rx="23" ry="77" fill="#f5f8f6"/>
+        <ellipse cx="566" cy="99" rx="7.5" ry="27" fill="#121817"/>
+        <!-- Bottom-right ring cut open by bottom & right border! -->
+        <ellipse cx="668" cy="126" rx="34" ry="48" fill="#f5f8f6"/>
+        <ellipse cx="668" cy="128" rx="19" ry="31" fill="#121817"/>
+      </g>
+      <rect x="404" y="38" width="306" height="122" fill="none" stroke="#d97706" stroke-width="1.6"/>
+      <!-- Question callouts inside (b) -->
+      <text x="615" y="68" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fbbf24">右室背景？</text>
+      <text x="668" y="138" text-anchor="middle" font-size="11" font-weight="700" fill="#ff7a85">算孔洞吗？</text>
+      <text x="557" y="179" text-anchor="middle" font-size="10.5" fill="#9a3412">贯通长环把背景切成左右两室；右下贴边暗腔在画框外究竟封口还是敞口无从得知</text>
+    </g>
+  </svg>
+  <figcaption>什么是孔洞？一旦黑色空腔与图像外边框接壤（右图右下角），单凭视野内的像素便无法判断它在画框外是否闭合</figcaption>
+</figure>
+<p data-block-id="b-ch9-6-hole-def">对比上图 (a) 与 (b) 可以发现：在 (b) 中，上下贯通画框的长环把外部黑背景隔成了左、右两间腔室（右室大片黑背景显然不能当成孔洞填白），而右下角被边框截断的暗腔更是直接与底边接壤——人眼或许会猜它在画框外是个圆环，但仅凭当前画面，谁也无法断定它在画框外究竟是闭合圆环还是本来就敞口的弯钩。也就是说，<strong>只要某个“看起来像孔洞”的黑色区域与图像边界接壤了（或能顺着黑色背景通道连到图像边界），就会产生孔洞的歧义！</strong>为此，形态学给出严格无歧义的定义：<strong>孔洞（Hole）是被前景连通边界完全包围、且与图像四条外边界均不连通的背景区域</strong>（凡与边界接壤或相通的黑色区域，一律归入外部背景而不予填充）。</p>
+<p data-block-id="b-ch9-6-auto-hole-p2"><strong>这也解释了为什么全自动孔洞填充的第一步必须从“图像的边界像素”入手</strong>：既然区分“外部背景”与“真正孔洞”的唯一准则就是看它是否与图像边界相通，与其去内部盲目找孔洞，不如反过来从<strong>图像四条外边框上的所有背景像素</strong>出发找出全部外部背景！具体做法是构造与原图 $I$ 同尺寸的边框标记图像 $F$——仅在<strong>上、下、左、右四条外边框</strong>上保留背景像素（$F = 1 - I$），其余内部位置一律置 <code>0</code>；随后以原图补集 $I^c$ 为掩膜围栏、4-连通十字核为 $B$，执行膨胀形态学重建 $R_{I^c}^D(F)$，最后对重建出的外部可达背景<strong>整体取一次补集</strong>：</p>
 ${formula('b-ch9-6-auto-hole-eq',H`F(x,y) = \begin{cases} 1 - I(x,y), & (x,y)\text{ 位于图像四条外边框上}\\ 0, & \text{其他内部位置} \end{cases},\qquad H = \bigl[R_{I^c}^D(F)\bigr]^c`)}
-<p data-block-id="b-ch9-6-auto-hole-p3">可以把 $R_{I^c}^D(F)$ 形象地想象成<strong>从画框四条边同时往黑色背景里灌入红色墨水</strong>：</p>
+<p data-block-id="b-ch9-6-auto-hole-p3">可以把 $R_{I^c}^D(F)$ 形象地看作<strong>从画框四条边同时往黑色背景里灌入红色墨水</strong>：</p>
 <ul>
-  <li data-block-id="b-ch9-6-flood-1">因为四条外边框同时注水，即便画面中央有一道上下贯通边界的白色目标把背景彻底隔成左、右两室，两侧的外部背景照样能分别从左右边框进水漫满；</li>
-  <li data-block-id="b-ch9-6-flood-2">被图像边界截断的开口半环（严格意义上与外界相通、并非封闭孔洞）在边框处留有缺口，红水会顺着缺口灌入其中，因而不会被误填；</li>
-  <li data-block-id="b-ch9-6-flood-3">唯独所有被白色前景墙壁严密包裹的<strong>封闭内部孔洞</strong>（无论是单孔、同目标双孔还是含白色内岛的环形孔）滴水不进，始终保持黑色 <code>0</code>；最后对红水区域取补集 $H = [R_{I^c}^D(F)]^c$，凡是没沾到红水的地方（原白色墙壁 + 所有封闭内孔）瞬间全部变为白色前景 <code>1</code>，所有沾到红水的外部背景变为黑色 <code>0</code>！</li>
+  <li data-block-id="b-ch9-6-flood-1">因为四条外边框同时注水，即便画面中央有上下贯通边界的白色长环把背景隔成左、右两室，两侧的外部背景照样能分别从左、右边框进水漫满；</li>
+  <li data-block-id="b-ch9-6-flood-2">与图像边界接壤的开口半环在边框处留有缺口，红水会顺着缺口灌入其中，按无歧义定义归为外部背景而不会被误填；</li>
+  <li data-block-id="b-ch9-6-flood-3">唯独所有与边界彻底隔绝的<strong>封闭内部孔洞</strong>（无论是单孔、双孔还是含白色内岛的嵌套孔）滴水不进，始终保持黑色 <code>0</code>；最后对红水区域取补集 $H = [R_{I^c}^D(F)]^c$，凡是没沾到红水的位置（原白色墙壁 + 所有封闭内孔）一步全部变为白色前景 <code>1</code>，所有沾到红水的外部背景变为黑色 <code>0</code>！</li>
 </ul>
-<p data-block-id="b-ch9-6-lab-lead">在下方动态演示中播放或逐轮拖动测地膨胀步数，观察红水从四条外边框漫过复杂前景墙壁并在最后一步取补集填平全部封闭孔洞的过程（也可切换为“仅从左上角单点注水”反例，观察贯通长环如何阻断单侧水流）：</p>
+<p data-block-id="b-ch9-6-lab-lead">在下方实验中观察红水从四条外边框漫过复杂前景墙壁、并在取补集后填平全部封闭孔洞的过程（也可切换为“仅从左上角单点注水”反例，观察贯通长环如何阻断单侧水流）：</p>
 ${lab('geodesic-hole-fill-lab','全自动孔洞填充：四周边框测地漫灌与取补集演示','播放或拖动测地膨胀传播过程，观察红色外部水流如何从四周边框漫满全部可达外部背景（包括贴边开口半环）、绕开所有封闭内孔，并在取补集后一次性填平单孔、双孔与嵌套环形孔。')}
 
-<h2 data-block-id="b-ch9-6-border-open">4. 清除接触边界的残缺目标与保形重建开运算</h2>
-<p data-block-id="b-ch9-6-border-open-p1">同一套膨胀形态学重建框架，只需更换标记图像 $F$ 的构造方式，就能顺手解决另外两项高频形态学任务：</p>
+<h2 data-block-id="b-ch9-6-border-open">4. 其他形态学重建与应用 *</h2>
+<p data-block-id="b-ch9-6-border-open-p1">同一套膨胀形态学重建框架，只需更换起始标记图像 $F$ 的构造方式，就能直接解决另外两项常见的形态学任务：</p>
 <ul>
-  <li data-block-id="b-ch9-6-clearborder"><strong>全自动清除接触图像边界的残缺目标（Border Clearing）</strong>：在对米粒或细胞做面积统计前，需要剔除被视野四周边框截断的半截目标。只需把边框标记图改为提取四条边界上的<strong>前景像素</strong>（边框处 $F = I$，内部置 <code>0</code>），以原图 $I$ 本身为掩膜做膨胀重建 $R_I^D(F)$，就能单独抽出所有挨着边框的连通目标；再用原图作差 $I_{\mathrm{clean}} = I - R_I^D(F)$，画面中央所有完整目标便毫发无损地保留下来！</li>
-  <li data-block-id="b-ch9-6-openrecon"><strong>重建开运算（Opening by Reconstruction）</strong>：常规开运算 $(I \ominus nB)\oplus nB$ 在腐蚀滤除小碎屑后，第二步普通膨胀往往会让幸存目标的尖角和细长轮廓变形；若第一步仍以腐蚀 $F = I \ominus nB$ 筛出够大目标的“幸存种子”，<strong>第二步改以原图 $I$ 为掩膜执行膨胀形态学重建 $R_I^D(I \ominus nB)$</strong>，幸存种子便会顺着原图掩膜精准长回<strong>一像素不差的原始几何形状</strong>，而已被腐蚀彻底抹除的小碎屑则因没有种子而永久消失。</li>
+  <li data-block-id="b-ch9-6-clearborder"><strong>清除接触图像边界的残缺目标（Border Clearing）</strong>：在对颗粒或细胞做面积统计前，需要剔除被视野四周边框截断的半截目标。只需把边框标记图改为提取四条边界上的<strong>前景像素</strong>（边框处 $F = I$，内部置 <code>0</code>），以原图 $I$ 本身为掩膜做膨胀形态学重建 $R_I^D(F)$，就能单独抽出所有挨着边框的连通目标；再用原图作差 $I - R_I^D(F)$，画面中央所有完整目标便毫发无损地保留下来（MATLAB 中对应 <code>imclearborder</code>，Python <code>skimage.segmentation</code> 中对应 <code>clear_border</code>）。</li>
+  <li data-block-id="b-ch9-6-openrecon"><strong>保形重建开运算（Opening by Reconstruction）</strong>：常规开运算 $(I \ominus nB)\oplus nB$ 在第一步腐蚀滤除细碎杂物后，第二步无约束的普通膨胀往往会把大目标原本锐利的尖角削成钝圆；若第一步仍以腐蚀 $F = I \ominus nB$ 筛出大目标的“幸存内核种子”，<strong>第二步改以原图 $I$ 为掩膜执行膨胀形态学重建 $R_I^D(I \ominus nB)$</strong>，幸存种子便会顺着原图掩膜一路长回<strong>一像素不差的原始尖角轮廓</strong>，而已被腐蚀彻底抹空的小碎屑则因没有种子而永久消失（对应 MATLAB <code>imreconstruct(marker, mask)</code> 与 Python <code>skimage.morphology.reconstruction</code>）。</li>
 </ul>
-${codeExample('b-ch9-6-geodesic-code', {
-  kind: 'library',
-  title: '形态学重建实现全自动填孔、清除贴边目标与保形重建开运算',
-  matlab: {
-    filename: 'geodesic_reconstruction_demo.m',
-    key: H`% 1. 底层原理实现全自动填孔：四周边框背景 F 在补集 ~BW 内做测地膨胀重建再取反
-F = false(size(BW));
-F([1 end], :) = ~BW([1 end], :); F(:, [1 end]) = ~BW(:, [1 end]);
-H_manual = ~imreconstruct(F, ~BW, 4);   % 等价于内置函数 imfill(BW, 'holes')
-
-% 2. 清除接触边界的残缺目标 & 保形重建开运算
-BW_no_border = imclearborder(BW, 8);
-BW_open_rec  = imreconstruct(imerode(BW, strel('disk', 5, 0)), BW);`,
-    full: H`clear; close all;
-I = imread('coins.png');
-BW = I > 100;                            % 硬币二值掩膜（内部含多处暗孔洞）
-
-% 按测地膨胀重建定义手写全自动填孔
-F = false(size(BW));
-F([1 end], :) = ~BW([1 end], :);
-F(:, [1 end]) = ~BW(:, [1 end]);
-ext_bg   = imreconstruct(F, ~BW, 4);     % 4-连通漫灌外部可达背景
-BW_fill1 = ~ext_bg;                      % 取补集一步填平所有封闭孔洞
-BW_fill2 = imfill(BW, 'holes');          % MATLAB 内置等价封装
-fprintf('手写重建填孔与 imfill 像素差异数: %d\\n', nnz(BW_fill1 ~= BW_fill2));
-
-BW_clean = imclearborder(BW_fill1, 8);   % 进一步剔除接触边框的残缺目标
-subplot(1, 3, 1); imshow(BW);       title('原始含孔二值掩膜');
-subplot(1, 3, 2); imshow(BW_fill1); title('全自动测地重建填孔');
-subplot(1, 3, 3); imshow(BW_clean); title('再清除贴边目标');`,
-    env: '代码需要 Image Processing Toolbox。'
-  },
-  python: {
-    filename: 'geodesic_reconstruction_demo.py',
-    env: '依赖 numpy, scipy, scikit-image, matplotlib：pip install numpy scipy scikit-image matplotlib',
-    key: H`from scipy.ndimage import binary_fill_holes
-from skimage.morphology import reconstruction, disk, binary_erosion
-from skimage.segmentation import clear_border
-
-# 1. 按测地膨胀重建公式实现全自动填孔（等价于 binary_fill_holes(BW)）
-mask = (~BW).astype(np.uint8)
-marker = np.zeros_like(mask)
-marker[[0, -1], :] = mask[[0, -1], :]; marker[:, [0, -1]] = mask[:, [0, -1]]
-H_fill = ~(reconstruction(marker, mask, method='dilation', footprint=np.array([[0,1,0],[1,1,1],[0,1,0]])) > 0)
-
-# 2. 清除贴边目标与保形重建开运算
-BW_no_border = clear_border(H_fill)
-BW_open_rec  = reconstruction(binary_erosion(H_fill, disk(5)).astype(float), H_fill.astype(float), method='dilation') > 0`,
-    full: H`import numpy as np
-from skimage import data
-from skimage.morphology import reconstruction, disk, binary_erosion
-from skimage.segmentation import clear_border
-import matplotlib.pyplot as plt
-
-plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
-plt.rcParams['axes.unicode_minus'] = False
-
-BW = data.coins() > 110
-mask = (~BW).astype(np.uint8)
-marker = np.zeros_like(mask)
-marker[[0, -1], :] = mask[[0, -1], :]
-marker[:, [0, -1]] = mask[:, [0, -1]]
-cross4 = np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], dtype=np.uint8)
-
-ext_bg = reconstruction(marker, mask, method='dilation', footprint=cross4) > 0
-H_fill = ~ext_bg
-BW_clean = clear_border(H_fill)
-
-fig, axes = plt.subplots(1, 3, figsize=(10.5, 3.5))
-for ax, im, ttl in zip(axes, [BW, H_fill, BW_clean], ['原始含孔硬币掩膜', '全自动测地重建填孔', '再清除接触边界硬币']):
-    ax.imshow(im, cmap='gray'); ax.set_title(ttl); ax.axis('off')
-plt.tight_layout(); plt.show()`
-  }
-})}
+<p data-block-id="b-ch9-6-recon-apps-lead">在下方演示中切换这两项重建应用，观察测地膨胀如何从标记种子 $F$ 出发在原图掩膜 $I$ 内部逐步蔓延并完成目标清理或无损保形恢复：</p>
+${lab('morph-recon-apps-lab','形态学重建应用演示：清除贴边目标与保形重建开运算','切换“清除接触边界的残缺目标”与“保形重建开运算”，播放或拖动测地膨胀步数 k，直观对照种子蔓延过程及重建开运算相对于常规开运算的无损保角优势。')}
 `));
 
 cp('9','7','gray-morphology','灰度形态学与背景校正','三维灰度地形削峰填谷 · 白顶帽与黑底帽背景校正 · 形态学粒度测定',reading(H`

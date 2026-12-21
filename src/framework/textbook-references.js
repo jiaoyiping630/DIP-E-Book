@@ -360,6 +360,17 @@ window.BOOK_READING_REFS={
       "note": ""
     }
   ],
+  "image-dehazing": [
+    {
+      "id": "5-07b",
+      "section": "5.5（拓展）",
+      "pages": [
+        348,
+        355
+      ],
+      "note": "单幅图像大气散射模型、暗通道先验去雾与导向滤波透射率细化参照 He, Sun & Tang (CVPR 2009; IEEE TPAMI 2011, 2013)。"
+    }
+  ],
   "restoration-evaluation": [
     {
       "id": "5-08",

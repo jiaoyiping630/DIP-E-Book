@@ -2972,5 +2972,736 @@ window.registerStructureRevisionLabs = function(A) {
   });
   render();
  };
+
+ // ==================== 9.5 形态学四向迭代凸包与外接边界框限制实验（借鉴 PPT Slides 91-96） ====================
+ initializers['convex-hull-lab'] = async section => {
+  const GW = 11, GH = 12, CELL = 23, PAD = 12;
+  // Exact 4 directional 3x3 HMT templates B^1..B^4 (1 = foreground, 0 = background at center, -1 = don't-care ×)
+  const B_TPLS = [
+   { name: 'B¹（左三格为 1 → 向右填凹）', g: [1, -1, -1, 1, 0, -1, 1, -1, -1], col: '#0d9488' },
+   { name: 'B²（上三格为 1 → 向下填凹）', g: [1, 1, 1, -1, 0, -1, -1, -1, -1], col: '#d97706' },
+   { name: 'B³（右三格为 1 → 向左填凹）', g: [-1, -1, 1, -1, 0, 1, -1, -1, 1], col: '#2563eb' },
+   { name: 'B⁴（下三格为 1 → 向上填凹）', g: [-1, -1, -1, -1, 0, -1, 1, 1, 1], col: '#9333ea' }
+  ];
+
+  function buildPreset(kind) {
+   const A = new Uint8Array(GW * GH);
+   const set = (r, cols) => { for (const c of cols) A[r * GW + c] = 1; };
+   if (kind === 'ppt') {
+    // Exact 26-cell shape A from Gonzalez Fig. 9.21 / PPT Slides 92-96
+    set(1, [3, 4, 5]);
+    set(2, [2, 3, 4, 5, 6]);
+    set(3, [2, 3, 4, 5]);
+    set(4, [4, 5, 7]);
+    set(5, [4, 5, 7]);
+    set(6, [4, 5, 6]);
+    set(7, [6]);
+    set(8, [6]);
+    set(9, [5, 6]);
+    set(10, [5]);
+   } else {
+    // C-shaped deep bay
+    set(2, [3, 4, 5, 6, 7]);
+    set(3, [2, 3, 7, 8]);
+    set(4, [2, 3]);
+    set(5, [2, 3]);
+    set(6, [2, 3]);
+    set(7, [2, 3]);
+    set(8, [2, 3, 7, 8]);
+    set(9, [3, 4, 5, 6, 7]);
+   }
+   return A;
+  }
+
+  let A = buildPreset('ppt');
+
+  function runDirectionSteps(srcA, dirIdx) {
+   const tpl = B_TPLS[dirIdx].g;
+   const frames = [Uint8Array.from(srcA)];
+   let cur = Uint8Array.from(srcA);
+   while (true) {
+    const next = Uint8Array.from(cur);
+    let added = 0;
+    for (let r = 0; r < GH; r++) {
+     for (let c = 0; c < GW; c++) {
+      if (cur[r * GW + c] === 1) continue;
+      let hit = true;
+      for (let dr = -1; dr <= 1 && hit; dr++) {
+       for (let dc = -1; dc <= 1; dc++) {
+        const req = tpl[(dr + 1) * 3 + (dc + 1)];
+        if (req < 0) continue;
+        const rr = r + dr, cc = c + dc;
+        const val = (rr >= 0 && rr < GH && cc >= 0 && cc < GW) ? cur[rr * GW + cc] : 0;
+        if (val !== req) { hit = false; break; }
+       }
+      }
+      if (hit) { next[r * GW + c] = 1; added++; }
+     }
+    }
+    if (!added) break;
+    frames.push(next);
+    cur = next;
+   }
+   return frames;
+  }
+
+  function computeEuclideanHull(srcA) {
+   const pts = [];
+   for (let r = 0; r < GH; r++) {
+    for (let c = 0; c < GW; c++) {
+     if (srcA[r * GW + c]) pts.push([c + 0.5, r + 0.5]);
+    }
+   }
+   if (pts.length <= 2) return pts;
+   pts.sort((a, b) => a[0] !== b[0] ? a[0] - b[0] : a[1] - b[1]);
+   const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+   const lower = [];
+   for (const p of pts) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+    lower.push(p);
+   }
+   const upper = [];
+   for (let i = pts.length - 1; i >= 0; i--) {
+    const p = pts[i];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+    upper.push(p);
+   }
+   lower.pop(); upper.pop();
+   return lower.concat(upper);
+  }
+
+  const root = mount(section,
+   `<div class="controls" style="flex-wrap:wrap;gap:10px;align-items:flex-end">` +
+   select('ch-preset', '输入图形 A', [
+    ['ppt', '课本与 PPT 经典凹陷图形 A（点击左图可增删像素）'],
+    ['cbay', '深海湾 C 形图形']
+   ], 'ppt') +
+   select('ch-dir', '当前观察的方向模板 Bⁱ', [
+    ['0', B_TPLS[0].name],
+    ['1', B_TPLS[1].name],
+    ['2', B_TPLS[2].name],
+    ['3', B_TPLS[3].name]
+   ], '0') +
+   range('ch-step', '当前方向迭代步 k', 0, 6, 1, 6) +
+   `<div style="display:flex;gap:6px;flex-wrap:wrap">` +
+   `<button id="ch-play" type="button" class="primary">▶ 自动演示生长过程</button>` +
+   `</div></div>` +
+   `<div class="image-triple">` +
+   figure('ch-dir-cv', '① 单方向迭代生长 Xₖⁱ = (Xₖ₋₁ⁱ ⊛ Bⁱ) ∪ Xₖ₋₁ⁱ', '蓝灰格为原集合 A，右上角附当前 3×3 结构元 Bⁱ；点击任意格可切换前景/背景。') +
+   figure('ch-raw-cv', '② 四方向收敛并集 C_raw = ⋃ Dⁱ（未裁剪）', '绿/橙/蓝/紫圆点标识各方向补入的像素；虚线框为 A 的最小外接矩形，框外可见 45° 过度生长格。') +
+   figure('ch-lim-cv', '③ 外接边界框限制后的凸包 C(A) 与欧氏凸包', '裁去虚线外接框以外的多余像素后，离散凸包与蓝色粗线绘出的欧氏凸多边形高度吻合。') +
+   `</div>` +
+   `<div class="result-strip" id="ch-info"></div>`
+  );
+
+  const cvDir = g(root, 'ch-dir-cv'), cvRaw = g(root, 'ch-raw-cv'), cvLim = g(root, 'ch-lim-cv');
+  const CW = GW * CELL + PAD * 2, CH = GH * CELL + PAD * 2;
+  cvDir.width = cvRaw.width = cvLim.width = CW;
+  cvDir.height = cvRaw.height = cvLim.height = CH;
+  cvDir.style.cursor = 'pointer';
+
+  let playing = false, timerId = 0;
+
+  function stopPlay() {
+   playing = false;
+   if (timerId) { clearInterval(timerId); timerId = 0; }
+   g(root, 'ch-play').textContent = '▶ 自动演示生长过程';
+  }
+
+  function getBBox(srcA) {
+   let rMin = GH, rMax = -1, cMin = GW, cMax = -1;
+   for (let r = 0; r < GH; r++) {
+    for (let c = 0; c < GW; c++) {
+     if (srcA[r * GW + c]) {
+      if (r < rMin) rMin = r;
+      if (r > rMax) rMax = r;
+      if (c < cMin) cMin = c;
+      if (c > cMax) cMax = c;
+     }
+    }
+   }
+   return rMax < 0 ? null : { rMin, rMax, cMin, cMax };
+  }
+
+  function drawGridLines(ctx, bbox) {
+   ctx.strokeStyle = '#9aa8a0';
+   ctx.lineWidth = 0.85;
+   for (let r = 0; r <= GH; r++) {
+    const y = PAD + r * CELL + 0.5;
+    ctx.beginPath(); ctx.moveTo(PAD, y); ctx.lineTo(PAD + GW * CELL, y); ctx.stroke();
+   }
+   for (let c = 0; c <= GW; c++) {
+    const x = PAD + c * CELL + 0.5;
+    ctx.beginPath(); ctx.moveTo(x, PAD); ctx.lineTo(x, PAD + GH * CELL); ctx.stroke();
+   }
+   if (bbox) {
+    ctx.save();
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = '#dc2626';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(
+     PAD + bbox.cMin * CELL,
+     PAD + bbox.rMin * CELL,
+     (bbox.cMax - bbox.cMin + 1) * CELL,
+     (bbox.rMax - bbox.rMin + 1) * CELL
+    );
+    ctx.restore();
+   }
+  }
+
+  function drawMiniSE(ctx, dirIdx) {
+   const tpl = B_TPLS[dirIdx].g, col = B_TPLS[dirIdx].col;
+   const ms = 14, ox = CW - PAD - 3 * ms - 4, oy = PAD + 4;
+   ctx.fillStyle = 'rgba(255,255,255,0.94)';
+   ctx.fillRect(ox - 3, oy - 3, 3 * ms + 6, 3 * ms + 6);
+   for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 3; c++) {
+     const v = tpl[r * 3 + c], x = ox + c * ms, y = oy + r * ms;
+     ctx.fillStyle = v === 1 ? '#bed6d0' : '#ffffff';
+     ctx.fillRect(x, y, ms, ms);
+     ctx.strokeStyle = col;
+     ctx.lineWidth = 0.9;
+     ctx.strokeRect(x, y, ms, ms);
+     if (v === -1) {
+      ctx.fillStyle = '#64748b';
+      ctx.font = '10px Segoe UI, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('×', x + ms / 2, y + ms / 2 + 0.5);
+     }
+    }
+   }
+   ctx.fillStyle = '#182825';
+   ctx.beginPath(); ctx.arc(ox + 1.5 * ms, oy + 1.5 * ms, 2.0, 0, Math.PI * 2); ctx.fill();
+  }
+
+  function render() {
+   const dirIdx = Number(value(root, 'ch-dir')) || 0;
+   const allFrames = [0, 1, 2, 3].map(i => runDirectionSteps(A, i));
+   const frames = allFrames[dirIdx];
+   const maxK = frames.length - 1;
+   const slider = g(root, 'ch-step');
+   slider.max = String(maxK);
+   const k = C.clamp(num(root, 'ch-step'), 0, maxK);
+   if (String(k) !== slider.value) { slider.value = String(k); ranges(root); }
+
+   const curX = frames[k], prevX = k > 0 ? frames[k - 1] : A;
+   const bbox = getBBox(A);
+
+   // Panel 1: Single direction growth X_k^i
+   const ctx1 = cvDir.getContext('2d');
+   ctx1.fillStyle = '#ffffff'; ctx1.fillRect(0, 0, CW, CH);
+   for (let r = 0; r < GH; r++) {
+    for (let c = 0; c < GW; c++) {
+     const idx = r * GW + c, x = PAD + c * CELL, y = PAD + r * CELL;
+     if (A[idx]) {
+      ctx1.fillStyle = '#b9cde0';
+      ctx1.fillRect(x, y, CELL, CELL);
+     } else if (curX[idx]) {
+      const isNew = !prevX[idx];
+      ctx1.fillStyle = isNew ? '#fde68a' : '#d6efe8';
+      ctx1.fillRect(x, y, CELL, CELL);
+      ctx1.fillStyle = B_TPLS[dirIdx].col;
+      ctx1.font = 'bold 11px Segoe UI, sans-serif';
+      ctx1.textAlign = 'center'; ctx1.textBaseline = 'middle';
+      ctx1.fillText(isNew ? '+' : '•', x + CELL / 2, y + CELL / 2);
+     }
+    }
+   }
+   drawGridLines(ctx1, null);
+   drawMiniSE(ctx1, dirIdx);
+
+   // Panel 2: Union of all 4 converged D^i (untrimmed)
+   const ctx2 = cvRaw.getContext('2d');
+   ctx2.fillStyle = '#ffffff'; ctx2.fillRect(0, 0, CW, CH);
+   let rawCount = 0, overCount = 0;
+   for (let r = 0; r < GH; r++) {
+    for (let c = 0; c < GW; c++) {
+     const idx = r * GW + c, x = PAD + c * CELL, y = PAD + r * CELL;
+     const inD = [0, 1, 2, 3].filter(i => allFrames[i][allFrames[i].length - 1][idx] === 1);
+     if (!inD.length) continue;
+     rawCount++;
+     const inBox = bbox && r >= bbox.rMin && r <= bbox.rMax && c >= bbox.cMin && c <= bbox.cMax;
+     if (!inBox) overCount++;
+     if (A[idx]) {
+      ctx2.fillStyle = '#b9cde0';
+      ctx2.fillRect(x, y, CELL, CELL);
+     } else {
+      ctx2.fillStyle = inBox ? '#eef7f4' : '#fee2e2';
+      ctx2.fillRect(x, y, CELL, CELL);
+      const firstDir = inD[0];
+      ctx2.fillStyle = B_TPLS[firstDir].col;
+      ctx2.beginPath();
+      ctx2.arc(x + CELL / 2, y + CELL / 2, 3.6, 0, Math.PI * 2);
+      ctx2.fill();
+     }
+    }
+   }
+   drawGridLines(ctx2, bbox);
+
+   // Panel 3: Bounding-box limited C(A) + blue Euclidean convex polygon
+   const ctx3 = cvLim.getContext('2d');
+   ctx3.fillStyle = '#ffffff'; ctx3.fillRect(0, 0, CW, CH);
+   let limCount = 0;
+   for (let r = 0; r < GH; r++) {
+    for (let c = 0; c < GW; c++) {
+     const idx = r * GW + c, x = PAD + c * CELL, y = PAD + r * CELL;
+     const inBox = bbox && r >= bbox.rMin && r <= bbox.rMax && c >= bbox.cMin && c <= bbox.cMax;
+     if (!inBox) continue;
+     const anyD = [0, 1, 2, 3].some(i => allFrames[i][allFrames[i].length - 1][idx] === 1);
+     if (!anyD) continue;
+     limCount++;
+     ctx3.fillStyle = A[idx] ? '#b9cde0' : '#d6efe8';
+     ctx3.fillRect(x, y, CELL, CELL);
+    }
+   }
+   drawGridLines(ctx3, bbox);
+
+   const hullPoly = computeEuclideanHull(A);
+   if (hullPoly.length >= 3) {
+    ctx3.strokeStyle = '#0369a1';
+    ctx3.lineWidth = 2.6;
+    ctx3.beginPath();
+    hullPoly.forEach(([hc, hr], idx) => {
+     const px = PAD + hc * CELL, py = PAD + hr * CELL;
+     if (idx === 0) ctx3.moveTo(px, py); else ctx3.lineTo(px, py);
+    });
+    ctx3.closePath();
+    ctx3.stroke();
+   }
+
+   const origCount = A.reduce((s, v) => s + v, 0);
+   const dirTotal = frames[maxK].reduce((s, v) => s + v, 0) - origCount;
+   g(root, 'ch-info').textContent =
+    `当前方向 ${B_TPLS[dirIdx].name}：第 k = ${k}/${maxK} 步（该方向收敛共补入 ${dirTotal} 格）。` +
+    `原集合 A 共 ${origCount} 格；四方向并集 ⋃ Dⁱ 共 ${rawCount} 格（其中超出红色虚线外接框的 45° 过度生长像素有 ${overCount} 格，已在 ② 中以浅红底标出）；经边界框裁剪后的形态学凸包 C(A) 共 ${limCount} 格（凸缺填补 ${limCount - origCount} 格），与 ③ 中蓝色欧氏凸包高度贴合。`;
+   finish(root, [dirIdx, k, origCount, rawCount, limCount]);
+  }
+
+  cvDir.addEventListener('click', ev => {
+   stopPlay();
+   const rect = cvDir.getBoundingClientRect();
+   const x = (ev.clientX - rect.left) * (CW / rect.width) - PAD;
+   const y = (ev.clientY - rect.top) * (CH / rect.height) - PAD;
+   const c = Math.floor(x / CELL), r = Math.floor(y / CELL);
+   if (c >= 0 && c < GW && r >= 0 && r < GH) {
+    A[r * GW + c] ^= 1;
+    g(root, 'ch-step').value = '99';
+    render();
+   }
+  });
+
+  g(root, 'ch-play').addEventListener('click', () => {
+   if (playing) { stopPlay(); return; }
+   playing = true;
+   g(root, 'ch-play').textContent = '⏸ 暂停演示';
+   let d = 0, st = 0;
+   g(root, 'ch-dir').value = '0';
+   g(root, 'ch-step').value = '0';
+   ranges(root);
+   render();
+   timerId = setInterval(() => {
+    const maxK = runDirectionSteps(A, d).length - 1;
+    if (st < maxK) {
+     st++;
+    } else if (d < 3) {
+     d++;
+     st = 0;
+     g(root, 'ch-dir').value = String(d);
+    } else {
+     stopPlay();
+     return;
+    }
+    g(root, 'ch-step').value = String(st);
+    ranges(root);
+    render();
+   }, 420);
+  });
+
+  onControls(root, ev => {
+   const tid = (ev && ev.target && ev.target.id) || '';
+   stopPlay();
+   if (tid.endsWith('ch-preset')) {
+    A = buildPreset(value(root, 'ch-preset'));
+    g(root, 'ch-dir').value = '0';
+    g(root, 'ch-step').value = '99';
+   } else if (tid.endsWith('ch-dir')) {
+    g(root, 'ch-step').value = '99';
+   }
+   render();
+  });
+  render();
+ };
+
+ // ==================== 9.6 其他形态学重建与应用（清除贴边目标 & 保形重建开运算） ====================
+ initializers['morph-recon-apps-lab'] = async section => {
+  const W = 160, H = 108, SCALE = 2;
+
+  function makeHelpers(buf) {
+   const fillDisk = (cx, cy, r, v = 1) => {
+    const x0 = Math.max(0, Math.floor(cx - r - 1)), x1 = Math.min(W - 1, Math.ceil(cx + r + 1));
+    const y0 = Math.max(0, Math.floor(cy - r - 1)), y1 = Math.min(H - 1, Math.ceil(cy + r + 1));
+    for (let y = y0; y <= y1; y++) {
+     for (let x = x0; x <= x1; x++) {
+      if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r) buf[y * W + x] = v;
+     }
+    }
+   };
+   const fillRect = (x0, y0, x1, y1, v = 1) => {
+    for (let y = Math.max(0, y0); y <= Math.min(H - 1, y1); y++) {
+     for (let x = Math.max(0, x0); x <= Math.min(W - 1, x1); x++) buf[y * W + x] = v;
+    }
+   };
+   const fillPoly = (poly, v = 1) => {
+    let minX = W - 1, maxX = 0, minY = H - 1, maxY = 0;
+    for (const [px, py] of poly) {
+     if (px < minX) minX = px; if (px > maxX) maxX = px;
+     if (py < minY) minY = py; if (py > maxY) maxY = py;
+    }
+    minX = Math.max(0, Math.floor(minX)); maxX = Math.min(W - 1, Math.ceil(maxX));
+    minY = Math.max(0, Math.floor(minY)); maxY = Math.min(H - 1, Math.ceil(maxY));
+    for (let y = minY; y <= maxY; y++) {
+     for (let x = minX; x <= maxX; x++) {
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+       const xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
+       if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi + 1e-12) + xi)) inside = !inside;
+      }
+      if (inside) buf[y * W + x] = v;
+     }
+    }
+   };
+   const fillStar = (cx, cy, rOut, rIn, nPts = 5) => {
+    const pts = [];
+    for (let k = 0; k < nPts * 2; k++) {
+     const ang = -Math.PI / 2 + (k * Math.PI) / nPts;
+     const rad = (k % 2 === 0) ? rOut : rIn;
+     pts.push([cx + rad * Math.cos(ang), cy + rad * Math.sin(ang)]);
+    }
+    fillPoly(pts, 1);
+   };
+   const fillCapsule = (x0, y0, x1, y1, r) => {
+    const minX = Math.max(0, Math.floor(Math.min(x0, x1) - r - 1)), maxX = Math.min(W - 1, Math.ceil(Math.max(x0, x1) + r + 1));
+    const minY = Math.max(0, Math.floor(Math.min(y0, y1) - r - 1)), maxY = Math.min(H - 1, Math.ceil(Math.max(y0, y1) + r + 1));
+    const vx = x1 - x0, vy = y1 - y0, len2 = vx * vx + vy * vy || 1;
+    for (let y = minY; y <= maxY; y++) {
+     for (let x = minX; x <= maxX; x++) {
+      const t = C.clamp(((x - x0) * vx + (y - y0) * vy) / len2, 0, 1);
+      const dx = x - (x0 + t * vx), dy = y - (y0 + t * vy);
+      if (dx * dx + dy * dy <= r * r) buf[y * W + x] = 1;
+     }
+    }
+   };
+   return { fillDisk, fillRect, fillPoly, fillStar, fillCapsule };
+  }
+
+  function erodeDisk(src, rad) {
+   const out = new Uint8Array(W * H), offs = [];
+   for (let dy = -rad; dy <= rad; dy++) {
+    for (let dx = -rad; dx <= rad; dx++) if (dx * dx + dy * dy <= rad * rad) offs.push([dx, dy]);
+   }
+   for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+     if (!src[y * W + x]) continue;
+     let ok = 1;
+     for (let i = 0; i < offs.length; i++) {
+      const nx = x + offs[i][0], ny = y + offs[i][1];
+      if (nx < 0 || nx >= W || ny < 0 || ny >= H || !src[ny * W + nx]) { ok = 0; break; }
+     }
+     out[y * W + x] = ok;
+    }
+   }
+   return out;
+  }
+
+  function dilateDisk(src, rad) {
+   const out = new Uint8Array(W * H), offs = [];
+   for (let dy = -rad; dy <= rad; dy++) {
+    for (let dx = -rad; dx <= rad; dx++) if (dx * dx + dy * dy <= rad * rad) offs.push([dx, dy]);
+   }
+   for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+     if (!src[y * W + x]) continue;
+     for (let i = 0; i < offs.length; i++) {
+      const nx = x + offs[i][0], ny = y + offs[i][1];
+      if (nx >= 0 && nx < W && ny >= 0 && ny < H) out[ny * W + nx] = 1;
+     }
+    }
+   }
+   return out;
+  }
+
+  function computeGeodesicDist8(marker, mask) {
+   const dist = new Int32Array(W * H).fill(-1);
+   const q = new Int32Array(W * H);
+   let head = 0, tail = 0, maxStep = 0;
+   for (let i = 0; i < W * H; i++) {
+    if (marker[i] && mask[i]) { dist[i] = 0; q[tail++] = i; }
+   }
+   while (head < tail) {
+    const idx = q[head++], d = dist[idx];
+    if (d > maxStep) maxStep = d;
+    const x = idx % W, y = (idx - x) / W;
+    for (let dy = -1; dy <= 1; dy++) {
+     for (let dx = -1; dx <= 1; dx++) {
+      if (dx === 0 && dy === 0) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx >= 0 && nx < W && ny >= 0 && ny < H) {
+       const ni = ny * W + nx;
+       if (mask[ni] && dist[ni] === -1) { dist[ni] = d + 1; q[tail++] = ni; }
+      }
+     }
+    }
+   }
+   return { dist, maxStep };
+  }
+
+  function buildAppData(mode) {
+   const I = new Uint8Array(W * H), h = makeHelpers(I);
+   if (mode === 'border') {
+    h.fillStar(48, 42, 18, 8, 5);
+    h.fillCapsule(88, 28, 114, 44, 8.5);
+    h.fillRect(32, 74, 62, 86, 1); h.fillRect(32, 66, 44, 86, 1);
+    h.fillDisk(106, 78, 13.5, 1); h.fillDisk(106, 78, 5.2, 0);
+    h.fillCapsule(130, 48, 138, 72, 7.2);
+    h.fillDisk(62, -2, 15, 1);
+    h.fillCapsule(-4, 48, 15, 62, 9.5);
+    h.fillPoly([[76, 108], [86, 86], [104, 92], [112, 108]], 1);
+    h.fillDisk(162, 30, 16, 1);
+
+    const F = new Uint8Array(W * H);
+    for (let x = 0; x < W; x++) { F[x] = I[x]; F[(H - 1) * W + x] = I[(H - 1) * W + x]; }
+    for (let y = 0; y < H; y++) { F[y * W] = I[y * W]; F[y * W + (W - 1)] = I[y * W + (W - 1)]; }
+    const { dist, maxStep } = computeGeodesicDist8(F, I);
+    return { I, F, dist, maxStep, stdOpen: null };
+   }
+
+   const R_SE = 6;
+   h.fillStar(46, 54, 33, 14.2, 5);
+   h.fillRect(94, 22, 144, 37, 1);
+   h.fillRect(111, 22, 127, 88, 1);
+   h.fillPoly([[94, 22], [87, 30], [94, 37]], 1);
+   h.fillPoly([[144, 22], [151, 30], [144, 37]], 1);
+   h.fillDisk(16, 20, 3.6, 1);
+   h.fillDisk(82, 17, 3.2, 1);
+   h.fillDisk(84, 62, 4.0, 1);
+   h.fillDisk(146, 66, 3.8, 1);
+   h.fillDisk(22, 92, 3.4, 1);
+   h.fillDisk(92, 93, 3.5, 1);
+   h.fillCapsule(68, 82, 86, 94, 2.2);
+   h.fillCapsule(134, 82, 150, 94, 2.4);
+   h.fillCapsule(10, 52, 20, 68, 2.0);
+
+   const F = erodeDisk(I, R_SE);
+   const stdOpen = dilateDisk(F, R_SE);
+   const { dist, maxStep } = computeGeodesicDist8(F, I);
+   return { I, F, dist, maxStep, stdOpen };
+  }
+
+  const root = mount(section,
+   `<div class="controls" style="flex-wrap:wrap;gap:10px;align-items:flex-end">` +
+   select('mra-mode', '形态学重建应用', [
+    ['border', '应用 ①：清除接触边界的残缺目标（I − R_I^D(F)）'],
+    ['openrec', '应用 ②：保形重建开运算（R_I^D(I ⊖ nB) 对比常规开运算）']
+   ], 'border') +
+   range('mra-step', '测地膨胀轮数 k', 0, 40, 1, 0) +
+   `<div style="display:flex;gap:6px;flex-wrap:wrap">` +
+   `<button id="mra-play" type="button" class="primary">▶ 重新播放生长动画</button>` +
+   `<button id="mra-end" type="button">直达收敛终态</button>` +
+   `</div></div>` +
+   `<div class="image-triple">` +
+   figure('mra-c1', '① 原图掩膜 I 与起始标记种子 F', '') +
+   figure('mra-c2', '② 掩膜内的测地膨胀过程', '') +
+   figure('mra-c3', '③ 重建输出结果', '') +
+   `</div>` +
+   `<div class="result-strip" id="mra-info"></div>`
+  );
+
+  const cv1 = g(root, 'mra-c1'), cv2 = g(root, 'mra-c2'), cv3 = g(root, 'mra-c3');
+  for (const cv of [cv1, cv2, cv3]) { cv.width = W * SCALE; cv.height = H * SCALE; }
+  const fig1 = cv1.closest('figure'), fig2 = cv2.closest('figure'), fig3 = cv3.closest('figure');
+  const setFigText = (fig, title, cap) => {
+   const lbl = fig.querySelector('.figure-label'), fc = fig.querySelector('figcaption');
+   if (lbl) lbl.textContent = title;
+   if (fc) fc.textContent = cap;
+  };
+
+  let curMode = '', appData = null, playing = false, rafId = 0, lastTs = 0, kFloat = 0;
+
+  function drawBuf(cv, rgb) {
+   const ctx = cv.getContext('2d'), im = ctx.createImageData(W * SCALE, H * SCALE), d = im.data;
+   for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+     const si = (y * W + x) * 3, r = rgb[si], gg = rgb[si + 1], b = rgb[si + 2];
+     for (let dy = 0; dy < SCALE; dy++) {
+      for (let dx = 0; dx < SCALE; dx++) {
+       const di = ((y * SCALE + dy) * (W * SCALE) + (x * SCALE + dx)) * 4;
+       d[di] = r; d[di + 1] = gg; d[di + 2] = b; d[di + 3] = 255;
+      }
+     }
+    }
+   }
+   ctx.putImageData(im, 0, 0);
+  }
+
+  function render() {
+   const k = num(root, 'mra-step');
+   const { I, F, dist, maxStep } = appData;
+   const b1 = new Uint8Array(W * H * 3), b2 = new Uint8Array(W * H * 3), b3 = new Uint8Array(W * H * 3);
+
+   if (curMode === 'border') {
+    setFigText(fig1, '① 原图 I 与四边框前景种子 F', '白色为全部前景目标；亮橙红标出位于四条外边框上的前景像素 F (k = 0)。');
+    setFigText(fig2, `② 掩膜 I 内的测地膨胀 D_I^(${k})(F)`, '橙红水流沿接触边界的目标内部逐步蔓延，中央不挨边框的完整目标绝不会被波及。');
+    setFigText(fig3, `③ 作差清除结果 I − D_I^(${k})(F)`, '从原图 I 中减去已被橙红标记的像素；收敛后 4 个贴边残缺目标整块清除，5 个完整目标毫发无损。');
+
+    let removedCnt = 0;
+    for (let i = 0; i < W * H; i++) {
+     const o = i * 3;
+     if (!I[i]) {
+      b1[o] = b2[o] = b3[o] = 18; b1[o + 1] = b2[o + 1] = b3[o + 1] = 25; b1[o + 2] = b2[o + 2] = b3[o + 2] = 23;
+     } else {
+      if (F[i]) { b1[o] = 239; b1[o + 1] = 68; b1[o + 2] = 68; }
+      else { b1[o] = 242; b1[o + 1] = 247; b1[o + 2] = 244; }
+
+      const reached = dist[i] >= 0 && dist[i] <= k;
+      if (reached) {
+       removedCnt++;
+       const isFront = dist[i] === k && k < maxStep;
+       b2[o] = isFront ? 253 : 235; b2[o + 1] = isFront ? 186 : 72; b2[o + 2] = isFront ? 64 : 62;
+       b3[o] = 18; b3[o + 1] = 25; b3[o + 2] = 23;
+      } else {
+       b2[o] = 242; b2[o + 1] = 247; b2[o + 2] = 244;
+       b3[o] = 242; b3[o + 1] = 247; b3[o + 2] = 244;
+      }
+     }
+    }
+    g(root, 'mra-info').textContent =
+     `清除贴边残缺目标（当前步数 k = ${k} / ${maxStep}）：已顺着前景掩膜 I 追踪并剥除贴边像素 ${removedCnt} 个。` +
+     (k >= maxStep ? ' 已达收敛终态 R_I^D(F)：4 个接触画框边界的半截目标全部剔除，画面中央 5 个完整目标（含五角星与圆环）100% 原样保留。' : ' 测地膨胀正在贴边目标内部推进……');
+   } else {
+    setFigText(fig1, '① 含碎屑原图 I 与腐蚀种子 F = I ⊖ nB', '圆盘腐蚀彻底抹空散落细碎杂物，在大五角星与 T 字内部留下翠绿色幸存内核种子 F。');
+    setFigText(fig2, '② 对照：常规开运算 (I ⊖ nB) ⊕ nB', '普通圆盘膨胀虽不会让碎屑再生，但把五角星的 5 个锐利尖角与 T 字直角全部削钝（亮粉红标示丢失的尖角像素）！');
+    setFigText(fig3, `③ 保形重建开运算 D_I^(${k})(F) → R_I^D(F)`, '以腐蚀内核 F 为起点、原图 I 为掩膜护栏做测地膨胀：生长波一路填回全部锐利尖角，碎屑因无种子永久消失！');
+
+    const stdOpen = appData.stdOpen;
+    let lostByStd = 0, grownCnt = 0, targetCnt = 0;
+    for (let i = 0; i < W * H; i++) {
+     const o = i * 3;
+     if (dist[i] >= 0) targetCnt++;
+     if (!I[i]) {
+      b1[o] = b2[o] = b3[o] = 18; b1[o + 1] = b2[o + 1] = b3[o + 1] = 25; b1[o + 2] = b2[o + 2] = b3[o + 2] = 23;
+     } else {
+      if (F[i]) { b1[o] = 16; b1[o + 1] = 185; b1[o + 2] = 129; }
+      else { b1[o] = 232; b1[o + 1] = 239; b1[o + 2] = 235; }
+
+      if (stdOpen[i]) {
+       b2[o] = 242; b2[o + 1] = 247; b2[o + 2] = 244;
+      } else if (dist[i] >= 0) {
+       lostByStd++;
+       b2[o] = 255; b2[o + 1] = 92; b2[o + 2] = 147;
+      } else {
+       b2[o] = 44; b2[o + 1] = 54; b2[o + 2] = 50;
+      }
+
+      const reached = dist[i] >= 0 && dist[i] <= k;
+      if (reached) {
+       grownCnt++;
+       const isFront = dist[i] === k && k < maxStep;
+       if (isFront) { b3[o] = 251; b3[o + 1] = 191; b3[o + 2] = 36; }
+       else { b3[o] = 242; b3[o + 1] = 247; b3[o + 2] = 244; }
+      } else if (dist[i] >= 0) {
+       b3[o] = 48; b3[o + 1] = 78; b3[o + 2] = 70;
+      } else {
+       b3[o] = 18; b3[o + 1] = 25; b3[o + 2] = 23;
+      }
+     }
+    }
+    g(root, 'mra-info').textContent =
+     `保形重建开运算（当前步数 k = ${k} / ${maxStep}）：常规开运算削丢了主目标尖角共 ${lostByStd} 个像素（中图亮粉红处）；` +
+     `而测地膨胀沿原图掩膜生长已恢复 ${grownCnt} / ${targetCnt} 个主目标像素` +
+     (k >= maxStep ? ' —— 已收敛至 R_I^D(I ⊖ nB)：细碎杂物清零，五角星尖角与 T 字棱角一像素不差地完全重建！' : '……');
+   }
+
+   drawBuf(cv1, b1);
+   drawBuf(cv2, b2);
+   drawBuf(cv3, b3);
+   root.dataset.ready = 'true';
+  }
+
+  function stopAnim() {
+   playing = false;
+   if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+   g(root, 'mra-play').textContent = '▶ 重新播放生长动画';
+  }
+
+  function animStep(ts) {
+   if (!playing) return;
+   if (!lastTs) lastTs = ts;
+   const dt = Math.min(80, ts - lastTs);
+   lastTs = ts;
+   const speed = Math.max(14, appData.maxStep * 0.62);
+   kFloat += (dt / 1000) * speed;
+   const slider = g(root, 'mra-step');
+   if (kFloat >= appData.maxStep) {
+    slider.value = String(appData.maxStep);
+    ranges(root);
+    stopAnim();
+    render();
+    return;
+   }
+   slider.value = String(Math.floor(kFloat));
+   ranges(root);
+   render();
+   rafId = requestAnimationFrame(animStep);
+  }
+
+  function startAutoPlay() {
+   stopAnim();
+   kFloat = 0;
+   g(root, 'mra-step').value = '0';
+   ranges(root);
+   render();
+   playing = true;
+   lastTs = 0;
+   g(root, 'mra-play').textContent = '⏸ 暂停动画';
+   rafId = requestAnimationFrame(animStep);
+  }
+
+  function switchMode(autoAnim) {
+   curMode = value(root, 'mra-mode');
+   appData = buildAppData(curMode);
+   const slider = g(root, 'mra-step');
+   slider.max = String(appData.maxStep);
+   if (autoAnim) {
+    startAutoPlay();
+   } else {
+    slider.value = String(appData.maxStep);
+    ranges(root);
+    render();
+   }
+  }
+
+  g(root, 'mra-play').addEventListener('click', () => {
+   if (playing) { stopAnim(); return; }
+   startAutoPlay();
+  });
+  g(root, 'mra-end').addEventListener('click', () => {
+   stopAnim();
+   g(root, 'mra-step').value = String(appData.maxStep);
+   ranges(root);
+   render();
+  });
+
+  onControls(root, ev => {
+   const tid = (ev && ev.target && ev.target.id) || '';
+   if (tid.endsWith('mra-mode')) {
+    switchMode(true);
+   } else {
+    stopAnim();
+    render();
+   }
+  });
+
+  switchMode(true);
+ };
 };
 })();
