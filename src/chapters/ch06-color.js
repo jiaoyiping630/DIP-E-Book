@@ -80,6 +80,13 @@ ${formula('b-rayleigh-eq',H`I_s \propto \frac{1}{\lambda^4}\qquad\left(I = I_0\,
 <p data-block-id="b-3c767974aea44a98">奇妙的是，自然界的光谱明明有无穷多个连续波长，为什么手机屏幕和相机只需要<strong>红（R）、绿（G）、蓝（B）三个通道</strong>就能重现万紫千红的世界？秘密在于人眼视网膜的生理构造：除了负责暗光黑白视觉的<strong>视杆细胞（Rods）</strong>外，负责彩色视觉的<strong>视锥细胞（Cones）只有对短波（Blue，峰值约 $445\text{ nm}$）、中波（Green，峰值约 $535\text{ nm}$）、长波（Red，峰值约 $575\text{ nm}$）敏感的三种类型</strong>。尤其关键的是，<strong>每种视锥细胞并不是只对某一个单一波长有反应，而是各自覆盖一段宽阔且彼此大幅重叠的波长范围</strong>（如下图所示）：例如一束 $580\text{ nm}$ 的物理单色黄光射入眼睛时，会同时强烈激活绿敏和红敏两类视锥细胞；而显示器根本无需发出 $580\text{ nm}$ 的光，只需同时点亮红、绿两颗像素灯珠，只要叠加后在三类视锥细胞上激发出的响应总量与物理黄光一致，大脑就会感知到一模一样的黄色（这种“不同物理光谱产生相同色彩感知”的现象称为<strong>同色异谱</strong>）：</p>
 ${cf('b-cone-absorption-fig','cone-absorption','人眼蓝（445 nm）、绿（535 nm）、红（575 nm）三类视锥细胞的相对光吸收率随波长的分布曲线：三者响应范围宽阔且彼此大幅重叠')}
 ${lab('cone-response-lab','视锥细胞的颜色感知','对比“580 nm 单一波长物理黄光”与“屏幕红光 + 绿光叠加”在三条视锥曲线上的采样及 [蓝, 绿, 红] 细胞总激活量；也可切换为单色光模式调节波长 λ（400–700 nm）观察连续响应变化。')}
+${disclosure('扩展阅读：色觉异常与“超色觉者”',H`
+<p data-block-id="b-ch6-cvd-p1">上方视锥吸收曲线解释了拥有蓝（S）、绿（M）、红（L）三类视锥细胞的<strong>常规三色视（Trichromacy）</strong>。如果个体的视锥细胞种类<strong>少于三种（或响应峰值波长发生偏移重叠）</strong>，或者<strong>多于三种</strong>，色彩感知也会随之改变：</p>
+<ul data-block-id="b-ch6-cvd-list">
+  <li><strong>色觉异常（Color Vision Deficiency, CVD）</strong>：编码长波（L）与中波（M）视蛋白的基因紧挨着位于 X 染色体上，在减数分裂重组时容易发生缺失或杂合（男性发生率约 $8\%$，女性约 $0.5\%$）。若 L 与 M 两条响应曲线的峰值大幅靠拢，称为<strong>异常三色视</strong>（对红绿波段差异的分辨力下降）；若完全缺失其中一类视锥，三维色彩空间便退化为二维平面，称为<strong>二色视</strong>，原本依赖 L 与 M 差值区分的红色与绿色会激发几乎相同的神经响应。这也给图像处理与科学可视化带来一条重要准则：<strong>制作伪彩色图与分类标注时应避免仅靠“红–绿对比”区分关键信息</strong>，宜优先选用兼顾蓝–黄对比与单调明度梯度的色表（如 <code>viridis</code>、<code>cividis</code>）。</li>
+  <li><strong>四色视与“超色觉者（Tetrachromacy）”</strong>：自然界中的许多鸟类、蜜蜂与浅水鱼类天生拥有四种视锥细胞（可延伸至紫外波段）。而在人类女性中，因为拥有两条 X 染色体，若一条携带标准视蛋白基因、另一条恰好携带峰值波长偏移的变异视蛋白基因，视网膜上就可能同时表达出<strong>四种不同响应峰的视锥细胞</strong>（在绿敏 $535\text{ nm}$ 与红敏 $575\text{ nm}$ 之间多出第 4 类微调视锥）。剑桥大学 Jordan 与 Mollon 团队通过严格的三光束同色异谱测试证实，极少数<strong>功能性四色视者（俗称“超色觉者”）</strong>在神经层面真正激活了第四个色彩维度：在普通人和常规 RGB 三原色屏幕上看起来毫无二致的混合黄橙色，在她们眼中却能清晰分辨出细微色差——换言之，针对三色视者设计的 RGB 显示器无法完整覆盖她们的第四维色觉。（参考：Jordan, G., Deeb, S. S., Bosten, J. M., &amp; Mollon, J. D. (2010). The dimensionality of color vision in carriers of anomalous trichromacy. <em>Journal of Vision</em>, 10(8):12, 1–19.）</li>
+</ul>
+`,'b-ch6-cvd-tetrachromat-disc')}
 
 <h2 data-block-id="b-d6d8282a8d834f7b">2. 发光屏幕的 RGB 加色混合 vs. 滤光片与印刷油墨的 CMY/CMYK 减色混合</h2>
 <p data-block-id="b-rgb-explain">对于显示器、投影仪等<strong>自发光设备</strong>，屏幕底色是漆黑无光的 $(0,0,0)$，往上点亮红（R）、绿（G）、蓝（B）三原色灯珠是在做<strong>加色混合（Additive Color Mixing）</strong>，越加越亮：<strong>红光 + 绿光 = 黄光，绿光 + 蓝光 = 青光（Cyan），蓝光 + 红光 = 品红光（Magenta）</strong>，三光等量满额叠加 $(1,1,1)$ 就合成纯白。</p>
@@ -178,7 +185,7 @@ ${cf('b-108a4c1ea766488b','C6-059-00','CIELAB（L*a*b*）三维色彩空间示�
 <li data-block-id="b-lab-axes"><strong>三个正交坐标的视觉意义</strong>：$L^*\in[0, 100]$ 表示符合人眼非线性亮暗响应的<strong>感知明度（Lightness）</strong>；$a^*$ 表示从<strong>绿（负）到红（正）</strong>的对立色轴；$b^*$ 表示从<strong>蓝（负）到黄（正）</strong>的对立色轴。</li>
 <li data-block-id="b-lab-uniform"><strong>核心优势（感知均匀性与色差公式 $\Delta E^*_{ab}$）</strong>：CIELAB 的设计目标是让<strong>空间中任意位置、任意方向上相等的几何欧氏距离 $\Delta E^*_{ab}=\sqrt{(\Delta L^*)^2+(\Delta a^*)^2+(\Delta b^*)^2}$，对应人眼近似相等的颜色差异感受</strong>。在下方测试中对比两组颜色对的 RGB 欧氏距离与 CIELAB 欧氏距离，即可直观体会什么是“感知均匀性”：</li>
 </ul>
-${lab('cielab-uniformity-lab','感知均匀性测试：对比颜色对在 RGB 与 CIELAB 空间中的欧氏距离','默认展示两组 RGB 欧氏距离完全相同（ΔRGB = 50.0）的颜色对：观察哪一组人眼看几乎没变、哪一组色差显著，并对照它们各自的 CIELAB 距离 ΔE*ab；也可切换预设或点击色块自由选色测试。')}
+${lab('cielab-uniformity-lab','感知均匀性测试：对比颜色对在 RGB 与 CIELAB 空间中的欧氏距离','默认展示两组 RGB 欧氏距离完全相同（ΔRGB = 50.0）的颜色对：观察哪一组人眼看几乎没变、哪一组色差显著，并对照它们各自的 CIELAB 距离 ΔE*ab；也可切换其他预设案例对比。')}
 ${codeExample('b-batch-lab-code', {
   kind: 'library',
   title: 'MATLAB 在 CIELAB 空间计算色差或单独提升感知明度 L*',
@@ -195,13 +202,26 @@ J = min(1, max(0, lab2rgb(Lab)));
 imshowpair(I, J, 'montage'); title('原图 vs. CIELAB 明度提升结果');`
   }
 })}
+${disclosure('为什么CIELAB采用“红-绿”、“黄-蓝”轴？',H`
+<p data-block-id="b-ch6-opponent-p1">细心的读者可能会好奇：6.1 节明明讲过人眼视网膜只有红敏（L）、绿敏（M）、蓝敏（S）三种视锥细胞（Young–Helmholtz 三原色理论），为什么到了 CIELAB 空间，色度平面却变成了<strong>“红–绿（$a^*$）”与“黄–蓝（$b^*$）”两条正交对立轴</strong>？这并非人为拼凑的数学巧合，而是直接根植于人类视觉通路的<strong>拮抗过程理论（Opponent-Process Theory）</strong>。早在 1878 年，德国生理学家 Ewald Hering 就从视觉体验中发现了一个耐人寻味的现象：人类可以轻易感知到“偏黄的红（橙）”“偏蓝的绿（青）”，却<strong>从来没有人见过所谓“偏绿的红”或“偏蓝的黄”</strong>；而且长时间注视红色后移开视线会看到绿色的负后像，注视黄色则会看到蓝色负后像——这表明红与绿、黄与蓝在神经层面是成对互斥的。</p>
+<p data-block-id="b-ch6-opponent-p2">20 世纪中叶的定量心理物理学与灵长类单细胞电生理实验最终将“三原色”与“四色拮抗”统一为精巧的<strong>视觉两阶段编码模型</strong>：第一阶段由视网膜视锥细胞按 $(L, M, S)$ 三通道吸收光子；紧接着在视网膜双极细胞、神经节细胞通往丘脑<strong>外侧膝状体（LGN）</strong>的第二阶段，神经元立刻对三类视锥信号做线性加减重组，转化为三条近乎正交的信号通路：</p>
+<ul data-block-id="b-ch6-opponent-list">
+  <li><strong>明暗无彩色通道（$L + M$）</strong>：汇总长波与中波视锥的总响应，编码整体明暗细节（对应 CIELAB 的 <strong>$L^*$ 轴</strong>）；</li>
+  <li><strong>红–绿拮抗通道（$L - M$）</strong>：对长波与中波视锥做差分——红光使该类神经元兴奋（放电频率升高）、绿光使其抑制（放电频率低于基线），同一神经元不可能既兴奋又抑制，因而不存在“红绿共存色”（对应 CIELAB 的 <strong>$a^*$ 轴</strong>）；</li>
+  <li><strong>黄–蓝拮抗通道（$(L + M) - S$）</strong>：将长、中波视锥之和（黄光激活）与短波蓝敏视锥做差分，形成黄与蓝的正负拮抗（对应 CIELAB 的 <strong>$b^*$ 轴</strong>）。</li>
+</ul>
+<p data-block-id="b-ch6-opponent-refs">从信息论角度看，6.1 节展示过 $L$ 与 $M$ 视锥的光谱吸收曲线大幅重叠（原始通道相关系数高达 $0.85$ 以上）；通过 $(L+M)$ 与 $(L-M)$ 的正交加减变换，视觉神经系统在把图像送入大脑皮层之前就完成了<strong>统计去相关（近似主成分变换）</strong>，用有限的视神经带宽高效传输色彩信息。延伸参考文献：<br>
+1. Hurvich, L. M., &amp; Jameson, D. (1957). An opponent-process theory of color vision. <em>Psychological Review</em>, 64(6), 384–404.（以定量色相抵消实验奠定现代拮抗色视觉模型）<br>
+2. De Valois, R. L., Abramov, I., &amp; Jacobs, G. H. (1966). Analysis of response patterns of LGN cells. <em>Journal of the Optical Society of America</em>, 56(7), 966–977.（首次在灵长类外侧膝状体 LGN 记录到红–绿、黄–蓝光谱拮抗神经元电信号）<br>
+3. Wandell, B. A. (1995). <em>Foundations of Vision</em>. Sinauer Associates.（视觉科学经典专著，第 4、9 章系统论述视锥采样至拮抗通道的神经编码与去相关原理）</p>
+`,'b-ch6-opponent-vision-disc')}
 `));
 
 cp('6','3','color-space','彩色图像处理的通道策略','分通道处理与 V 通道处理的异同 · 模糊、锐化、线性提亮与直方图均衡化对比',reading(H`
 <h2 data-block-id="b-7347475d7a7844e9">揭晓本章开篇悬念：RGB 三通道分别处理 vs. 仅对亮度 V 通道处理</h2>
 <p data-block-id="rev-20261108-color-space-start">现在我们正式回答 6.1 节开篇留下的挑战问题：<strong>把前三章学过的灰度图像处理操作搬到彩色图像上，“对 R、G、B 三个通道分别独立做三次”与“转到 HSV 空间只对明度 V 通道做一次（保持 H、S 不变）”，结果究竟差多少？</strong></p>
 <p data-block-id="b-5518c8469f7c479c">不妨拿四类最典型的操作——<strong>均值模糊（平滑）、拉普拉斯锐化、线性提亮（数值 $\times 1.3$）与直方图均衡化</strong>——放在同一幅彩色油画上逐一检验。先在下方实验中依次切换这四项实验，观察中间“RGB 三通道分别处理”与右侧“仅对 HSV 的 V 通道处理”在哪些实验里几乎一模一样，又在哪一项实验里分道扬镳：</p>
-${lab('color-processing-lab','四类经典运算对比：RGB 逐通道处理 vs. 仅对 HSV 的 V 通道处理','依次切换“均值模糊”、“拉普拉斯锐化”、“数值 × 1.3”与“直方图均衡化”四项实验，对比中间与右侧两幅结果图的色彩差异及底部平均像素差统计。')}
+${lab('color-processing-lab','RGB逐通道处理 vs. 仅对HSV的V通道处理','依次尝试不同的处理算法，比较两套方案的差异。')}
 <p data-block-id="b-eefd2be230aa4155">实验结果揭示了一条极其清晰的规律——<strong>在绝大多数常规线性增强中，逐通道处理与 V 通道处理的视觉差异微乎其微，唯独“直方图均衡化”是个巨大的例外！</strong>我们可以逐一拆解背后的数学原因：</p>
 <ul>
 <li data-block-id="b-color-proc-linear"><strong>均值模糊、拉普拉斯锐化与数值 $\times 1.3$ 为何高度接近？</strong>在 HSV 模型中，$[R,G,B]$ 与明度 $V$ 满足正齐次比例关系：只要未触及 $255$ 溢出截断，将三通道同时乘以 $1.3$ 与仅将 $V$ 乘以 $1.3$ <strong>在数学上完全等价</strong>（$R:G:B$ 比值丝毫未变）；同样，对 R、G、B 套用<strong>完全相同的线性空间平滑核或拉普拉斯锐化核</strong>时，邻域加权规则一致，除极少数高对比度色块交界或超界截断像素外，局部通道比例大体得以保持，肉眼几乎看不出区别。</li>
@@ -298,12 +318,14 @@ print("White-Patch RGB gains:", np.round((1.0 / wp).ravel(), 3))`
 `));
 
 cp('6','4','pseudocolor','伪彩色与结果叠加','灰度切片与离散标签着色 · 连续色表查表映射 · 半透明热力图叠加',reading(H`
-<p data-block-id="b-41f0a4e9a673420b">本章前面讨论的都是生来就有三个通道的真彩色照片；可在医学 CT/X 光、红外热成像、气象雷达反射率、行李安检以及深度学习病灶预测中，传感器或模型输出的原本只是一张<strong>单通道标量灰度图</strong>。为什么要特意把一张黑白灰度图涂成五颜六色？从人眼视觉特性来看：<strong>面对黑白灰阶时，人眼同时只能分辨出约二十几种灰度层次；而一旦换成不同色相与亮度的组合，人眼却能轻松辨别成千上万种细微差异！</strong></p>
+<p data-block-id="b-41f0a4e9a673420b">本章前面讨论的都是生来就有三个通道的真彩色照片；可在医学 CT/X 光、红外热成像、气象雷达反射率、行李安检以及深度学习病灶预测中，传感器或模型输出的原本只是一张<strong>单通道标量灰度图</strong>。为什么要特意把一张黑白灰度图涂成五颜六色？从人眼视觉特性来看：<strong>面对黑白灰阶时，人眼同时只能分辨出约二十几种灰度层次；而一旦换成不同色相与亮度的组合，人眼却能轻松辨别成千上万种细微差异！</strong>不妨先在下方方格中测测自己的眼力：</p>
+${lab('gray-vs-lut-grid-lab','眼力小测试：你能从左图数出几种不同的灰？','切换 4×4、6×6 或 8×8 网格（各格填有相同或细微不同的灰度值），先凭肉眼分辨左图有几种灰、哪些格子灰度相同，再对照右侧经随机但固定的 256 色查找表（LUT）着色后的结果（点击任一格可高亮所有同灰度格子）。')}
 <p data-block-id="b-eda6e3896aea4d0f">这种按照预设规则把单通道标量值映射为彩色 RGB 显示以便人类观察解释的技术，就叫做<strong>伪彩色（Pseudocolor，或假彩色）图像处理</strong>。注意它并没有凭空增加新的物理测量通道，只是给原有的标量数据换上了一件更醒目的“彩色外衣”。根据任务不同，主要有两类着色方式：</p>
 <ul>
 <li data-block-id="b-pseudo-slice"><strong>灰度切片 / 离散标签着色（Intensity Slicing & Label Coloring）</strong>：把灰度范围切成有限几档，每档涂一种醒目纯色（例如把降雨量分成蓝、黄、橙、红四级预警区）；或者在二值连通分量标记（如 <code>bwlabel</code> + <code>label2rgb</code>）后给第 1、2、3 号独立细胞涂上互不相同的区分色——此时颜色只用来区分不同区域或档位，3 号物体的颜色并不比 2 号物体“数值更大”。</li>
-<li data-block-id="b-pseudo-cont"><strong>连续色表映射（Colormap Lookup）</strong>：用一张 $256\times 3$ 的平滑渐变颜色查找表（如 MATLAB 默认的 <code>parula</code>、科学可视化推崇的感知均匀色表 <code>viridis</code>，或自定义冷暖色表），让灰度 <code>0~255</code> 逐级查表变成连续过渡的色彩，最适合展示平滑变化的温度场或肿瘤概率场。</li>
+<li data-block-id="b-pseudo-cont"><strong>连续色表映射（Colormap Lookup）</strong>：用一张 $256\times 3$ 的平滑渐变颜色查找表（如 MATLAB 默认的 <code>parula</code>、科学可视化推崇的感知均匀色表 <code>viridis</code>，或自定义冷暖色表），让灰度 <code>0~255</code> 逐级查表变成连续过渡的色彩，最适合展示平滑变化的温度场或肿瘤概率场（下图汇总了 MATLAB 与 Python 中常用的代表性色表）。</li>
 </ul>
+${cf('b-ch6-cmaps-fig','ch6-common-colormaps','MATLAB 与 Python（Matplotlib）常用伪彩色查找表（Colormap）色标对比：左列为亮度单调递增的感知均匀顺序色表，右列为热力、彩虹、正负发散与循环色相色表')}
 ${cf('b-91123d593ce94e8d','C6-084-01','单通道灰度图与伪彩色可视化效果对照：原本暗淡难辨的层次差异在彩色映射下清晰显现')}
 <h2 data-block-id="b-batch-pseudo-lookup">阅读色标与热力图半透明叠加（Overlay）</h2>
 <p data-block-id="rev-20261108-pseudocolor-start">阅读和制作科学伪彩色图有一条基本规范：<strong>伪彩色图旁边必须附上明确标出数值上下限的色标条（Colorbar）</strong>。假如两幅温度场一幅按 <code>0~50℃</code> 拉伸套用色表，另一幅按 <code>0~100℃</code> 套用同一张色表，那么色标正中间同一种绿色在前者代表 <code>25℃</code>，在后者却代表 <code>50℃</code>；要横向对比多幅实验结果，务必锁定统一的数值映射范围！</p>

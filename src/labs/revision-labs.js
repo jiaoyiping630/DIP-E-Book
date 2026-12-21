@@ -1160,7 +1160,7 @@ window.registerRevisionLabs=A=>{
     b1:'#5f8778',b2:'#876978',bNote:'青灰与藕荷灰：R+40、G−30（欧氏距离同为 50）',
    },
   };
-  const r=mount(host,`<div class="controls">${select('lab-preset','测试案例',[['same-rgb','案例一：RGB 欧氏距离完全相等（ΔRGB = 50.0），但视觉色差悬殊'],['same-de','案例二：人眼感知色差相近（ΔE*ab ≈ 9），但 RGB 距离相差 5 倍'],['green-vs-gray','案例三：高饱和亮绿区 vs. 低饱和青灰/红灰（ΔRGB = 50.0）'],['custom','自由选色模式（点击下方任意色块取色）']],'same-rgb')}</div><div class="image-pair"><div class="figure-stage" style="padding:14px"><span class="figure-label" id="pair-a-title">颜色对 A</span><div style="display:flex;height:112px;border-radius:10px;overflow:hidden;border:1px solid #cfd8d2;margin:8px 0"><div id="sw-a1" style="flex:1"></div><div id="sw-a2" style="flex:1"></div></div><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;margin-bottom:6px"><label style="display:flex;align-items:center;gap:5px;cursor:pointer"><input type="color" id="pk-a1" value="#4545d1" style="border:none;width:24px;height:24px;padding:0;background:none;cursor:pointer"><span id="txt-a1"></span></label><label style="display:flex;align-items:center;gap:5px;cursor:pointer"><input type="color" id="pk-a2" value="#1345d1" style="border:none;width:24px;height:24px;padding:0;background:none;cursor:pointer"><span id="txt-a2"></span></label></div><div id="metrics-a" class="calc" style="margin:0;font-size:12.5px"></div></div><div class="figure-stage" style="padding:14px"><span class="figure-label" id="pair-b-title">颜色对 B</span><div style="display:flex;height:112px;border-radius:10px;overflow:hidden;border:1px solid #cfd8d2;margin:8px 0"><div id="sw-b1" style="flex:1"></div><div id="sw-b2" style="flex:1"></div></div><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;margin-bottom:6px"><label style="display:flex;align-items:center;gap:5px;cursor:pointer"><input type="color" id="pk-b1" value="#1c42ae" style="border:none;width:24px;height:24px;padding:0;background:none;cursor:pointer"><span id="txt-b1"></span></label><label style="display:flex;align-items:center;gap:5px;cursor:pointer"><input type="color" id="pk-b2" value="#1c6a90" style="border:none;width:24px;height:24px;padding:0;background:none;cursor:pointer"><span id="txt-b2"></span></label></div><div id="metrics-b" class="calc" style="margin:0;font-size:12.5px"></div></div></div><p class="result-strip" id="lab-unif-info"></p>`);
+  const r=mount(host,`<div class="controls">${select('lab-preset','测试案例',[['same-rgb','案例一：RGB 欧氏距离完全相等（ΔRGB = 50.0），但视觉色差悬殊'],['same-de','案例二：人眼感知色差相近（ΔE*ab ≈ 9），但 RGB 距离相差 5 倍'],['green-vs-gray','案例三：高饱和亮绿区 vs. 低饱和青灰/红灰（ΔRGB = 50.0）']],'same-rgb')}</div><div class="image-pair"><div class="figure-stage" style="padding:14px"><span class="figure-label" id="pair-a-title">颜色对 A</span><div style="display:flex;height:112px;border-radius:10px;overflow:hidden;border:1px solid #cfd8d2;margin:8px 0"><div id="sw-a1" style="flex:1"></div><div id="sw-a2" style="flex:1"></div></div><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;margin-bottom:6px"><span style="display:inline-flex;align-items:center;gap:6px"><span id="dot-a1" style="width:14px;height:14px;border-radius:4px;border:1px solid #cbd5cf;display:inline-block"></span><span id="txt-a1"></span></span><span style="display:inline-flex;align-items:center;gap:6px"><span id="dot-a2" style="width:14px;height:14px;border-radius:4px;border:1px solid #cbd5cf;display:inline-block"></span><span id="txt-a2"></span></span></div><div id="metrics-a" class="calc" style="margin:0;font-size:12.5px"></div></div><div class="figure-stage" style="padding:14px"><span class="figure-label" id="pair-b-title">颜色对 B</span><div style="display:flex;height:112px;border-radius:10px;overflow:hidden;border:1px solid #cfd8d2;margin:8px 0"><div id="sw-b1" style="flex:1"></div><div id="sw-b2" style="flex:1"></div></div><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;margin-bottom:6px"><span style="display:inline-flex;align-items:center;gap:6px"><span id="dot-b1" style="width:14px;height:14px;border-radius:4px;border:1px solid #cbd5cf;display:inline-block"></span><span id="txt-b1"></span></span><span style="display:inline-flex;align-items:center;gap:6px"><span id="dot-b2" style="width:14px;height:14px;border-radius:4px;border:1px solid #cbd5cf;display:inline-block"></span><span id="txt-b2"></span></span></div><div id="metrics-b" class="calc" style="margin:0;font-size:12.5px"></div></div></div><p class="result-strip" id="lab-unif-info"></p>`);
 
   const hexToRgb=h=>{const n=parseInt(h.slice(1),16);return [(n>>16)&255,(n>>8)&255,n&255];};
   function srgbToLab([R,G,B]){
@@ -1175,21 +1175,13 @@ window.registerRevisionLabs=A=>{
   }
   const dist3=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
 
-  function applyPreset(){
-   const key=value(r,'lab-preset');
-   if(PRESETS[key]){
-    const p=PRESETS[key];
-    g(r,'pk-a1').value=p.a1;g(r,'pk-a2').value=p.a2;
-    g(r,'pk-b1').value=p.b1;g(r,'pk-b2').value=p.b2;
-   }
-   update();
-  }
-
   function renderPair(tag,h1,h2,note){
    const c1=hexToRgb(h1),c2=hexToRgb(h2),l1=srgbToLab(c1),l2=srgbToLab(c2);
    const dRgb=dist3(c1,c2),dLab=dist3(l1,l2);
    g(r,'sw-'+tag+'1').style.background=h1;
    g(r,'sw-'+tag+'2').style.background=h2;
+   g(r,'dot-'+tag+'1').style.background=h1;
+   g(r,'dot-'+tag+'2').style.background=h2;
    g(r,'txt-'+tag+'1').textContent=`RGB(${c1.join(',')})`;
    g(r,'txt-'+tag+'2').textContent=`RGB(${c2.join(',')})`;
    g(r,'pair-'+tag+'-title').textContent=`颜色对 ${tag.toUpperCase()}${note?' · '+note:''}`;
@@ -1202,18 +1194,175 @@ window.registerRevisionLabs=A=>{
   }
 
   function update(){
-   const key=value(r,'lab-preset'),p=PRESETS[key]||{aNote:'自定义选色',bNote:'自定义选色'};
-   const mA=renderPair('a',g(r,'pk-a1').value,g(r,'pk-a2').value,p.aNote);
-   const mB=renderPair('b',g(r,'pk-b1').value,g(r,'pk-b2').value,p.bNote);
+   const key=value(r,'lab-preset'),p=PRESETS[key]||PRESETS['same-rgb'];
+   const mA=renderPair('a',p.a1,p.a2,p.aNote);
+   const mB=renderPair('b',p.b1,p.b2,p.bNote);
    g(r,'lab-unif-info').textContent=`对比结果：颜色对 A 的 ΔRGB = ${mA.dRgb.toFixed(2)}、ΔE*ab = ${mA.dLab.toFixed(2)}；颜色对 B 的 ΔRGB = ${mB.dRgb.toFixed(2)}、ΔE*ab = ${mB.dLab.toFixed(2)}。可以看到，RGB 欧氏距离并不能忠实反映人眼看到的颜色跨度，而经感知均匀化设计的 CIELAB 距离 ΔE*ab 与肉眼在两半色块交界处感受到的色差高度吻合（通常 ΔE*ab < 2 人眼极难察觉，ΔE*ab > 10 差异明显）。`;
    finish(r,[key,mA.dRgb.toFixed(1),mA.dLab.toFixed(1),mB.dRgb.toFixed(1),mB.dLab.toFixed(1)]);
   }
 
-  g(r,'lab-preset').addEventListener('change',applyPreset);
-  for(const id of ['pk-a1','pk-a2','pk-b1','pk-b2']){
-   g(r,id).addEventListener('input',()=>{g(r,'lab-preset').value='custom';update();});
+  g(r,'lab-preset').addEventListener('change',update);
+  update();
+ };
+
+ // 7. Section 6.4: Grayscale Discrimination Limit vs. Fixed Random Color LUT Grid Test (4x4 / 6x6 / 8x8)
+ initializers['gray-vs-lut-grid-lab']=host=>{
+  const r=mount(host,
+   `<div class="controls">`+
+    select('glg-n','网格规格',[
+     ['4','4 × 4 网格（16 格）'],
+     ['6','6 × 6 网格（36 格）'],
+     ['8','8 × 8 网格（64 格）']
+    ],'6')+
+    `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">`+
+     `<button type="button" id="glg-reshuffle" class="primary">换一组灰度格子</button>`+
+     `<button type="button" id="glg-toggle-lut">先遮住右图自测</button>`+
+    `</div>`+
+   `</div>`+
+   `<div class="image-pair">`+
+    figure('glg-gray','单通道灰度网格（部分格子相同、部分相差数个灰阶）')+
+    figure('glg-color','经随机但固定的 256 色 LUT 映射结果')+
+   `</div>`+
+   `<p class="result-strip" id="glg-info"></p>`
+  );
+
+  // Build a deterministic, fixed 256-entry pseudo-random RGB Lookup Table (LUT[0..255])
+  // Adjacent gray values jump across golden-angle hues & varied lightness/saturation so any gray difference != 0 maps to an unmistakably distinct color, while identical gray values always map to the exact same color!
+  const FIXED_LUT=new Uint8Array(256*3);
+  {
+   let seed=20260604;
+   const rnd=()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296;};
+   for(let v=0;v<256;v++){
+    const h=((v*0.38196601125)+0.17*rnd())%1;
+    const s=0.62+0.33*((v*7)%11)/10;
+    const val=0.52+0.44*((v*13+5)%17)/16;
+    const [cr,cg,cb]=X.hsvToRgb(h,s,val);
+    FIXED_LUT[v*3]=Math.round(cr);
+    FIXED_LUT[v*3+1]=Math.round(cg);
+    FIXED_LUT[v*3+2]=Math.round(cb);
+   }
   }
-  applyPreset();
+
+  let patternSeed=1,cells=new Uint8Array(36),distinctCount=0,hideRight=false,pickedIdx=0;
+
+  function buildPattern(){
+   const N=num(r,'glg-n'),M=N*N;
+   // Choose K distinct gray levels (< M so some tiles share the exact same gray while others differ subtly by 4~9 levels!)
+   const K=N===4?9:N===6?18:28;
+   let s=(patternSeed*2654435761)>>>0;
+   const rnd=()=>{s=(1664525*s+1013904223)>>>0;return s/4294967296;};
+
+   // Generate K distinct gray levels in [32..224] with minimum step 4 so differences are subtle in grayscale (4~12 levels)
+   const palette=[];
+   const span=192,stepBase=span/K;
+   for(let k=0;k<K;k++){
+    const jitter=(rnd()-0.5)*Math.min(3,stepBase*0.35);
+    const gv=Math.max(24,Math.min(232,Math.round(32+(k+0.5)*stepBase+jitter)));
+    if(!palette.includes(gv))palette.push(gv);
+   }
+   distinctCount=palette.length;
+
+   // Ensure every palette gray appears at least once, and fill remaining M - distinctCount cells with duplicates from palette
+   const arr=new Uint8Array(M);
+   for(let i=0;i<M;i++){
+    arr[i]=i<distinctCount?palette[i]:palette[Math.floor(rnd()*distinctCount)];
+   }
+   // Fisher-Yates shuffle across the N x N grid
+   for(let i=M-1;i>0;i--){
+    const j=Math.floor(rnd()*(i+1));
+    const tmp=arr[i];arr[i]=arr[j];arr[j]=tmp;
+   }
+   cells=arr;
+   pickedIdx=0;
+  }
+
+  function drawGrid(canvas,isColor){
+   const N=num(r,'glg-n'),S=384,PAD=10,GAP=N>=8?3:4;
+   canvas.width=S;canvas.height=S;
+   const ctx=canvas.getContext('2d');
+   ctx.fillStyle='#eef2ef';
+   ctx.fillRect(0,0,S,S);
+
+   if(isColor&&hideRight){
+    ctx.fillStyle='#f4f7f5';
+    ctx.fillRect(PAD,PAD,S-PAD*2,S-PAD*2);
+    ctx.strokeStyle='#cbd6cf';ctx.lineWidth=1.5;ctx.setLineDash([6,4]);
+    ctx.strokeRect(PAD+4,PAD+4,S-PAD*2-8,S-PAD*2-8);ctx.setLineDash([]);
+    ctx.fillStyle='#344b43';ctx.font='bold 15px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText('已遮盖右侧伪彩色视图',S/2,S/2-14);
+    ctx.font='13px system-ui, "Microsoft YaHei", sans-serif';ctx.fillStyle='#5c7068';
+    ctx.fillText('先数数左图共有几种灰，再点击上方“揭晓右图与答案”',S/2,S/2+14);
+    return;
+   }
+
+   const cellW=(S-PAD*2-GAP*(N-1))/N;
+   const targetVal=pickedIdx>=0&&pickedIdx<cells.length?cells[pickedIdx]:-1;
+
+   for(let row=0;row<N;row++){
+    for(let col=0;col<N;col++){
+     const idx=row*N+col,gv=cells[idx];
+     const x=PAD+col*(cellW+GAP),y=PAD+row*(cellW+GAP);
+     if(isColor){
+      ctx.fillStyle=`rgb(${FIXED_LUT[gv*3]},${FIXED_LUT[gv*3+1]},${FIXED_LUT[gv*3+2]})`;
+     }else{
+      ctx.fillStyle=`rgb(${gv},${gv},${gv})`;
+     }
+     ctx.fillRect(x,y,cellW,cellW);
+
+     // If not in self-test hidden mode, highlight all tiles sharing the clicked tile's exact gray value!
+     if(!hideRight&&gv===targetVal){
+      ctx.strokeStyle=idx===pickedIdx?'#ff5722':'#ffffff';
+      ctx.lineWidth=idx===pickedIdx?3.2:2.4;
+      ctx.strokeRect(x+1.5,y+1.5,cellW-3,cellW-3);
+      ctx.strokeStyle='#162420';
+      ctx.lineWidth=1.1;
+      ctx.strokeRect(x+3.2,y+3.2,cellW-6.4,cellW-6.4);
+     }
+    }
+   }
+  }
+
+  function render(){
+   const N=num(r,'glg-n'),M=N*N;
+   drawGrid(g(r,'glg-gray'),false);
+   drawGrid(g(r,'glg-color'),true);
+   const gv=cells[pickedIdx]||0;
+   const sameCnt=Array.from(cells).filter(v=>v===gv).length;
+   const cr=FIXED_LUT[gv*3],cg=FIXED_LUT[gv*3+1],cb=FIXED_LUT[gv*3+2];
+   if(hideRight){
+    g(r,'glg-info').textContent=`自测进行中：当前 ${N}×${N} 共 ${M} 个方格中混合了相同与细微不同的灰度值——试着凭肉眼数一数共有多少种灰，再点击“揭晓右图与答案”核对！`;
+   }else{
+    g(r,'glg-info').textContent=`本组 ${N}×${N}（${M} 格）中实际包含 ${distinctCount} 种不同的灰度值！当前选中格（第 ${Math.floor(pickedIdx/N)+1} 行第 ${(pickedIdx%N)+1} 列）：灰度 = ${gv} → 固定 LUT[${gv}] = RGB(${cr}, ${cg}, ${cb})，全图共有 ${sameCnt} 个格子同为此灰度（已用双层框同步标出）。左图肉眼极难分辨的细微灰阶差，在右图彩色 LUT 下立刻泾渭分明。`;
+   }
+   finish(r,[N,patternSeed,distinctCount,pickedIdx,hideRight?1:0]);
+  }
+
+  function pickCell(e){
+   const N=num(r,'glg-n'),S=384,PAD=10,GAP=N>=8?3:4,cellW=(S-PAD*2-GAP*(N-1))/N;
+   const b=e.currentTarget.getBoundingClientRect();
+   const mx=(e.clientX-b.left)*(S/b.width)-PAD,my=(e.clientY-b.top)*(S/b.height)-PAD;
+   const col=Math.max(0,Math.min(N-1,Math.floor(mx/(cellW+GAP))));
+   const row=Math.max(0,Math.min(N-1,Math.floor(my/(cellW+GAP))));
+   pickedIdx=row*N+col;
+   if(hideRight){hideRight=false;g(r,'glg-toggle-lut').textContent='先遮住右图自测';}
+   render();
+  }
+
+  for(const cid of ['glg-gray','glg-color']){
+   const cv=g(r,cid);
+   cv.classList.add('clickable');
+   cv.onclick=pickCell;
+  }
+  g(r,'glg-n').addEventListener('change',()=>{buildPattern();render();});
+  g(r,'glg-reshuffle').onclick=()=>{patternSeed++;buildPattern();render();};
+  g(r,'glg-toggle-lut').onclick=()=>{
+   hideRight=!hideRight;
+   g(r,'glg-toggle-lut').textContent=hideRight?'揭晓右图与答案':'先遮住右图自测';
+   render();
+  };
+  buildPattern();
+  render();
  };
 };
 })();

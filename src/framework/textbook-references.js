@@ -462,7 +462,9 @@ window.BOOK_READING_REFS={
         648
       ],
       "note": ""
-    },
+    }
+  ],
+  "hit-or-miss": [
     {
       "id": "9-05",
       "section": "9.4",

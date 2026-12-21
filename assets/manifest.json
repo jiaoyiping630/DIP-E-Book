@@ -835,9 +835,9 @@
     "id": "morph-hook-after",
     "file": "morph-hook-after.png",
     "mime": "image/png",
-    "label": "经 3×3 结构元腐蚀后的硬币二值掩膜：噪点与毛刺消失，外圈向内均匀缩窄一圈（暗青色标示被削去的外圈与噪点）",
-    "sha256": "3c5b6b702c7ade79927ae330100f3a5ca66c7233613b72c2f2fdd35b464a1d13",
-    "bytes": 3143
+    "label": "经 3×3 结构元腐蚀后的硬币二值掩膜：噪点与毛刺消失，外圈向内均匀缩窄一圈（亮粉红色标示被削去的外圈与噪点）",
+    "sha256": "fd4452c45d51dd5a7f0e1a1124d791bb75e85062bc3cb3fef1db6fc44a21880d",
+    "bytes": 2875
   },
   {
     "id": "morph-se-examples",
@@ -2114,5 +2114,29 @@
     "height": 400,
     "bytes": 88694,
     "sha256": "52fe6bda430a1e4954deee74fac8384dc755f6b2770f47ea33343f7872ebbb07"
+  },
+  {
+    "id": "ch9-2-hmt-dontcare-o",
+    "kind": "image",
+    "file": "ch9-2-hmt-dontcare-o.png",
+    "mime": "image/png",
+    "format": "png",
+    "label": "击中—击不中变换引入忽略元（Don't-Care ×）优化结构元：容忍字形细微像素差异并精准检出全部 6 个目标字母 o（零误检）",
+    "width": 1984,
+    "height": 906,
+    "bytes": 201655,
+    "sha256": "815af42373ee59c70936b8bbf56ae591ef3fd7581056b537cc76bc0b3eb234a8"
+  },
+  {
+    "id": "ch6-common-colormaps",
+    "kind": "image",
+    "file": "ch6-common-colormaps.png",
+    "mime": "image/png",
+    "format": "png",
+    "label": "MATLAB 与 Python（Matplotlib）常用伪彩色查找表（Colormap）0~255 色标对比图",
+    "width": 1792,
+    "height": 664,
+    "bytes": 110038,
+    "sha256": "c7f92383a45ab695248d0faed4d168a0295d6be8e626ca98801ffdc3c4a34552"
   }
 ]

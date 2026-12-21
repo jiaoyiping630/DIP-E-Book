@@ -2179,5 +2179,515 @@ window.registerStructureRevisionLabs = function(A) {
   onControls(r, update);
   await update();
  };
+
+ // ==================== 9.3 击中—击不中变换（HMT）滑动窗口逐格匹配与全图自动扫描实验 ====================
+ initializers['hmt-sliding-lab'] = async section => {
+  const W = 108, H = 34, R_HALF = 4, WIN = 9;
+  const MIN_R = R_HALF, MAX_R = H - 1 - R_HALF, MIN_C = R_HALF, MAX_C = W - 1 - R_HALF;
+  const SCAN_COLS = MAX_C - MIN_C + 1, SCAN_ROWS = MAX_R - MIN_R + 1, TOTAL_STEPS = SCAN_COLS * SCAN_ROWS;
+
+  function parseGlyph(rows) {
+   const gh = rows.length, gw = rows[0].length, out = new Uint8Array(gh * gw);
+   for (let r = 0; r < gh; r++) {
+    for (let c = 0; c < gw; c++) out[r * gw + c] = rows[r][c] === '#' ? 1 : 0;
+   }
+   return { w: gw, h: gh, a: out };
+  }
+  function cloneGlyph(gl, muts) {
+   const cp = { w: gl.w, h: gl.h, a: Uint8Array.from(gl.a) };
+   for (const [r, c, v] of muts) cp.a[r * cp.w + c] = v;
+   return cp;
+  }
+
+  const O_EXACT = parseGlyph([
+   '.......', '.......', '.#####.', '##...##', '##...##', '##...##', '##...##', '##...##', '.#####.', '.......', '.......'
+  ]);
+  const O_VAR1 = cloneGlyph(O_EXACT, [[3, 4, 1]]);
+  const O_VAR2 = cloneGlyph(O_EXACT, [[5, 6, 0]]);
+  const O_VAR3 = cloneGlyph(O_EXACT, [[2, 0, 1]]);
+  const O_VAR4 = cloneGlyph(O_EXACT, [[7, 2, 1], [7, 6, 0]]);
+  const GLYPHS = {
+   m: parseGlyph(['.........','.........','##.##.##.','#########','##..#..##','##..#..##','##..#..##','##..#..##','##..#..##','.........','.........']),
+   n: parseGlyph(['.......','.......','##.###.','#######','##...##','##...##','##...##','##...##','##...##','.......','.......']),
+   c: parseGlyph(['.......','.......','.#####.','##...##','##.....','##.....','##.....','##...##','.#####.','.......','.......']),
+   r: parseGlyph(['......','......','##.##.','######','##....','##....','##....','##....','##....','......','......']),
+   p: parseGlyph(['.......','.......','######.','##...##','##...##','##...##','##...##','##...##','######.','##.....','##.....']),
+   d: parseGlyph(['.....##','.....##','.######','##...##','##...##','##...##','##...##','##...##','.######','.......','.......']),
+   e: parseGlyph(['.......','.......','.#####.','##...##','##...##','#######','##.....','##...##','.#####.','.......','.......']),
+   t: parseGlyph(['.....','..##.','#####','..##.','..##.','..##.','..##.','..##.','...##','.....','.....']),
+   l: parseGlyph(['....','.##.','.##.','.##.','.##.','.##.','.##.','.##.','..##','....','....'])
+  };
+
+  // Build 108x34 binary image: "moon  crop" / "code  tool" + large solid 5-pointed star ★
+  const img = new Uint8Array(W * H);
+  const oCenters = [];
+  function placeWord(y0, xStart, seq) {
+   let x = xStart;
+   for (const item of seq) {
+    if (item === ' ') { x += 9; continue; }
+    const gl = typeof item === 'string' ? GLYPHS[item] : item.g;
+    for (let gr = 0; gr < gl.h; gr++) {
+     for (let gc = 0; gc < gl.w; gc++) {
+      if (gl.a[gr * gl.w + gc] && y0 + gr < H && x + gc < W) img[(y0 + gr) * W + (x + gc)] = 1;
+     }
+    }
+    if (typeof item !== 'string') oCenters.push({ r: y0 + 5, c: x + 3, label: item.label, exact: item.exact });
+    x += gl.w + 2;
+   }
+  }
+  placeWord(3, 4, ['m', { g: O_EXACT, label: '标准 o₁', exact: true }, { g: O_VAR1, label: '微差 o₂', exact: false }, 'n', ' ', 'c', 'r', { g: O_VAR2, label: '微差 o₃', exact: false }, 'p']);
+  placeWord(19, 4, ['c', { g: O_EXACT, label: '标准 o₄', exact: true }, 'd', 'e', ' ', 't', { g: O_VAR3, label: '微差 o₅', exact: false }, { g: O_VAR4, label: '微差 o₆', exact: false }, 'l']);
+
+  // Rasterize solid 5-pointed star centered at (cx=92.5, cy=16.5)
+  const starVerts = [];
+  for (let k = 0; k < 10; k++) {
+   const ang = -Math.PI / 2 + k * Math.PI / 5, rad = (k % 2 === 0) ? 13.6 : 6.0;
+   starVerts.push([92.5 + rad * Math.cos(ang), 16.5 + rad * Math.sin(ang)]);
+  }
+  function pointInPoly(px, py, poly) {
+   let inside = false;
+   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
+    if (((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / (yj - yi + 1e-12) + xi)) inside = !inside;
+   }
+   return inside;
+  }
+  for (let r = 0; r < H; r++) {
+   for (let c = 0; c < W; c++) {
+    if (pointInPoly(c, r, starVerts)) img[r * W + c] = 1;
+   }
+  }
+
+  // Build 9x9 templates: 1 = foreground B1, 0 = background B2, -1 = don't-care (unconstrained)
+  const strictGrid = new Int8Array(81); // default 0 (background B2)
+  for (let r = 0; r < 7; r++) {
+   for (let c = 0; c < 7; c++) strictGrid[(r + 1) * 9 + (c + 1)] = O_EXACT.a[(r + 2) * 7 + c];
+  }
+  const fgOnlyGrid = new Int8Array(81).fill(-1);
+  const bgOnlyGrid = new Int8Array(81).fill(-1);
+  for (let i = 0; i < 81; i++) {
+   if (strictGrid[i] === 1) fgOnlyGrid[i] = 1;
+   else bgOnlyGrid[i] = 0;
+  }
+  const optRows = [
+   '000000000',
+   '0..111..0',
+   '0.1.0.1.0',
+   '0.1.0.1.0',
+   '0.10001.0',
+   '0.1.0.1.0',
+   '0.1.0.1.0',
+   '0..111..0',
+   '000000000'
+  ];
+  const optGrid = new Int8Array(81);
+  for (let r = 0; r < 9; r++) {
+   for (let c = 0; c < 9; c++) {
+    const ch = optRows[r][c];
+    optGrid[r * 9 + c] = ch === '1' ? 1 : (ch === '0' ? 0 : -1);
+   }
+  }
+  const TEMPLATES = { fg: fgOnlyGrid, bg: bgOnlyGrid, strict: strictGrid, opt: optGrid };
+
+  function precomputeHits(tpl) {
+   const hits = new Uint8Array(W * H);
+   let count = 0;
+   for (let r = MIN_R; r <= MAX_R; r++) {
+    for (let c = MIN_C; c <= MAX_C; c++) {
+     let ok = true;
+     for (let dr = -R_HALF; dr <= R_HALF && ok; dr++) {
+      for (let dc = -R_HALF; dc <= R_HALF; dc++) {
+       const req = tpl[(dr + R_HALF) * 9 + (dc + R_HALF)];
+       if (req >= 0 && img[(r + dr) * W + (c + dc)] !== req) { ok = false; break; }
+      }
+     }
+     if (ok) { hits[r * W + c] = 1; count++; }
+    }
+   }
+   return { hits, count };
+  }
+  const HIT_CACHE = {
+   fg: precomputeHits(fgOnlyGrid),
+   bg: precomputeHits(bgOnlyGrid),
+   strict: precomputeHits(strictGrid),
+   opt: precomputeHits(optGrid)
+  };
+
+  function rcToStep(r, c) {
+   return (C.clamp(r, MIN_R, MAX_R) - MIN_R) * SCAN_COLS + (C.clamp(c, MIN_C, MAX_C) - MIN_C);
+  }
+  function stepToRc(step) {
+   const s = ((step % TOTAL_STEPS) + TOTAL_STEPS) % TOTAL_STEPS;
+   return { r: MIN_R + Math.floor(s / SCAN_COLS), c: MIN_C + (s % SCAN_COLS) };
+  }
+
+  const LANDMARKS = [
+   { key: 'o1', label: '标准 o₁', r: oCenters[0].r, c: oCenters[0].c },
+   { key: 'o2', label: '微差 o₂ (内角多1格)', r: oCenters[1].r, c: oCenters[1].c },
+   { key: 'p',  label: '干扰字母 p', r: 8, c: 71 },
+   { key: 'd',  label: '干扰字母 d', r: 24, c: 25 },
+   { key: 'sp', label: '词间空白', r: 8, c: 42 },
+   { key: 'st', label: '实心五角星 ★ 内部', r: 16, c: 92 }
+  ];
+
+  const root = mount(section,
+   `<div class="controls" style="flex-wrap:wrap;gap:8px;align-items:flex-end">` +
+   select('hmt-mode', '匹配策略与结构元', [
+    ['fg', '① 仅考虑前景 B₁：A ⊖ B₁（无背景约束）'],
+    ['bg', '② 仅考虑背景 B₂：Aᶜ ⊖ B₂（无前景约束）'],
+    ['strict', '③ 前景 + 背景同时匹配：(A ⊖ B₁) ∩ (Aᶜ ⊖ B₂)（严格互补无忽略元）'],
+    ['opt', '④ 引入忽略元（×）优化后的三值结构元（容忍 1 像素字形微差）']
+   ], 'strict') +
+   select('hmt-speed', '自动扫描速度', [
+    ['slow', '慢速（逐格观察滑动）'],
+    ['mid', '中速（逐行流畅推进）'],
+    ['fast', '快速（约 1.5 秒扫完全图）']
+   ], 'mid') +
+   `<div style="display:flex;gap:6px;flex-wrap:wrap">` +
+   `<button id="hmt-prev" type="button" title="向左后退 1 个滑动位置">◀ 上一步</button>` +
+   `<button id="hmt-next" type="button" title="向右前进 1 个滑动位置">下一步 ▶</button>` +
+   `<button id="hmt-play" type="button" class="primary">▶ 自动扫描全图</button>` +
+   `<button id="hmt-all" type="button">立即扫完全图</button>` +
+   `<button id="hmt-reset" type="button">从头重扫</button>` +
+   `</div></div>` +
+   `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0 8px;font-size:12.5px;color:#465a52">` +
+   `<span>快捷跳至典型位置：</span>` +
+   LANDMARKS.map((lm, i) => `<button type="button" data-lm="${i}" style="padding:2px 8px;font-size:12px;border-radius:999px;border:1px solid #c5d4cc;background:#f5faf7;color:#1c3b35;cursor:pointer">${lm.label}</button>`).join('') +
+   `</div>` +
+   figure('hmt-scene', '二值图像滑动扫描视窗（点击或拖动任意位置可移动结构元窗口）',
+    '半透明翡翠绿 ■ = 结构元前景 B₁（要求底下为白 1）；半透明天蓝 ■ = 结构元背景 B₂（要求底下为黑 0）；红叉 × = 当前位置不满足模板要求的冲突像素；金色圆点 ● = 已检出的命中中心。') +
+   `<div class="image-pair" style="margin-top:10px">` +
+   figure('hmt-se-view', '当前结构元 SE (9×9 模板定义)', '翡翠绿为前景核 B₁（1），天蓝色为背景核 B₂（0），灰格 × 为不作限制的忽略元，中心圆点为原点。') +
+   figure('hmt-zoom-view', '当前滑动窗口 (9×9 放大逐格核对)', '底层黑白为图像像素，上层叠有半透明绿/蓝结构元；✓ 表示该格满足要求，红框 × 表示冲突。') +
+   `</div>` +
+   `<div class="result-strip" id="hmt-info"></div>`
+  );
+
+  const CELL = 8, PAD = 10;
+  const sceneCv = g(root, 'hmt-scene');
+  sceneCv.width = W * CELL + PAD * 2;
+  sceneCv.height = H * CELL + PAD * 2;
+  sceneCv.style.cursor = 'crosshair';
+  sceneCv.style.touchAction = 'none';
+
+  const ZCELL = 24, ZPAD = 12;
+  const seCv = g(root, 'hmt-se-view'), zoomCv = g(root, 'hmt-zoom-view');
+  seCv.width = zoomCv.width = WIN * ZCELL + ZPAD * 2;
+  seCv.height = zoomCv.height = WIN * ZCELL + ZPAD * 2;
+
+  let pos = { r: oCenters[0].r, c: oCenters[0].c };
+  let scannedStep = TOTAL_STEPS - 1; // Initially show full-image scan hits while window rests on o₁
+  let scanning = false, rafId = 0, lastTs = 0, stepAccum = 0;
+
+  function stopScan() {
+   scanning = false;
+   if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+   g(root, 'hmt-play').textContent = (scannedStep < TOTAL_STEPS - 1 && scannedStep > 0) ? '▶ 继续自动扫描' : '▶ 自动扫描全图';
+  }
+
+  function drawSEPanel(tpl) {
+   const ctx = seCv.getContext('2d');
+   ctx.fillStyle = '#fbfcfa';
+   ctx.fillRect(0, 0, seCv.width, seCv.height);
+   for (let r = 0; r < WIN; r++) {
+    for (let c = 0; c < WIN; c++) {
+     const req = tpl[r * WIN + c], x = ZPAD + c * ZCELL, y = ZPAD + r * ZCELL;
+     if (req === 1) {
+      ctx.fillStyle = 'rgba(34, 197, 94, 0.72)';
+     } else if (req === 0) {
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.62)';
+     } else {
+      ctx.fillStyle = '#e5ebe8';
+     }
+     ctx.fillRect(x, y, ZCELL, ZCELL);
+     ctx.strokeStyle = '#7e9188';
+     ctx.lineWidth = 0.9;
+     ctx.strokeRect(x + 0.5, y + 0.5, ZCELL - 1, ZCELL - 1);
+     ctx.textAlign = 'center';
+     ctx.textBaseline = 'middle';
+     if (req === 1) {
+      ctx.fillStyle = '#072e18';
+      ctx.font = 'bold 11px Segoe UI, sans-serif';
+      ctx.fillText('1', x + ZCELL / 2, y + ZCELL / 2 + 0.5);
+     } else if (req === 0) {
+      ctx.fillStyle = '#082f49';
+      ctx.font = 'bold 11px Segoe UI, sans-serif';
+      ctx.fillText('0', x + ZCELL / 2, y + ZCELL / 2 + 0.5);
+     } else {
+      ctx.fillStyle = '#64756d';
+      ctx.font = 'bold 12px Segoe UI, sans-serif';
+      ctx.fillText('×', x + ZCELL / 2, y + ZCELL / 2 + 0.5);
+     }
+    }
+   }
+   // Origin ring at center (4,4)
+   const ox = ZPAD + 4.5 * ZCELL, oy = ZPAD + 4.5 * ZCELL;
+   ctx.strokeStyle = '#d9480f';
+   ctx.lineWidth = 2.2;
+   ctx.strokeRect(ZPAD + 4 * ZCELL + 1.5, ZPAD + 4 * ZCELL + 1.5, ZCELL - 3, ZCELL - 3);
+   ctx.beginPath();
+   ctx.arc(ox, oy, 3.2, 0, Math.PI * 2);
+   ctx.fillStyle = '#d9480f';
+   ctx.fill();
+  }
+
+  function render() {
+   const mode = value(root, 'hmt-mode');
+   const tpl = TEMPLATES[mode], cache = HIT_CACHE[mode];
+   drawSEPanel(tpl);
+
+   // Evaluate current window (pos.r, pos.c)
+   let fgReq = 0, fgOk = 0, bgReq = 0, bgOk = 0;
+   const zctx = zoomCv.getContext('2d');
+   zctx.fillStyle = '#fbfcfa';
+   zctx.fillRect(0, 0, zoomCv.width, zoomCv.height);
+
+   const sctx = sceneCv.getContext('2d');
+   sctx.fillStyle = '#0f1615';
+   sctx.fillRect(0, 0, sceneCv.width, sceneCv.height);
+
+   // 1. Draw base 108x34 binary image + faint scanned progress tint when mid-scan
+   const isPartialScan = scannedStep < TOTAL_STEPS - 1;
+   for (let r = 0; r < H; r++) {
+    for (let c = 0; c < W; c++) {
+     const px = PAD + c * CELL, py = PAD + r * CELL;
+     const v = img[r * W + c];
+     sctx.fillStyle = v ? '#f2f6f4' : '#141d1b';
+     sctx.fillRect(px, py, CELL, CELL);
+     if (isPartialScan && r >= MIN_R && r <= MAX_R && c >= MIN_C && c <= MAX_C) {
+      const st = (r - MIN_R) * SCAN_COLS + (c - MIN_C);
+      if (st <= scannedStep && !v) {
+       sctx.fillStyle = 'rgba(45, 212, 191, 0.08)';
+       sctx.fillRect(px, py, CELL, CELL);
+      }
+     }
+     sctx.strokeStyle = v ? 'rgba(140,160,152,0.32)' : 'rgba(65,84,78,0.32)';
+     sctx.lineWidth = 0.6;
+     sctx.strokeRect(px + 0.3, py + 0.3, CELL - 0.6, CELL - 0.6);
+    }
+   }
+
+   // 2. Draw discovered hit markers up to scannedStep
+   let shownHits = 0;
+   for (let st = 0; st <= scannedStep; st++) {
+    const mr = MIN_R + Math.floor(st / SCAN_COLS), mc = MIN_C + (st % SCAN_COLS);
+    if (cache.hits[mr * W + mc]) {
+     shownHits++;
+     const cx = PAD + (mc + 0.5) * CELL, cy = PAD + (mr + 0.5) * CELL;
+     if (mode === 'bg') {
+      // bg-only produces hundreds of background hits; render crisp compact amber dots so scene stays legible
+      sctx.fillStyle = 'rgba(250, 204, 21, 0.82)';
+      sctx.beginPath();
+      sctx.arc(cx, cy, 2.2, 0, Math.PI * 2);
+      sctx.fill();
+     } else {
+      sctx.fillStyle = '#facc15';
+      sctx.strokeStyle = '#b45309';
+      sctx.lineWidth = 1.2;
+      sctx.beginPath();
+      sctx.arc(cx, cy, 3.3, 0, Math.PI * 2);
+      sctx.fill();
+      sctx.stroke();
+     }
+    }
+   }
+
+   // 3. Draw semi-transparent SE foreground (B1 = emerald green) & background (B2 = sky blue) right on sliding window + zoomed panel!
+   for (let dr = -R_HALF; dr <= R_HALF; dr++) {
+    for (let dc = -R_HALF; dc <= R_HALF; dc++) {
+     const rr = pos.r + dr, cc = pos.c + dc;
+     const req = tpl[(dr + R_HALF) * WIN + (dc + R_HALF)];
+     const val = (rr >= 0 && rr < H && cc >= 0 && cc < W) ? img[rr * W + cc] : 0;
+     const sx = PAD + cc * CELL, sy = PAD + rr * CELL;
+     const zx = ZPAD + (dc + R_HALF) * ZCELL, zy = ZPAD + (dr + R_HALF) * ZCELL;
+
+     // Base pixel in zoomed panel
+     zctx.fillStyle = val ? '#f4f7f5' : '#141d1b';
+     zctx.fillRect(zx, zy, ZCELL, ZCELL);
+
+     let conflict = false;
+     if (req === 1) {
+      fgReq++;
+      if (val === 1) fgOk++; else conflict = true;
+      // Semi-transparent emerald green for SE Foreground B1
+      sctx.fillStyle = 'rgba(34, 197, 94, 0.54)';
+      sctx.fillRect(sx, sy, CELL, CELL);
+      zctx.fillStyle = 'rgba(34, 197, 94, 0.50)';
+      zctx.fillRect(zx, zy, ZCELL, ZCELL);
+     } else if (req === 0) {
+      bgReq++;
+      if (val === 0) bgOk++; else conflict = true;
+      // Semi-transparent sky blue for SE Background B2 (clearly visible over both black 0 and white 1!)
+      sctx.fillStyle = 'rgba(56, 189, 248, 0.46)';
+      sctx.fillRect(sx, sy, CELL, CELL);
+      zctx.fillStyle = 'rgba(56, 189, 248, 0.44)';
+      zctx.fillRect(zx, zy, ZCELL, ZCELL);
+     }
+
+     zctx.strokeStyle = '#6f827a';
+     zctx.lineWidth = 0.85;
+     zctx.strokeRect(zx + 0.5, zy + 0.5, ZCELL - 1, ZCELL - 1);
+
+     if (conflict) {
+      // Crisp red conflict outline + cross on both main canvas and zoomed grid
+      sctx.strokeStyle = '#ff4d4f';
+      sctx.lineWidth = 1.2;
+      sctx.strokeRect(sx + 0.6, sy + 0.6, CELL - 1.2, CELL - 1.2);
+      sctx.beginPath();
+      sctx.moveTo(sx + 1.6, sy + 1.6); sctx.lineTo(sx + CELL - 1.6, sy + CELL - 1.6);
+      sctx.moveTo(sx + CELL - 1.6, sy + 1.6); sctx.lineTo(sx + 1.6, sy + CELL - 1.6);
+      sctx.stroke();
+
+      zctx.strokeStyle = '#ef4444';
+      zctx.lineWidth = 2.0;
+      zctx.strokeRect(zx + 1.2, zy + 1.2, ZCELL - 2.4, ZCELL - 2.4);
+      zctx.fillStyle = '#dc2626';
+      zctx.font = 'bold 13px Segoe UI, sans-serif';
+      zctx.textAlign = 'center'; zctx.textBaseline = 'middle';
+      zctx.fillText('×', zx + ZCELL / 2, zy + ZCELL / 2 + 0.5);
+     } else if (req >= 0) {
+      zctx.fillStyle = val ? '#064e3b' : '#bae6fd';
+      zctx.font = 'bold 11px Segoe UI, sans-serif';
+      zctx.textAlign = 'center'; zctx.textBaseline = 'middle';
+      zctx.fillText('✓', zx + ZCELL / 2, zy + ZCELL / 2 + 0.5);
+     } else {
+      zctx.fillStyle = val ? 'rgba(60,72,68,0.55)' : 'rgba(180,195,188,0.45)';
+      zctx.font = '10px Segoe UI, sans-serif';
+      zctx.textAlign = 'center'; zctx.textBaseline = 'middle';
+      zctx.fillText('·', zx + ZCELL / 2, zy + ZCELL / 2);
+     }
+    }
+   }
+
+   const isHit = (fgOk === fgReq) && (bgOk === bgReq);
+   // Outer 9x9 sliding window frame on main canvas
+   const wx = PAD + (pos.c - R_HALF) * CELL, wy = PAD + (pos.r - R_HALF) * CELL;
+   sctx.strokeStyle = isHit ? '#22c55e' : '#f59e0b';
+   sctx.lineWidth = isHit ? 2.4 : 1.8;
+   sctx.strokeRect(wx - 0.5, wy - 0.5, WIN * CELL + 1, WIN * CELL + 1);
+
+   // Center origin marker on sliding window & zoomed window
+   const scx = PAD + (pos.c + 0.5) * CELL, scy = PAD + (pos.r + 0.5) * CELL;
+   sctx.fillStyle = isHit ? '#22c55e' : '#ffffff';
+   sctx.strokeStyle = isHit ? '#052e16' : '#d9480f';
+   sctx.lineWidth = 1.6;
+   sctx.beginPath();
+   sctx.arc(scx, scy, 2.8, 0, Math.PI * 2);
+   sctx.fill(); sctx.stroke();
+
+   zctx.strokeStyle = isHit ? '#16a34a' : '#d9480f';
+   zctx.lineWidth = 2.2;
+   zctx.strokeRect(ZPAD + 4 * ZCELL + 1.5, ZPAD + 4 * ZCELL + 1.5, ZCELL - 3, ZCELL - 3);
+
+   const fgText = fgReq > 0 ? `前景 B₁ 满足 ${fgOk}/${fgReq} 格` : '前景 B₁ 未设约束';
+   const bgText = bgReq > 0 ? `背景 B₂ 满足 ${bgOk}/${bgReq} 格` : '背景 B₂ 未设约束';
+   const scanPct = Math.round(((scannedStep + 1) / TOTAL_STEPS) * 100);
+   g(root, 'hmt-info').textContent =
+    `当前窗口中心 (行 ${pos.r}, 列 ${pos.c})｜${fgText}，${bgText} → 当前位置判定：${isHit ? '1（完全匹配，击中 ●！）' : '0（存在红叉冲突，未击中）'}。` +
+    `全图扫描进度：${scannedStep + 1}/${TOTAL_STEPS}（${scanPct}%），已检出命中点：${shownHits} 处（该策略全图共 ${cache.count} 处命中，图中真实目标字母 o 共 6 个）。`;
+   finish(root, [pos.r, pos.c, Number(isHit), shownHits, cache.count]);
+  }
+
+  function stepAnimation(ts) {
+   if (!scanning) return;
+   if (!lastTs) lastTs = ts;
+   const dt = Math.min(80, ts - lastTs);
+   lastTs = ts;
+   const spd = value(root, 'hmt-speed');
+   // Steps per second: slow = 18 steps/s, mid = 220 steps/s, fast = 1800 steps/s
+   const rate = spd === 'slow' ? 18 : (spd === 'mid' ? 240 : 1800);
+   stepAccum += (dt / 1000) * rate;
+   const adv = Math.floor(stepAccum);
+   if (adv >= 1) {
+    stepAccum -= adv;
+    const nextStep = Math.min(TOTAL_STEPS - 1, scannedStep + adv);
+    scannedStep = nextStep;
+    pos = stepToRc(scannedStep);
+    render();
+    if (scannedStep >= TOTAL_STEPS - 1) {
+     stopScan();
+     return;
+    }
+   }
+   rafId = requestAnimationFrame(stepAnimation);
+  }
+
+  function moveByPointer(ev) {
+   const rect = sceneCv.getBoundingClientRect();
+   if (!rect.width || !rect.height) return;
+   const x = (ev.clientX - rect.left) * (sceneCv.width / rect.width);
+   const y = (ev.clientY - rect.top) * (sceneCv.height / rect.height);
+   const c = C.clamp(Math.floor((x - PAD) / CELL), MIN_C, MAX_C);
+   const r = C.clamp(Math.floor((y - PAD) / CELL), MIN_R, MAX_R);
+   stopScan();
+   pos = { r, c };
+   if (scannedStep < TOTAL_STEPS - 1) scannedStep = Math.max(scannedStep, rcToStep(r, c));
+   render();
+  }
+
+  let dragging = false;
+  sceneCv.addEventListener('pointerdown', ev => {
+   dragging = true;
+   if (sceneCv.setPointerCapture) sceneCv.setPointerCapture(ev.pointerId);
+   moveByPointer(ev);
+  });
+  sceneCv.addEventListener('pointermove', ev => { if (dragging) moveByPointer(ev); });
+  sceneCv.addEventListener('pointerup', () => { dragging = false; });
+  sceneCv.addEventListener('pointercancel', () => { dragging = false; });
+
+  g(root, 'hmt-prev').addEventListener('click', () => {
+   stopScan();
+   const cur = rcToStep(pos.r, pos.c);
+   pos = stepToRc(cur - 1);
+   render();
+  });
+  g(root, 'hmt-next').addEventListener('click', () => {
+   stopScan();
+   const cur = rcToStep(pos.r, pos.c) + 1;
+   if (cur < TOTAL_STEPS) {
+    pos = stepToRc(cur);
+    if (scannedStep < cur) scannedStep = cur;
+   } else {
+    pos = stepToRc(0);
+   }
+   render();
+  });
+  g(root, 'hmt-play').addEventListener('click', () => {
+   if (scanning) { stopScan(); render(); return; }
+   if (scannedStep >= TOTAL_STEPS - 1) {
+    scannedStep = 0;
+    pos = stepToRc(0);
+   }
+   scanning = true;
+   lastTs = 0;
+   stepAccum = 0;
+   g(root, 'hmt-play').textContent = '⏸ 暂停扫描';
+   render();
+   rafId = requestAnimationFrame(stepAnimation);
+  });
+  g(root, 'hmt-all').addEventListener('click', () => {
+   stopScan();
+   scannedStep = TOTAL_STEPS - 1;
+   render();
+  });
+  g(root, 'hmt-reset').addEventListener('click', () => {
+   stopScan();
+   scannedStep = 0;
+   pos = stepToRc(0);
+   render();
+  });
+
+  root.querySelectorAll('[data-lm]').forEach(btn => {
+   btn.addEventListener('click', () => {
+    stopScan();
+    const lm = LANDMARKS[Number(btn.dataset.lm)];
+    pos = { r: lm.r, c: lm.c };
+    render();
+   });
+  });
+
+  onControls(root, () => { render(); });
+  render();
+ };
 };
 })();

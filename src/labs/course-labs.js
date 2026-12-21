@@ -1113,6 +1113,90 @@ initializers['wiener-k-lab']=async section=>{
  }
  onControls(r,update);update();
 };
+initializers['clsf-gamma-lab']=async section=>{
+ const r=mount(section,
+  `<div class="controls">${range('cg-kturb','湍流退化系数 k',.0005,.0025,.0005,.0025)}${range('cg-noise','加性高斯噪声 σ（灰度级）',0,10,.5,2)}${range('cg-logg','正则化参数 log₁₀ γ',-7,2,.25,-2.5)}</div>`+
+  `<div class="image-triple">${figure('cg-orig','清晰参考原图 f')}${figure('cg-obs','含噪湍流观测图 g')}${figure('cg-out','约束最小二乘方复原结果 f̂')}</div>`+
+  `<div class="image-triple" style="margin-top:12px">${figure('cg-surf-p','拉普拉斯惩罚项 |P(u,v)|² 曲面（可拖拽旋转）')}${figure('cg-surf-c','CLSF 复原增益 C(u,v) = H* / (|H|² + γ|P|²) 曲面')}${figure('cg-surf-f','CLSF 复原后频谱 |F̂(u,v)| 曲面')}</div>`+
+  `<div id="cg-info" class="result-strip"></div>`
+ );
+ const im=await imageData('aerial-reference',256),n=256,N=n*n,M=33,F0=X.spectrum(im.gray,n,n,false);
+ const d56=new Float64Array(N),P2=new Float64Array(N),unitNoise=new Float64Array(N);
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+  const u=(x<n/2?x:x-n)*2,v=(y<n/2?y:y-n)*2;
+  const idx=y*n+x;
+  d56[idx]=(u*u+v*v)**(5/6);
+  const pm=4-2*Math.cos(2*Math.PI*x/n)-2*Math.cos(2*Math.PI*y/n);
+  P2[idx]=pm*pm;
+ }
+ {let s=29;const next=()=>{s=(1664525*s+1013904223)>>>0;return s/4294967296;};for(let i=0;i<N;i++){const u=Math.max(1e-9,next()),v=next();unitNoise[i]=Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}}
+
+ const surfP=downsampleSpectrum3D(P2,null,n,M);
+ let cachedKey='',H=new Float64Array(N),obs=new Float64Array(N),Gr=new Float64Array(N),Gi=new Float64Array(N),hMin=1;
+ let view={az:-42,el:28},surfC=null,surfF=null,meta={};
+ const surfCanvases=['cg-surf-p','cg-surf-c','cg-surf-f'].map(id=>g(r,id));
+
+ function ensureObservation(k,sigma){
+  const key=`${k}_${sigma}`;
+  if(key===cachedKey)return;
+  cachedKey=key;hMin=1;
+  const br=Float64Array.from(F0.re),bi=Float64Array.from(F0.im);
+  for(let i=0;i<N;i++){const h=Math.exp(-k*d56[i]);H[i]=h;if(h<hMin)hMin=h;br[i]*=h;bi[i]*=h;}
+  X.fft2(br,bi,n,true);
+  for(let i=0;i<N;i++){obs[i]=br[i]+sigma*unitNoise[i];Gr[i]=obs[i];Gi[i]=0;}
+  X.fft2(Gr,Gi,n,false);
+ }
+
+ function drawSurfaces(){
+  if(!surfC)return;
+  drawSpectrumSurface3D(surfCanvases[0],surfP,M,view,{
+   fixedMax:64,
+   badge1:`中心零频 |P(0,0)|² = 0（零惩罚）`,
+   badge2:`四角最高频 |P|²_max = 64（强抑噪）`
+  });
+  drawSpectrumSurface3D(surfCanvases[1],surfC,M,view,{
+   badge1:`最大补偿增益 C_max = ${meta.cMax>=100?meta.cMax.toExponential(2):meta.cMax.toFixed(2)}`,
+   badge2:`直流增益 C(0,0) ≡ 1.000 ｜ 外围高频 → 0`
+  });
+  drawSpectrumSurface3D(surfCanvases[2],surfF,M,view,{
+   warnSpikes:meta.fPeak>meta.dcF*2.2,
+   badge1:`复原谱峰值 |F̂|_max = ${meta.fPeak.toExponential(2)}`,
+   badge2:meta.gamma<1e-5?'γ 过小失去高频平滑约束，外围噪声尖峰突起':meta.gamma>=0.5?'γ 很大强力压平中高频（画面变模糊但平均亮度不变）':'中频适度抬升去模糊，高频随 |P|² 陡升平滑抑制'
+  });
+ }
+
+ bindSyncSurfaceOrbit(surfCanvases,view,drawSurfaces);
+
+ function update(){
+  const k=num(r,'cg-kturb'),sigma=num(r,'cg-noise'),logG=num(r,'cg-logg'),gamma=10**logG;
+  ensureObservation(k,sigma);
+  const Cg=new Float64Array(N),fr=new Float64Array(N),fi=new Float64Array(N);
+  let cMax=0,fPeak=0;
+  for(let i=0;i<N;i++){
+   const h=H[i],cGain=h/(h*h+gamma*P2[i]);
+   Cg[i]=cGain;if(cGain>cMax)cMax=cGain;
+   fr[i]=Gr[i]*cGain;fi[i]=Gi[i]*cGain;
+   const fm=Math.hypot(fr[i],fi[i]);if(fm>fPeak)fPeak=fm;
+  }
+  const dcF=Math.hypot(fr[0],fi[0]);
+  surfC=downsampleSpectrum3D(Cg,null,n,M);
+  surfF=downsampleSpectrum3D(fr,fi,n,M);
+  meta={cMax,fPeak,dcF,gamma};
+  drawSurfaces();
+
+  X.fft2(fr,fi,n,true);
+  let mse=0;
+  for(let i=0;i<N;i++)mse+=(fr[i]-im.gray[i])**2;
+  mse/=N;
+  const psnr=mse<1e-12?'∞':(10*Math.log10(255*255/mse)).toFixed(2);
+  paint(g(r,'cg-orig'),im.gray,n,n);
+  paint(g(r,'cg-obs'),obs,n,n);
+  paint(g(r,'cg-out'),fr,n,n);
+  g(r,'cg-info').textContent=`当前参数：k = ${k.toFixed(4)}，噪声 σ = ${sigma}，γ = 10^(${logG}) = ${gamma.toExponential(2)}；因 P(0,0) = 0，零频直流增益恒为 1.000（大 γ 不会压暗整体亮度），中频最大补偿增益 C_max = ${cMax>=100?cMax.toExponential(2):cMax.toFixed(2)}；复原均方误差 MSE = ${mse>1e5?mse.toExponential(2):mse.toFixed(1)}，PSNR = ${psnr} dB。`;
+  finish(r,fr.slice(0,256));
+ }
+ onControls(r,update);update();
+};
 const knownModel=async()=>{const im=await imageData('C5-049-05',128),s=X.spectrum(im.gray,im.w,im.h,false);return {im,s};};
 function knownResult(model,noise,K,method){
  const {im,s}=model,n=s.n,H=new Float64Array(n*n),re=Float64Array.from(s.re),ii=Float64Array.from(s.im);
@@ -1574,25 +1658,21 @@ initializers['radon-fbp-lab']=async section=>{
  const r=mount(section,
   `<div class="controls">`+
   select('ct-src','断层测试目标',[
-   ['abdomen','真实腹部增强 CT 切面（脊柱、肋骨、双肾、肝脏与腹主动脉）'],
-   ['phantom','Shepp-Logan 头部组织标准模型']
-  ],'abdomen')+
-  select('ct-mode','反投影重建算法',[
-   ['fbp','斜坡高通滤波反投影（FBP，压低零频补偿高频）'],
-   ['bp','未滤波直接反投影（观察低频重复堆积白雾）']
-  ],'fbp')+
+   ['phantom','Shepp-Logan 头部组织标准模型'],
+   ['abdomen','真实腹部增强 CT 切面（脊柱、肋骨、双肾、肝脏与腹主动脉）']
+  ],'phantom')+
   range('ct-k','均匀分布在 0°~180° 内的投影角度数 K',1,M,1,10)+
   `</div>`+
-  `<div class="image-triple">`+
-  figure('ct-orig','真实断层切面与当前 K 个投射方向','青色细线标示当前均匀分布在 0°~180° 内的 X 射线观测角度。')+
-  figure('ct-sino','Radon 投影正弦图 g(ρ, θ)','横轴为角度 θ (0°→180°)，纵轴为探测器位置 ρ；高亮列为当前已采集的 K 个角度。')+
-  figure('ct-rec','由 K 个角度投影叠加重建的断层图像','拖动滑块将 K 从 1 逐步增至 120，观察交叉条带如何一步步凝聚出精细解剖结构。')+
+  `<div class="image-quad">`+
+  figure('ct-orig','① 断层原图与 K 个投射方向','青色细线标示当前均匀分布在 0°~180° 内的投射方向。')+
+  figure('ct-sino','② Radon 正弦图 g(ρ, θ)','高亮列为当前已采集的 K 个角度的一维投影。')+
+  figure('ct-bp','③ 直接反投影（未滤波）','全非负条带层层累加，背景笼罩在低频白雾中。')+
+  figure('ct-fbp','④ 高通滤波反投影（FBP）','斜坡高通产生负旁瓣抵消白雾，还原精细结构。')+
   `</div>`+
   `<div id="ct-info" class="result-strip" aria-live="polite"></div>`
  );
 
  function makeSheppLogan(sz){
-  // Standard Modified Shepp-Logan phantom ellipses: [intensity, a, b, x0, y0, phi_deg]
   const E=[
    [1.0,  .69,   .92,    0,      0,     0],
    [-.8,  .6624, .874,   0,   -.0184,   0],
@@ -1623,7 +1703,6 @@ initializers['radon-fbp-lab']=async section=>{
   return out;
  }
 
- // Exact Ram-Lak discrete ramp convolution kernel h_ramp[k] = ∫_{-1/2}^{1/2} |ν| exp(j2πνk) dν
  const hRamp=new Float64Array(2*N-1);
  for(let k=-(N-1);k<=N-1;k++){
   hRamp[k+N-1]=k===0?0.25:(k%2!==0?-1/(Math.PI*Math.PI*k*k):0);
@@ -1639,7 +1718,6 @@ initializers['radon-fbp-lab']=async section=>{
    slice=makeSheppLogan(N);
   }else{
    const im=await imageData('ch5-abdomen-ct',N);
-   // Resample cleanly to exact N x N square
    slice=new Float64Array(N*N);
    for(let y=0;y<N;y++)for(let x=0;x<N;x++){
     const sx=x*(im.w-1)/(N-1),sy=y*(im.h-1)/(N-1);
@@ -1648,13 +1726,11 @@ initializers['radon-fbp-lab']=async section=>{
     slice[y*N+x]=(1-uy)*((1-ux)*im.gray[y0*im.w+x0]+ux*im.gray[y0*im.w+x1])+uy*((1-ux)*im.gray[y1*im.w+x0]+ux*im.gray[y1*im.w+x1]);
    }
   }
-  // Mask outside inscribed circle so corners have zero artifacts
   const rMax2=(c-1)*(c-1);
   for(let y=0;y<N;y++)for(let x=0;x<N;x++){
    if((x-c)*(x-c)+(y-c)*(y-c)>rMax2)slice[y*N+x]=0;
   }
 
-  // Precompute M=120 Radon projections sinoRaw[m*N + rho] and ramp-filtered sinoFilt[m*N + rho]
   const sinoRaw=new Float64Array(M*N),sinoFilt=new Float64Array(M*N);
   const cosA=new Float64Array(M),sinA=new Float64Array(M);
   for(let m=0;m<M;m++){
@@ -1675,7 +1751,6 @@ initializers['radon-fbp-lab']=async section=>{
     }
     sinoRaw[m*N+rho]=sum;
    }
-   // Convolve 1D projection with Ram-Lak ramp kernel + mild cosine window to suppress discretization ringing
    for(let rho=0;rho<N;rho++){
     let acc=0;
     for(let j=0;j<N;j++)acc+=sinoRaw[m*N+j]*hRamp[rho-j+N-1];
@@ -1688,9 +1763,8 @@ initializers['radon-fbp-lab']=async section=>{
  }
 
  async function update(){
-  const run=++serial,src=value(r,'ct-src'),mode=value(r,'ct-mode'),K=num(r,'ct-k');
+  const run=++serial,src=value(r,'ct-src'),K=num(r,'ct-k');
   const ds=await getDataset(src);if(run!==serial)return;
-  // Pick K evenly spaced angle indices out of 0..M-1
   const chosen=[];
   const activeMask=new Uint8Array(M);
   for(let i=0;i<K;i++){
@@ -1699,14 +1773,12 @@ initializers['radon-fbp-lab']=async section=>{
   }
   const Kact=chosen.length;
 
-  // 1. Paint ground-truth slice + K projection direction rays
   const cvOrig=g(r,'ct-orig');
   paint(cvOrig,ds.slice,N,N);
   const octx=cvOrig.getContext('2d');
   const stepShow=Math.max(1,Math.ceil(Kact/24));
   for(let i=0;i<Kact;i+=stepShow){
    const m=chosen[i],ct=ds.cosA[m],st=ds.sinA[m];
-   // Projection ray integrates along (-st, ct)
    octx.strokeStyle=i===Kact-1?'rgba(224,90,43,0.8)':'rgba(38,123,112,0.34)';
    octx.lineWidth=i===Kact-1?1.5:0.85;
    octx.beginPath();
@@ -1715,7 +1787,6 @@ initializers['radon-fbp-lab']=async section=>{
    octx.stroke();
   }
 
-  // 2. Paint sinogram (N rows x M cols) highlighting active angle columns
   const cvSino=g(r,'ct-sino');
   cvSino.width=M;cvSino.height=N;
   const sctx=cvSino.getContext('2d'),sim=sctx.createImageData(M,N);
@@ -1735,60 +1806,62 @@ initializers['radon-fbp-lab']=async section=>{
   }
   sctx.putImageData(sim,0,0);
 
-  // 3. Backproject the Kact chosen projections
-  const rec=new Float64Array(N*N);
-  const srcProj=mode==='fbp'?ds.sinoFilt:ds.sinoRaw;
+  const recBp=new Float64Array(N*N),recFbp=new Float64Array(N*N);
+  const rawP=ds.sinoRaw,fltP=ds.sinoFilt;
   const rMax2=(c-1)*(c-1);
   for(let y=0;y<N;y++){
    const dy=y-c,row=y*N;
    for(let x=0;x<N;x++){
     const dx=x-c;
     if(dx*dx+dy*dy>rMax2)continue;
-    let acc=0;
+    let accBp=0,accFbp=0;
     for(let i=0;i<Kact;i++){
      const m=chosen[i],t=c+dx*ds.cosA[m]+dy*ds.sinA[m];
      const t0=Math.floor(t);
      if(t0>=0&&t0<N-1){
       const u=t-t0,base=m*N+t0;
-      acc+=(1-u)*srcProj[base]+u*srcProj[base+1];
+      accBp+=(1-u)*rawP[base]+u*rawP[base+1];
+      accFbp+=(1-u)*fltP[base]+u*fltP[base+1];
      }
     }
-    rec[row+x]=acc;
+    recBp[row+x]=accBp;
+    recFbp[row+x]=accFbp;
    }
   }
 
-  // Normalize display cleanly
-  const vis=new Float64Array(N*N);
-  if(mode==='fbp'){
-   const scaleFbp=Math.PI/Kact;
-   // When Kact is very small (1..8), scale gently so beam streaks don't clip harshly; as Kact grows, exact physical FBP scale!
-   if(Kact<12){
-    let hi=-Infinity,lo=Infinity;
-    for(let i=0;i<N*N;i++){lo=Math.min(lo,rec[i]);hi=Math.max(hi,rec[i]);}
-    const span=(hi-lo)||1;
-    for(let i=0;i<N*N;i++)vis[i]=C.clamp((rec[i]-lo)/span*255,0,255);
-   }else{
-    for(let i=0;i<N*N;i++)vis[i]=C.clamp(rec[i]*scaleFbp,0,255);
-   }
+  const visBp=new Float64Array(N*N),visFbp=new Float64Array(N*N);
+  let hiBp=1e-6;
+  for(let i=0;i<N*N;i++)if(recBp[i]>hiBp)hiBp=recBp[i];
+  for(let i=0;i<N*N;i++)visBp[i]=C.clamp(recBp[i]/hiBp*255,0,255);
+
+  const scaleFbp=Math.PI/Kact;
+  if(Kact<12){
+   let hi=-Infinity,lo=Infinity;
+   for(let i=0;i<N*N;i++){if(recFbp[i]<lo)lo=recFbp[i];if(recFbp[i]>hi)hi=recFbp[i];}
+   const span=(hi-lo)||1;
+   for(let i=0;i<N*N;i++)visFbp[i]=C.clamp((recFbp[i]-lo)/span*255,0,255);
   }else{
-   let hi=1e-6;for(let i=0;i<N*N;i++)hi=Math.max(hi,rec[i]);
-   for(let i=0;i<N*N;i++)vis[i]=C.clamp(rec[i]/hi*255,0,255);
+   for(let i=0;i<N*N;i++)visFbp[i]=C.clamp(recFbp[i]*scaleFbp,0,255);
   }
-  paint(g(r,'ct-rec'),vis,N,N);
 
-  // Compute PSNR inside circular FOV
-  let mse=0,cnt=0;
+  paint(g(r,'ct-bp'),visBp,N,N);
+  paint(g(r,'ct-fbp'),visFbp,N,N);
+
+  let mseBp=0,mseFbp=0,cnt=0;
   for(let y=0;y<N;y++)for(let x=0;x<N;x++){
    if((x-c)*(x-c)+(y-c)*(y-c)<=rMax2){
-    const d=ds.slice[y*N+x]-vis[y*N+x];
-    mse+=d*d;cnt++;
+    const idx=y*N+x,gt=ds.slice[idx];
+    mseBp+=(gt-visBp[idx])**2;
+    mseFbp+=(gt-visFbp[idx])**2;
+    cnt++;
    }
   }
-  mse/=Math.max(1,cnt);
-  const psnr=10*Math.log10(255*255/Math.max(mse,1e-9));
+  mseBp/=Math.max(1,cnt);mseFbp/=Math.max(1,cnt);
+  const psnrBp=10*Math.log10(255*255/Math.max(mseBp,1e-9));
+  const psnrFbp=10*Math.log10(255*255/Math.max(mseFbp,1e-9));
   const stepDeg=(180/Kact).toFixed(1);
-  g(r,'ct-info').textContent=`当前采集 ${Kact} 个投影角度（间隔约 ${stepDeg}°）· ${mode==='fbp'?'斜坡高通滤波反投影 (FBP)':'未滤波直接反投影'}｜${Kact<=4?'极少角度下仅见几束一维阴影条带在空间交叉定位高密度骨骼轮廓；':Kact<35?'随着角度加密，星芒状条纹伪影逐步消退，肾脏、肝脏与主动脉边界渐次浮现；':'多角度高频切片充分拼合，细微脏器与血管壁清晰还原；'}视野内重建 PSNR = ${psnr.toFixed(1)} dB。`;
-  finish(r,vis);
+  g(r,'ct-info').textContent=`当前采集 ${Kact} 个投影角度（间隔约 ${stepDeg}°）｜③ 直接反投影 PSNR = ${psnrBp.toFixed(1)} dB（低频重复累加形成白雾）｜④ 高通滤波反投影 (FBP) PSNR = ${psnrFbp.toFixed(1)} dB（${Kact<=4?'极少角度下可见正负交替条带在空间交叉定位高密度轮廓':Kact<35?'随着角度加密，星芒条纹逐步正负抵消，内部结构渐次浮现':'多角度高频切片充分拼合，细微层次清晰还原'}）。`;
+  finish(r,visFbp);
  }
 
  onControls(r,update);await update();
