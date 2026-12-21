@@ -529,4 +529,33 @@ plt.show()`
       }
     })}`
 })}
+<p data-block-id="b-ch4-2-to-radon-bridge">至此，我们已经能熟练运用二维频谱分析与改造一幅现成的图像；而在下一节选学内容中，我们将看到二维傅里叶频谱的径向结构与高通滤波还能走得更远——即使手里只有从人体外部照射得到的一圈一维 X 射线阴影，也能隔空重建出人体内部的二维断层解剖图像。</p>
 `));
+
+cp('4-2','4','radon-transform','CT成像中的Radon变换 *','旋转平行束投影与正弦图 · 傅里叶切片定理 · 斜坡高通滤波反投影（FBP）',reading(H`
+<p data-block-id="b-ch4-radon-origin-note"><em>说明：本节内容源自冈萨雷斯《数字图像处理》教材第 5 章“图像复原与重建”。由于其核心数学桥梁（傅里叶切片定理）及重建关键步骤（一维斜坡高通滤波）与本章前几节的二维频谱性质、高低通滤波一脉相承，本数字教材将其移至第 4-2 章末尾，以便趁热打铁串联理解。</em></p>
+<p data-block-id="b-ch5-radon-lead">前面三节处理的都是相机已经直接拍好的二维图像 $f(x,y)$；可如果面对的是医院里的病人，在<strong>绝不切开人体</strong>的前提下，怎么看清胸腹腔内部一个二维横截面 $f(x,y)$ 的骨骼、血管与脏器结构？荣获 1979 年诺贝尔生理学或医学奖的 <strong>X 射线计算机断层扫描（CT，Computed Tomography）</strong>给出了一套精妙的几何与频域解法。</p>
+
+<h2 data-block-id="b-ch5-radon-heading">1. 从旋转投射到正弦图，再到“直接反投影”</h2>
+<p data-block-id="b-ch4-radon-sino-explain">想象把一排平行的细 X 射线束从人体一侧射入，在对面放一排探测器测量穿出后的衰减总量：射线穿过高密度脊柱或亮病灶时被吸收得多，探测器上就鼓起一座波峰；穿过低密度软组织时吸收得少，读数就偏低。这样，<strong>单次照射只能测到一条一维阴影曲线</strong>，分不清病灶究竟藏在这条射线的前半段还是后半段。</p>
+<p data-block-id="b-ch4-radon-sino-explain2">于是 CT 机让射线源与探测器绕着人体横截面旋转半圈（$\theta \in [0^\circ, 180^\circ)$），每隔一度测一条一维线积分投影 $g(\rho, \theta)$——这在数学上就称为二维函数 $f(x,y)$ 的 <strong>Radon 变换</strong>：</p>
+${formula('b-ch4-radon-eq',H`g(\rho,\theta)=\iint_{-\infty}^{\infty} f(x,y)\,\delta(x\cos\theta + y\sin\theta - \rho)\,dx\,dy`,'δ(·) 约束积分严格沿着法向角为 θ、距旋转中心有向距离为 ρ 的那条直线累加像素衰减值。')}
+<p data-block-id="b-ch4-radon-gif1-lead">如果把每个角度 $\theta$ 测得的一维投影曲线竖立起来，按角度从 $0^\circ$ 到 $180^\circ$ <strong>一列挨一列排成一张二维矩阵图</strong>，会发生什么？观察下方动图中的高亮目标 A $(x_0, y_0)$：随着机架旋转，它在探测器上的投影落点恰好按 $\rho(\theta) = x_0\cos\theta + y_0\sin\theta$ 上下摆动，在右侧矩阵上画出一条标准的<strong>正弦曲线</strong>（离中心越远振幅越大，所在方位决定初相位）！正因如此，Radon 变换图在医学成像中被称为<strong>正弦图（Sinogram）</strong>：</p>
+${cf('b-ch5-radon-fig','ch4-2-radon-sinogram','平行束 X 射线旋转扫描与正弦图（Sinogram）的动态生成：左图每个角度测得的一维衰减波形（亮黄曲线）逐列排入右图，偏离中心的局部病灶自动描绘出标准正弦轨迹')}
+<p data-block-id="b-ch4-fbp-intuition">既然正弦图已经把 180 个方向的一维阴影全都记录了下来，怎样把它还原回二维图像？最直观的逆向操作是<strong>直接反投影（Direct Backprojection）</strong>：从正弦图最左列（$\theta=0^\circ$）开始从左向右逐列取出角度 $\theta$ 的一维投影波形，既然单看这一列并不知道射线路径上具体哪一点贡献了吸收量，干脆把这列一维亮度<strong>顺着原射线路径均匀“涂抹”回二维画布</strong>（拉成一幅平行亮条带），再把所有角度涂出的条带逐次叠加到同一张画布上：</p>
+${cf('b-ch4-sino-bp-fig','ch4-2-sinogram-backproject','顺接上图正弦图的“直接反投影”逐步累加过程：(a) 从正弦图从左向右逐列取出一维投影；(b) 将该列波形顺着原射线方向均匀拉成二维平行条带；(c) 各角度条带在画布上逐次累加——交汇处虽找回了目标 A、B，但全非负条带层层铺底也使整幅画布笼罩在浓重白雾之中')}
+<p data-block-id="b-ch4-bp-fog-problem">顺着上方动图 (b) $\to$ (c) 可以清楚看到直接反投影的得与失：一方面，不同角度的亮条带在真实病灶 A、B 所在的位置反复交叉重叠，确实把两个目标点的空间位置重新汇聚了出来；但另一方面，由于正弦图每一列的读数<strong>全是非负数（$\ge 0$）</strong>，每涂回一个角度，哪怕在没有病灶的空白背景处也会留下一道浅灰色正条带——上百个方向的正条带铺满画布后<strong>只有相加、没有任何负值去抵消它们</strong>，最终在整幅图像上垫出了一团向外按 $1/r$ 缓慢弥散的<strong>浓重白雾</strong>！怎样才能彻底驱散这层反投影白雾？</p>
+
+<h2 data-block-id="b-ch4-fbp-heading">2. 消除反投影白雾：负旁瓣相消与傅里叶切片定理</h2>
+<p data-block-id="b-ch4-fbp-lobe-explain">医院 CT 真正使用的<strong>滤波反投影（Filtered Backprojection, FBP）</strong>给出了一个四两拨千斤的解法：在把一维投影顺原路涂回画布<strong>之前</strong>，先对正弦图的每一列做一次<strong>一维高通滤波</strong>！对比下方动图的上下两排：高通滤波会滤除直流背景，并在每个正亮峰的左右两侧各挖出一道<strong>蓝色的负值凹槽（负旁瓣）</strong>；当上百个角度再次交叉叠加时，目标中心处正峰与正峰叠加依然锐利明亮，而目标外围残留的正尾巴恰好被相邻角度扫过来的<strong>蓝色负旁瓣正负抵消归零</strong>，困扰直接反投影的白雾便随之烟消云散：</p>
+${cf('b-ch4-fbp-anim-fig','ch4-2-fbp-negative-lobes','未滤波直接反投影（上排：全非负条带层层垫高成白雾）与滤波反投影 FBP（下排：一维高通滤波在亮峰两侧生成蓝色负旁瓣，多角度交叉叠加时正负相消褪去星芒伪影）的动态对比')}
+
+<p data-block-id="b-ch5-radon-slice">那么，究竟该选一个什么形状的高通滤波器，才能不多不少、分毫不差地把白雾刚好抵消掉？答案就藏在 <a href="#spectrum">4-2.1 节</a>与 <a href="#frequency-filters">4-2.3 节</a>刚学过的二维傅里叶频谱里！令二维图像傅里叶变换公式 $F(u,v)=\iint f(x,y)e^{-j2\pi(ux+vy)}\,dx\,dy$ 中的 $v=0$（即横轴切片），积分立刻化为 $\int \bigl[\int f(x,y)\,dy\bigr] e^{-j2\pi ux}\,dx$——括号里对 $y$ 竖直积分不就是 $\theta=0^\circ$ 的一维投影吗！再结合 <a href="#spectrum">4-2.1 节</a>的<strong>旋转性质（空域转 $\theta$ 角，频谱同步转 $\theta$ 角）</strong>，便一步证出了著名的<strong>傅里叶切片定理（Fourier Slice Theorem）</strong>：</p>
+${formula('b-ch4-slice-theorem-eq',H`\mathcal{F}_{\mathrm{1D}}\big\{g(\rho,\theta)\big\}(\omega) = F\big(\omega\cos\theta,\;\omega\sin\theta\big)`,'截面 f(x,y) 在角度 θ 下的一维投影做一维傅里叶变换，严格等于原图像二维频谱 F(u,v) 沿同角度 θ 穿过直流原点 (0,0) 的一条径向切片！')}
+${cf('b-ch4-slice-diagram-fig','ch4-2-fourier-slice','从第 4-2 章频谱视角看清 CT 重建本质：(a) 傅里叶切片定理；(b) 多角度径向切片在中心低频 (0,0) 极度拥挤、外围高频稀疏（直接反投影产生白雾的频域根源）；(c) 乘以一维斜坡高通滤波器 H(ω) = |ω| 一步拉平频域密度')}
+<p data-block-id="b-ch5-radon-fbp">对照上图 (b) 与 (c)，空间域里的“白雾”与“负旁瓣”在频率域中豁然贯通：180 条径向频谱切片像车轮辐条一样<strong>全部交汇在直流中心 $(0,0)$</strong>，中心低频被重复累加了上百遍，而越往外圈高频走辐条间距越宽（采样密度按 $1/|\omega|$ 递减，等效于给原图强加了一个 $1/\sqrt{u^2+v^2}$ 低通模糊核）！因此，在反投影之前，只需先在频率域给每个角度的一维投影频谱乘上 <a href="#frequency-filters">4-2.3 节</a>高通家族中最简洁的 <strong>V 形斜坡高通滤波器 $H(\omega)=|\omega|$</strong>（数学上恰好是极坐标积分换元 $du\,dv = |\omega|\,d\omega\,d\theta$ 缺失的雅可比因子：令 $H(0)=0$ 压制重复堆积的零频，并按频率半径 $|\omega|$ 成比例补偿稀疏高频），再反变换回空间域（即生出那对蓝色负旁瓣）做反投影叠加，就能精确还原内部断层图像。</p>
+
+<h2 data-block-id="b-ch4-radon-lab-h2">3. 多角度反投影重建交互验证</h2>
+<p data-block-id="b-ch5-radon-lab-lead">以真实腹部增强 CT 横断面影像（含高密度腰椎与肋骨、腹主动脉及肝、肾、脾脏器）与经典的 Shepp-Logan 头部模型为例，在下方实验中逐步增加投影角度数 $K$，观察一维滤波投影如何在空间交叉叠加中褪去星芒伪影、凝聚出精细脏器结构，并与未滤波直接反投影的白雾现象对比：</p>
+`)+lab('radon-fbp-lab','真实腹部 CT 切面与 Shepp-Logan 模型的多角度反投影重建','将投影角度数 K 从 1 逐步增至 120，对照观察投射方向束、Radon 正弦图已采集列与断层重建结果，并可切换对比“斜坡高通滤波反投影 (FBP)”与“未滤波直接反投影”。'));
+

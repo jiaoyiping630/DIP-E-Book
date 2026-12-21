@@ -57,7 +57,7 @@ cp('6','0','ch6-intro','彩色图像处理导读','三通道视觉机理 · 色�
   <li><strong>可见光谱与加色/减色设备对应</strong>：自然白光（如太阳光）包含连续宽带波长，<strong>并非仅由红、绿、蓝三条单色谱线混合而成</strong>（RGB 三原色之所以够用源于人眼三类视锥细胞的同色异谱效应）；显示器发光采用 <strong>RGB 加色模型</strong>，彩色打印油墨采用 <strong>CMYK 减色模型</strong>。<a class="qp-ref" href="#color-models">6.1 节</a></li>
   <li><strong>串联滤光片的减色计算</strong>：理想彩色滤光片吸收补色、只透过自身组成原色光——青色（Cyan）透绿+蓝、品红（Magenta）透红+蓝、黄色（Yellow）透红+绿；多片滤光片串联观察白光时，最终看到的是<strong>各自透过波段的交集</strong>（如品红+黄 $\to$ 红，青+绿 $\to$ 绿）。<a class="qp-ref" href="#color-models">6.1 节</a></li>
   <li><strong>HSV 色相环换算与低饱和奇异性</strong>：归一化色相 $H\in[0,1)$ 按红 $0$、黄 $1/6$、绿 $1/3$、青 $1/2$、蓝 $2/3$、品红 $5/6$ 循环排布（平移色相按模 $1$ 换算，例如红与绿各加 $0.167$ 分别变为黄与青）；<strong>在接近黑—灰—白的低饱和区域，色相 $H$ 数值极不稳定</strong>，纯灰点色相无唯一定义。<a class="qp-ref" href="#hsv">6.2 节</a></li>
-  <li><strong>彩色通道处理的核心边界</strong>：<strong>直方图均衡化绝不能拆开对 RGB 三通道分别独立做</strong>（三条不同非线性曲线会扭曲 R:G:B 比例导致严重偏色），应在明度通道（HSV 的 $V$ 或 HSI 的 $I$）上均衡；固定线性核（平滑/锐化）虽可分别作用于 RGB 三通道，但因 RGB 与 HSV 之间为非线性变换，<strong>RGB 逐通道高斯平滑与仅平滑 HSV 的 $V$ 通道结果在数值上并不完全相等</strong>。<a class="qp-ref" href="#color-space">6.3 节</a></li>
+  <li><strong>彩色通道处理的核心边界</strong>：<strong>直方图均衡化绝不能拆开对 RGB 三通道分别独立做</strong>（三条不同非线性曲线会扭曲 R:G:B 比例导致严重偏色），应在明度通道（HSV 的 $V$ 或 HSI 的 $I$）上均衡；固定线性核（平滑/锐化）虽可分别作用于 RGB 三通道，但因 RGB 与 HSV 之间为非线性变换，<strong>RGB 逐通道高斯平滑与仅平滑 HSV 的 $V$ 通道视觉效果相似，但数值并不严格等同</strong>。<a class="qp-ref" href="#color-space">6.3 节</a></li>
   <li><strong>伪彩色与真彩色的本质区别</strong>：伪彩色处理面向单通道灰度或标量场（如医学断层、热像、分割标签），借连续色表或离散切片把细微灰度差放大为鲜明色差，色表编号本身仅作视觉区分或区间编码。<a class="qp-ref" href="#pseudocolor">6.4 节</a></li>
 </ul>
 `));
@@ -67,21 +67,37 @@ cp('6','1','color-models','颜色形成与 RGB、CMY','可见光谱与视锥响�
 
 <h2 data-block-id="b-color-physics-heading">1. 光谱、视锥细胞响应范围与“为什么三种原色就够了？”</h2>
 <p data-block-id="b-a6141024af57482a">牛顿的三棱镜实验揭示了白光是由连续波长的电磁波混合而成的，人类可见光波长大约分布在 $380\text{ nm}$（紫光）到 $750\text{ nm}$（红光）之间。不发光物体呈现什么颜色，取决于它吸收了哪些波长、把剩余哪些波长的光反射进了我们的眼睛。</p>
-${disclosure('扩展阅读：波长、瑞利散射与“月全食红月亮”','<p>电磁波的波长越短，光子能量越高，在大气微粒中发生的瑞利散射也越强——太阳光穿过大气层时，短波蓝紫光被向四面八方强烈散射，因此晴朗天空呈现蔚蓝色；反之，穿透浓雾的汽车雾灯与道路警示灯则常选用波长较长、不易被散射损耗的黄光或红光。月全食时著名的“红月亮”同样源于大气散射与折射的配合：月球进入地球本影后虽然收不到直射阳光，但擦过地球边缘的太阳光穿过厚厚的大气层时，短波蓝紫光被瑞利散射滤除殆尽，波长较长的红橙光得以穿透大气并经折射弯入地球本影，投射到月面上映出暗红色。</p>','b-color-rayleigh-ext')}
+<figure data-block-id="b-ch6-em-spectrum-fig" class="reading-figure"><img data-asset="ch6-em-spectrum" alt="电磁波各频段（γ射线至无线电波）及可见光波谱（380~750 nm）频率与波长分布图"><figcaption>电磁波谱各频段划分与可见光波段（$380\sim 750\text{ nm}$）放大示意：可见光仅占整个电磁波谱中极窄的一段窗口（图像源自 Wikimedia Commons <a href="https://commons.wikimedia.org/wiki/File:EM_spectrum_zh-hans.svg" target="_blank" rel="noopener">File:EM_spectrum_zh-hans.svg</a>，CC BY-SA 4.0）</figcaption></figure>
+${disclosure('扩展阅读：波长、瑞利散射与“月全食红月亮”',H`<p data-block-id="b-rayleigh-def"><strong>瑞利散射（Rayleigh Scattering）</strong>是指当光波遇到直径<strong>远小于光波长</strong>的微粒（如大气中的氮气、氧气分子，微粒尺度 $d \ll \lambda$，通常 $d \lt \lambda/10$）时发生的弹性散射现象。散射光强 $I_s$ 与入射光波长 $\lambda$ 的<strong>四次方成反比</strong>：</p>
+${formula('b-rayleigh-eq',H`I_s \propto \frac{1}{\lambda^4}\qquad\left(I = I_0\,\frac{8\pi^4 N\alpha^2}{\lambda^4 R^2}\bigl(1+\cos^2\theta\bigr)\right)`,'λ 为光波长，N 为微粒数密度，α 为分子极化率，θ 为散射角。短波蓝紫光（约 440 nm）的散射强度约为长波红光（约 660 nm）的 (660/440)⁴ ≈ 5 倍。')}
+<p data-block-id="b-rayleigh-list-lead">这一强烈的波长选择性直接解释了日常生活中的多种光学现象：</p>
+<ul data-block-id="b-rayleigh-list">
+  <li><strong>晴朗天空为什么呈蔚蓝色</strong>：太阳白光穿过大气层时，波长较短的蓝、紫光被空气分子向四面八方强烈散射，而红橙黄光几乎直穿而过；同时太阳光谱中蓝光能量远高于紫光，且人眼对蓝光更为敏感，因此天空呈现蔚蓝色（而云雾中的大水滴直径 $d \gtrsim \lambda$，发生对各波长散射近似均等的米氏散射，故白云与浓雾呈白色）。</li>
+  <li><strong>日出与日落时的朝霞、晚霞为什么呈橙红色</strong>：早晚太阳贴近地平线，阳光斜穿大气层的路径比正午长数倍，沿途绝大部分短波蓝绿光已被散射损耗殆尽，能够直达观察者眼睛的主要是散射最弱的长波红光与橙光。</li>
+  <li><strong>月全食为什么会出现“红月亮”</strong>：月球进入地球本影后收不到直射阳光，但擦过地球边缘的阳光穿过厚厚的大气层时，短波蓝紫光被瑞利散射滤除，波长较长的红光得以穿透大气并经折射弯入地球本影，投射到月面上映出暗铜红色。</li>
+  <li><strong>雾灯与交通停止信号灯为什么选用红/黄光</strong>：红光与黄光波长较长，在空气分子与细微霾粒中的瑞利散射损耗更小，在远距离或薄雾环境下具备更醒目的穿透可见度。</li>
+</ul>`,'b-color-rayleigh-ext')}
 <p data-block-id="b-3c767974aea44a98">奇妙的是，自然界的光谱明明有无穷多个连续波长，为什么手机屏幕和相机只需要<strong>红（R）、绿（G）、蓝（B）三个通道</strong>就能重现万紫千红的世界？秘密在于人眼视网膜的生理构造：除了负责暗光黑白视觉的<strong>视杆细胞（Rods）</strong>外，负责彩色视觉的<strong>视锥细胞（Cones）只有对短波（Blue，峰值约 $445\text{ nm}$）、中波（Green，峰值约 $535\text{ nm}$）、长波（Red，峰值约 $575\text{ nm}$）敏感的三种类型</strong>。尤其关键的是，<strong>每种视锥细胞并不是只对某一个单一波长有反应，而是各自覆盖一段宽阔且彼此大幅重叠的波长范围</strong>（如下图所示）：例如一束 $580\text{ nm}$ 的物理单色黄光射入眼睛时，会同时强烈激活绿敏和红敏两类视锥细胞；而显示器根本无需发出 $580\text{ nm}$ 的光，只需同时点亮红、绿两颗像素灯珠，只要叠加后在三类视锥细胞上激发出的响应总量与物理黄光一致，大脑就会感知到一模一样的黄色（这种“不同物理光谱产生相同色彩感知”的现象称为<strong>同色异谱</strong>）：</p>
 ${cf('b-cone-absorption-fig','cone-absorption','人眼蓝（445 nm）、绿（535 nm）、红（575 nm）三类视锥细胞的相对光吸收率随波长的分布曲线：三者响应范围宽阔且彼此大幅重叠')}
-${lab('cone-response-lab','结合视锥响应曲线对比：物理单色黄光 vs. 屏幕“红 + 绿 = 黄”','默认同屏对比“580 nm 单一波长物理黄光”与“屏幕红光 + 绿光双波长叠加”在三条视锥曲线上的采样及 [蓝, 绿, 红] 细胞总激活量；也可切换模式拖动单色光波长 λ（400–700 nm）观察连续响应变化。')}
+${lab('cone-response-lab','视锥细胞的颜色感知','对比“580 nm 单一波长物理黄光”与“屏幕红光 + 绿光叠加”在三条视锥曲线上的采样及 [蓝, 绿, 红] 细胞总激活量；也可切换为单色光模式调节波长 λ（400–700 nm）观察连续响应变化。')}
 
-<h2 data-block-id="b-d6d8282a8d834f7b">2. 发光屏幕的 RGB 加色混合 vs. 印刷油墨的 CMY/CMYK 减色混合</h2>
-<p data-block-id="b-cff9fec9829c4aef">根据色彩是靠“自己发光叠加”还是靠“颜料吸收白光后反射”，工程上形成了两大互补的基础颜色模型：</p>
-<ul>
-<li data-block-id="b-rgb-explain"><strong>RGB 加色模型（Additive Color Mixing，用于显示器、投影仪、相机传感器）</strong>：底色是漆黑无光的 $(0,0,0)$，往上叠加红、绿、蓝三原色光，越加越亮——<strong>红光 + 绿光 = 黄光，绿光 + 蓝光 = 青光（Cyan），蓝光 + 红光 = 品红光（Magenta）</strong>，三光满额齐聚 $(1,1,1)$ 就合成纯白。把三个归一化分量 $(R,G,B)\in[0,1]^3$ 画成三维直角坐标，就构成了经典的<strong>RGB 单位立方体</strong>。</li>
-<li data-block-id="b-cmy-explain"><strong>CMY / CMYK 减色模型（Subtractive Color Mixing，用于彩色打印机、滤光片）</strong>：底色是反射全部白光的白纸，往上涂抹油墨是在<strong>从白光里减掉（吸收）特定原色光</strong>——<strong>青色（C）专门吸收红光，品红（M）专门吸收绿光，黄色（Y）专门吸收蓝光</strong>。因此理想归一化下，它们与 RGB 互为简单的补数：$C = 1 - R,\; M = 1 - G,\; Y = 1 - B$。</li>
-</ul>
+<h2 data-block-id="b-d6d8282a8d834f7b">2. 发光屏幕的 RGB 加色混合 vs. 滤光片与印刷油墨的 CMY/CMYK 减色混合</h2>
+<p data-block-id="b-rgb-explain">对于显示器、投影仪等<strong>自发光设备</strong>，屏幕底色是漆黑无光的 $(0,0,0)$，往上点亮红（R）、绿（G）、蓝（B）三原色灯珠是在做<strong>加色混合（Additive Color Mixing）</strong>，越加越亮：<strong>红光 + 绿光 = 黄光，绿光 + 蓝光 = 青光（Cyan），蓝光 + 红光 = 品红光（Magenta）</strong>，三光等量满额叠加 $(1,1,1)$ 就合成纯白。</p>
+<p data-block-id="b-ch6-filter-bridge">然而现实中的玻璃滤光片、水彩颜料与印刷油墨<strong>自己并不会发光</strong>——它们呈现颜色靠的是<strong>从照射光里吸收（减掉）一部分波段，只让剩余波段穿过或反射进人眼</strong>。如果把青、品红、黄滤光片在白光下两两或三片叠在一起，能透过什么颜色的光？如果隔着不同滤光片去观察白光下的绿叶，或是观察一条白金相间的连衣裙（当滤光片对非主透波段保留少量透过率时），看到的色彩又会发生怎样的变化？先在下方实验中沿着轴线推拉滤光片试一试：</p>
+${lab('color-filter-lab','彩色滤光片的透光与减色组合','先在“环境白光”下沿轴线推入青、品红、黄三片滤光片观察两两与三片交集；再切换至“白光下的绿叶”与“白金相间的连衣裙”（非透波段保留 20% 透过率），对比全部六种滤光片的透光效果。')}
+<p data-block-id="b-cmy-explain">刚才的滤光片实验把<strong>减色混合（Subtractive Color Mixing）</strong>的秘密揭示得一清二楚：红滤光片只放行红光、绿滤光片只放行绿光，两片一叠就把所有光都堵死了（全黑），因此红、绿、蓝没法拿来当调色油墨！相反，<strong>青色（Cyan）、品红（Magenta）、黄色（Yellow）</strong>每一片都<strong>只专门吸收一种原色光、放行另外两种原色光</strong>——<strong>青色专门吸收红光（透绿+蓝），品红专门吸收绿光（透红+蓝），黄色专门吸收蓝光（透红+绿）</strong>。把它们涂在反射全部白光的白纸上两两叠印，交集恰好留下单一原色（<strong>品红+黄 $\to$ 红，青+黄 $\to$ 绿，青+品红 $\to$ 蓝</strong>），三者全叠则吸尽红绿蓝而呈黑色。理想归一化下，CMY 与 RGB 互为简单的补数：$C = 1 - R,\; M = 1 - G,\; Y = 1 - B$。</p>
 ${cf('b-rgb-cmy-circles-fig','rgb-cmy-circles','RGB 加色混合（左：红、绿、蓝三光两两叠加得黄、青、品红，三光汇聚为白）与 CMY 减色混合（右：青、品红、黄油墨两两叠印得蓝、绿、红，三墨汇聚为黑）圆圈对照')}
-${cf('b-b014e1b663be4b6a','C6-026-00','归一化 RGB 颜色立方体及其八个顶点（黑、白与红绿蓝青品黄）')}
 <p data-block-id="b-4415fdf21c394357">为什么彩色打印机墨盒除了 C、M、Y 三色，总还要单独配第 4 个<strong>黑色墨盒 K（CMYK）</strong>？背后有两个很现实的工程原因：第一，化学油墨并非理想纯色，把青、品红、黄三种彩色墨水等量混在一起印在纸上，得到的往往是一团浑浊的深褐色而不是纯粹的浓黑；第二，书刊文字大量使用纯黑，用便宜的单黑碳粉直接印，比拿三份昂贵的彩色墨水叠印既省墨又不容易浸湿纸张！从 RGB 提取公共暗分量 $K$ 转换为 CMYK 的理想公式为：</p>
 ${formula('b-e881c4b7380445f5',H`K=1-\max(R,G,B),\qquad C=\frac{1-R-K}{1-K},\quad M=\frac{1-G-K}{1-K},\quad Y=\frac{1-B-K}{1-K}`,'当 R = G = B = 0（纯黑）时 K = 1，此时直接规定 C = M = Y = 0，完全使用黑墨印刷。')}
+${disclosure('为什么标准印刷 CMYK 的青、品、黄与叠印出的红、绿、蓝，看起来和屏幕 RGB 明显不同？',H`
+<p data-block-id="b-cmyk-diff-lead">细心观察彩色杂志或打印机墨盒样张会发现一个有趣的现象：标准四色印刷的青（C）、品红（M）、黄（Y）油墨，看起来并不像屏幕上 <code>(0,255,255)</code>、<code>(255,0,255)</code> 那样鲜亮耀眼；而拿标准青墨与品红墨叠印出来的“蓝色”，实际看去也不是屏幕上的纯正亮蓝 <code>(0,0,255)</code>，而是明显偏暗的<strong>紫蓝色（靛蓝色）</strong>！主要源于以下三层物理原因：</p>
+<ul data-block-id="b-cmyk-diff-list">
+  <li><strong>主动发光与纸面漫反射的能量差距</strong>：显示器像素在暗底上主动发射窄带高纯度色光直入人眼；印刷品则完全依赖环境白光穿过半透明墨层、经纸张纤维散射后再穿出墨层反射入眼，纸基吸收与表面杂散白光天然限制了最大亮度与饱和度。</li>
+  <li><strong>真实化学颜料的“寄生吸收（Unwanted Absorption）”</strong>：理想公式假设油墨的光谱透射曲线是完美方波（如理想品红墨 100% 吸收绿光、100% 放行蓝光和红光），但现实有机颜料分子的吸收带却是平滑宽缓的曲线——<strong>标准青墨在吸收红光的同时会顺带误吸一部分绿光和蓝光</strong>（色貌偏天蓝青）；<strong>标准品红墨在吸收绿光的同时对短波蓝光也有显著吸收，唯独对长波红光透射率很高</strong>。因此当<strong>青墨 + 品红墨叠印</strong>调配蓝色时，不仅蓝光在穿过两层油墨时被双重削弱变暗，品红墨放过的一部分长波深红光还会残留混入，最终在视觉上呈现出<strong>偏暗的紫蓝色</strong>（同理，品红+黄叠印偏暖朱红，青+黄叠印偏深翠绿）。</li>
+  <li><strong>色域（Color Gamut）范围的不对称包含关系</strong>：如下图 (b) 的 CIE 1931 色度图所示，常规印刷 CMYK 的六边形可再现色域整体明显小于屏幕 sRGB 三角形色域——尤其是屏幕高饱和亮蓝、荧光绿与荧光青/品红均落在四色油墨的物理极限之外（跨媒介排版时若直接把鲜艳 RGB 海报转为 CMYK 印刷，超出边界的亮蓝与亮绿就会因色域裁剪而变暗发闷）。</li>
+</ul>
+${cf('b-cmyk-vs-rgb-fig','ch6-rgb-vs-cmyk-gamut','屏幕 sRGB 理想加色与标准四色印刷（Process CMYK）油墨实测色貌对比（a，注意青+品红叠印呈暗紫蓝色）及 CIE 1931 色度图上的色域范围差异（b）')}
+`,'b-cmyk-rgb-discrepancy-disc')}
 ${quiz('color-filter','将一片理想“品红色（Magenta）”滤光片与一片理想“青色（Cyan）”滤光片叠在一起，让一束白光穿过它们，最终透出来的光是什么颜色？',['红光','绿光','蓝光'],2,'品红滤光片吸收绿光（放行红+蓝），青色滤光片吸收红光（放行绿+蓝）；两片叠在一起先后滤掉了绿光和红光，唯有蓝光能顺利穿过两道关卡！')}
 ${codeExample('b-batch-rgb-code', {
   title: 'MATLAB 拆解并查看 RGB 图像的三个通道',
@@ -105,7 +121,9 @@ cp('6','2','hsv','色相、饱和度、明度与感知均匀空间','RGB 立方�
 <p data-block-id="b-6204203f8f7e4eab">RGB 非常适合控制显示器灯珠发光，却非常不符合人类日常描述和修改颜色的直觉。试想这样一个需求：<em>“请调出一个偏红一点的暗色，或者只把照片里的主体换一种色调、高光阴影立体感丝毫别动——在 RGB 里你该加多少 R、减多少 G、补多少 B？”</em>因为在 RGB 立方体里，颜色种类与明暗强弱耦合在三个坐标上，动一个通道就会牵一发而动全身。人类描述颜色习惯拆成三个直观维度：<strong>是什么颜色（色相 Hue）？颜色有多纯多艳（饱和度 Saturation）？整体有多亮（强度/明度 Intensity / Value）？</strong></p>
 
 <h2 data-block-id="rev-20261119-rgb-section">1. 从 RGB 立方体的几何性质理解“双六棱锥”形变</h2>
-<p data-block-id="rev-20261119-rgb-section-text">怎样把方方正正的 RGB 立方体改造成符合人眼直觉的色相环与明暗轴？先看清竖立 RGB 立方体里的三条核心几何性质：</p>
+<p data-block-id="rev-20261119-rgb-section-text">把每个像素的三个归一化分量 $(R,G,B)\in[0,1]^3$ 作为三维直角坐标，所有可能的颜色就填满了一个<strong>归一化 RGB 单位立方体</strong>（八个顶点恰好对应黑、白以及红、绿、蓝、黄、青、品红，十二条棱沿各自端点呈连续色彩渐变）：</p>
+${cf('b-b014e1b663be4b6a','ch6-rgb-color-cube','归一化 RGB 颜色立方体：八个彩色顶点、十二条线性渐变彩色棱及连接黑 (0,0,0) 与白 (1,1,1) 的灰度体对角线')}
+<p data-block-id="b-hsi-props-lead">怎样把方方正正的 RGB 立方体改造成符合人眼直觉的色相环与明暗轴？先看清把立方体沿黑白体对角线竖立起来后的三条核心几何性质：</p>
 <ol>
 <li data-block-id="b-hsi-step1"><strong>对角线即“黑白灰度轴”</strong>：在归一化 RGB 单位立方体中，连接纯黑顶点 $\mathbf{K}=(0,0,0)$ 到纯白顶点 $\mathbf{W}=(1,1,1)$ 的<strong>体对角线</strong>上，所有点均满足 $R=G=B$，从黑连续无偏色地过渡到白。</li>
 </ol>
@@ -119,24 +137,21 @@ ${cf('b-hsi-fig-gray','hsi-prop-gray','性质 ①：RGB 立方体连接 Black �
 </ol>
 ${formula('b-hexcone-barycentric-formula',H`\mathbf{c}=\alpha\mathbf{x}+\beta\mathbf{y}+\gamma\mathbf{z},\qquad \alpha+\beta+\gamma=1\quad(\alpha,\beta,\gamma\ge 0)`,'靠近哪个顶点，对应权重就趋近于 1；落在某条边上（如 γ = 0）时退化为两端点颜色的线性渐变。')}
 ${cf('b-hsi-fig-triangle','hsi-prop-triangle','性质 ④：三角形内任意颜色均可表示为三个顶点颜色的线性组合 αx + βy + γz')}
-<p data-block-id="b-hue-sweep-bridge">现在观察连接六个纯色顶点的<strong>六条彩色棱</strong>（$\text{Red}\to\text{Yellow}\to\text{Green}\to\text{Cyan}\to\text{Blue}\to\text{Magenta}\to\text{Red}$）：让一个动点沿这圈彩色棱连续游走，并实时用三点插值将它与顶端 $\text{White}$、底端 $\text{Black}$ 围成的<strong>同色相三角形</strong>填满颜色——动点绕轴走完一圈，这片半平面三角形便扫遍了立方体内的全部色相：</p>
-<figure data-block-id="b-hue-sweep-figure" class="reading-figure hue-sweep-stage">
-<canvas id="hue-sweep-canvas" width="400" height="380" role="img" aria-label="动点沿 RGB 立方体六条彩色棱移动并同步渲染黑白两顶点构成的同色相三角形"></canvas>
-<figcaption>动点沿六条彩色棱依次移动，实时渲染它与 White、Black 两顶点围成的同色相颜色插值三角形（其余立方体棱以虚线示意，按住画面拖动可调整视角）</figcaption>
-</figure>
-<p data-block-id="b-hexcone-flatten-explain"><strong>拉平六个纯色顶点，形变为双六棱锥</strong>：顺着黑白主轴俯视 RGB 立方体，红、黄、绿、青、蓝、品红六个纯色顶点在圆周方向上原本就每隔 $60^\circ$ 均匀排成一圈，只不过在原始立方体中高低交错、不在同一水平面上。保持底端纯黑 $\mathbf{K}$ 与顶端纯白 $\mathbf{W}$ 不动，<strong>将六个纯色顶点沿平行于灰度轴的方向拉平到同一个水平赤道平面上</strong>，立方体表面便连续形变为上下对称的<strong>双六棱锥（Double Hex-Cone）</strong>：</p>
-`)+lab('rgb-section-lab','演示一：从 RGB 立方体连续形变到双六棱锥','拖动“形变进度 t”（或点击“播放形变动画”）并在视图上按住鼠标旋转视角；默认不透明以便清晰观察表面色彩，也可调高“表面透明度”透视内部黑白灰度轴。')+reading(H`
+<p data-block-id="b-hue-sweep-bridge">现在观察连接六个纯色顶点的<strong>六条彩色棱</strong>（$\text{Red}\to\text{Yellow}\to\text{Green}\to\text{Cyan}\to\text{Blue}\to\text{Magenta}\to\text{Red}$）：让一个动点沿这圈彩色棱连续游走，并实时用三点插值将它与顶端 $\text{White}$、底端 $\text{Black}$ 围成的<strong>同色相三角形</strong>填满颜色——动点绕轴走完一圈，这片半平面三角形便扫遍了全部色相。</p>
+<p data-block-id="b-hexcone-flatten-explain">进一步顺着黑白主轴俯视 RGB 立方体，红、黄、绿、青、蓝、品红六个纯色顶点在圆周方向上原本就每隔 $60^\circ$ 均匀排成一圈，只不过在原始立方体中高低交错、不在同一水平面上。保持底端纯黑 $\mathbf{K}$ 与顶端纯白 $\mathbf{W}$ 不动，<strong>将六个纯色顶点沿平行于灰度轴的方向拉平到同一个水平赤道平面上</strong>，六个纯色顶点便围成水平正六边形，整体结构连续形变为上下对称的<strong>双六棱锥（Double Hex-Cone）</strong>：</p>
+`)+lab('rgb-section-lab','同色相三角形扫描与双六棱锥连续形变','观察动点沿六条彩色边连续游走并渲染同色相三角形；拖动“形变进度 t”（或点击“播放形变动画”）将高低交错的六个纯色顶点逐步拉平为正六边形（按住画面可旋转视角）。')+reading(H`
 <p data-block-id="b-hexcone-slice-intro">形变为双六棱锥后，任取垂直于黑白主轴的平面横截锥体，切出的截面都是由中心灰点与外周六顶点围成的正六边形：绕中心旋转的角度即<strong>色相 $H\in[0^\circ,360^\circ)$</strong>，离中心灰点的径向比例即<strong>饱和度 $S$</strong>，截面所在的轴向高度则决定明暗：</p>
-`)+lab('hexcone-slice-lab','演示二：双六棱锥的轴向截面与三点颜色插值','拖动“轴向截面位置 s/h”上下移动切面（已固定裁去截面上方锥体），并在右侧正六边形色盘内点击或拖动探针，实时查看所在扇区的三点插值权重与合成 RGB 颜色。')+reading(H`
+`)+lab('hexcone-slice-lab','HSI锥体','拖动“轴向截面位置 s/h”上下移动水平切面，对照左侧三维截锥与右侧截面正视图随高度变化的明暗及饱和度范围。')+reading(H`
 <p data-block-id="b-hsi-to-hsv-note">需要提示读者的是：<strong>我们上面从灰度对角轴与双六棱锥推导出的几何模型对应的是 HSI，而在实际图像处理软件与工程编程中更常用的是 HSV</strong>。虽然强度 $I$ 与明度 $V$ 的定义公式有所差异，但它们<strong>都可以直观理解为图像的明暗程度</strong>；在 MATLAB 中有现成的 <code>rgb2hsv</code> 与 <code>hsv2rgb</code> 函数，在 Python 中也可直接调用 <code>skimage.color.rgb2hsv</code>（或 OpenCV 的 <code>cv2.cvtColor</code>）。</p>
 ${disclosure('扩展阅读：HSI、HSV（HSB）与 HSL（HLS）的区别辨析',H`<p data-block-id="b-1af1dfd955d243b9">日常软件与文献中常见的 <strong>HSV 与 HSB 完全是同一模型</strong>（Value = Brightness），<strong>HSL 与 HLS 也只是字母顺序不同</strong>。设归一化像素三通道的最大值为 $M=\max(R,G,B)$、最小值为 $m=\min(R,G,B)$，三者的色相 $H$ 角度一致，核心差别仅在于“明暗分量”的选取：$I_{\mathrm{HSI}}=(R+G+B)/3$（三通道均值，纯红 $(1,0,0)$ 的强度为 $1/3$），$L_{\mathrm{HSL}}=(M+m)/2$（双六棱锥高度，纯红位于赤道中截面 $L=0.5$，顶端 $L=1$ 退化为唯一纯白点），而工程最常用的 $V_{\mathrm{HSV}}=M$（把纯白压回顶面中心构成单六棱锥，纯红 $(1,0,0)$ 与纯白 $(1,1,1)$ 同处顶面 $V=1$，饱和度简洁定义为 $S=(M-m)/M$）。</p>`,'b-hsi-hsv-hsl-diff')}
 
 <h2 data-block-id="b-3a167b801a5f4884">2. 图像调色实战与“灰色附近的色相陷阱”</h2>
 <p data-block-id="rev-20261108-hsv-start">把彩色图像用 <code>rgb2hsv</code> 转入 HSV 空间后，原本在 RGB 里棘手的调色需求就变成了独立调节单通道的小事：只改 $H$ 整体变换色调，只拉 $S$ 控制浓淡鲜艳度，只调 $V$ 改变明暗！</p>
+${lab('hsv-lab','HSV 三分量独立调色','切换金鱼图、双鹦鹉标准测试图与彩虹热气球图，分别拖动色相偏移、饱和度与明度滑块观察色彩变化（点击左图可读取像素 RGB 与 HSV 值）。')}
 <p data-block-id="b-a1abe3d88bae42b1">不过在做局部调色（例如“只把风景照里的蓝天调得更浓”）时，必须警惕<strong>灰色附近的色相失稳现象</strong>。先观察下方同一张蓝天建筑照片拆解出的 H、S、V 三个通道灰度图：右下角的 <strong>V（明度）通道层次平滑干净</strong>，而右上角的 <strong>H（色相）通道在灰白云层、建筑阴影与水面等低饱和度区域（左下图 S 接近全黑处）却布满了剧烈跳变的刺眼杂斑！</strong>原因就在于当像素接近黑、白、灰（$R\approx G\approx B$，紧贴截面中心灰点，$S\to 0$）时，色相公式分母 $M-m\to 0$；哪怕传感器只有一两个灰阶的微弱噪声抖动，算出的色相角也会大幅乱跳。因此做按色相选色时，<strong>必须同时要求饱和度 $S$ 高于一定门限</strong>以屏蔽近灰区域：</p>
 <div class="image-pair">${cf('b-hsv-sky-raw','iq-sky','蓝天建筑彩色原图')}${cf('b-hsv-sky-h','hsv-sky-h','H（色相）通道：灰白云层、建筑与水面等近灰区域出现大片杂乱跳变块')}</div>
 <div class="image-pair">${cf('b-hsv-sky-s','hsv-sky-s','S（饱和度）通道：蓝天与草地较亮，灰云与白墙处饱和度趋近于 0')}${cf('b-hsv-sky-v','hsv-sky-v','V（明度）通道：全图明暗层次平滑自然，无杂斑伪影')}</div>
-${lab('hsv-lab','金鱼图 HSV 分量独立调整与“只让天空更蓝”局部选色探究','先在金鱼图上分别拖动色相偏移、饱和度与明度滑块；随后点开底部“探究：只调整选中的颜色”，在天空建筑图上点击天空选色，试着把“最低饱和度”拉回 0 看看灰白云层和建筑上冒出的误选杂斑！')}
+${lab('hsv-selective-lab','按色相局部选色与近灰区饱和度门限','在蓝天建筑图上点击天空选取目标色相；对比正常门限与把“最低饱和度门限”拉回 0 时灰白云层和墙面上冒出的误选杂斑。')}
 ${quiz('hsv-gray','对于一个纯灰色像素（R = G = B = 128，即饱和度 S = 0），如果在 HSV 空间只改变它的色相 H 而不改变 S 和 V，再转回 RGB 后它的颜色会怎样？',['变成对应色相的鲜艳彩色','依然保持原来的纯灰色 (128, 128, 128) 不变','变成纯黑色'],1,'饱和度 S = 0 意味着该点正好落在中心灰度轴上（到轴距离为 0），绕轴旋转任意角度仍在原地，转回 RGB 三个通道依然全等于 V。')}
 ${codeExample('b-batch-hsv-code', {
   kind: 'library',

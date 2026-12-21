@@ -52,10 +52,10 @@ window.registerFoundationsLabs = function (A) {
     draw();
   };
 
-  // 2.2 坐标与局部灰度矩阵对应（四角特征鲜明的 64×64 测试图案）
+  // 2.2 坐标、完整 64×64 矩阵与局部 5×5 灰度矩阵三联对应（四角特征鲜明的 64×64 测试图案）
   initializers['coord-matrix-lab'] = section => {
     const N = 64;
-    const r = mount(section, `<div class="controls"><div class="control" style="flex:1 1 auto"><label>快速跳至四角与中心核对坐标方位</label><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" id="cm-tl">左上 · 亮圆环</button><button type="button" id="cm-tr">右上 · 斜条纹</button><button type="button" id="cm-bl">左下 · 亮三角</button><button type="button" id="cm-br">右下 · 棋盘格</button><button type="button" id="cm-cc">中央 · 十字</button></div></div></div><div class="image-pair"><figure class="figure-stage"><span class="figure-label">64 × 64 四角方位特征图（点击任意像素）</span><canvas id="cm-img" width="256" height="256" style="width:100%;max-width:300px;margin:0 auto;aspect-ratio:1;image-rendering:pixelated;border:1px solid #cbd6ce;border-radius:4px" class="clickable" aria-label="四角方位特征灰度图"></canvas><figcaption>左上：同心亮圆环｜右上：45° 斜条纹｜左下：亮直角三角｜右下：黑白棋盘格</figcaption></figure><div class="figure-stage"><span class="figure-label" id="cm-mat-title">选中点周围 5 × 5 局部灰度矩阵</span><div id="cm-table-wrap" style="overflow-x:auto;margin-top:6px"></div><p class="note" style="margin-top:8px">矩阵行号从上到下递增、列号从左到右递增，与左图红框内像素的上下左右排布严格一致。</p></div></div><div id="cm-info" class="result-strip" aria-live="polite"></div>`);
+    const r = mount(section, `<div class="controls"><div class="control" style="flex:1 1 auto"><label>快速跳至四角与中心核对坐标方位</label><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" id="cm-tl">左上 · 亮圆环</button><button type="button" id="cm-tr">右上 · 斜条纹</button><button type="button" id="cm-bl">左下 · 亮三角</button><button type="button" id="cm-br">右下 · 棋盘格</button><button type="button" id="cm-cc">中央 · 十字</button></div></div></div><div class="image-triple"><figure class="figure-stage"><span class="figure-label">① 64 × 64 图像（点击选点）</span><canvas id="cm-img" width="256" height="256" style="width:100%;aspect-ratio:1;image-rendering:pixelated;border:1px solid #cbd6ce;border-radius:4px" class="clickable" aria-label="四角方位特征灰度图"></canvas><figcaption>左上圆环｜右上斜纹｜左下三角｜右下棋盘</figcaption></figure><figure class="figure-stage"><span class="figure-label">② 完整 64 × 64 矩阵与当前视野位置</span><canvas id="cm-full" width="832" height="832" style="width:100%;aspect-ratio:1;border:1px solid #cbd6ce;border-radius:4px;background:#fbfcfa" class="clickable" aria-label="完整 64×64 数值矩阵及当前 5×5 视野高亮"></canvas><figcaption>橙框标出当前 5 × 5 视野在完整矩阵中的相对位置（亦可直接点击）</figcaption></figure><div class="figure-stage"><span class="figure-label" id="cm-mat-title">③ 局部 5 × 5 灰度矩阵</span><div id="cm-table-wrap" style="overflow-x:auto;margin-top:4px"></div><p class="note" style="margin-top:8px">行号向下递增、列号向右递增，三栏方位严格一致。</p></div></div><div id="cm-info" class="result-strip" aria-live="polite"></div>`);
 
     // Construct crisp 64x64 grayscale pattern with unmistakable unique landmarks in all 4 corners + center
     const gray = new Uint8Array(N * N);
@@ -63,23 +63,17 @@ window.registerFoundationsLabs = function (A) {
       for (let x = 0; x < N; x++) {
         let v = 42;
         if (x < 32 && y < 32) {
-          // Top-Left: dark slate background (24) with bright white ring + bullseye center
           const d = Math.hypot(x - 14, y - 14);
           v = d < 3.4 ? 250 : (d >= 7.2 && d <= 10.6 ? 225 : 24);
         } else if (x >= 32 && y < 32) {
-          // Top-Right: diagonal bright stripes
           v = ((x + y) % 8) < 4 ? 235 : 55;
         } else if (x < 32 && y >= 32) {
-          // Bottom-Left: bright solid right triangle in lower-left corner
           const lx = x - 5, ly = y - 37;
           v = (lx >= 0 && ly >= 0 && lx <= ly && ly <= 21) ? 240 : 68;
         } else {
-          // Bottom-Right: crisp 4x4 checkerboard
           v = (((Math.floor((x - 32) / 4) + Math.floor((y - 32) / 4)) % 2) === 0) ? 245 : 30;
         }
-        // Subtle quadrant separator lines
         if (x === 31 || x === 32 || y === 31 || y === 32) v = 135;
-        // Center diamond/cross landmark
         if (Math.abs(x - 32) <= 6 && Math.abs(y - 32) <= 6) {
           v = (Math.abs(x - 32) <= 1 || Math.abs(y - 32) <= 1) ? 255 : 95;
         }
@@ -87,9 +81,67 @@ window.registerFoundationsLabs = function (A) {
       }
     }
 
+    // Pre-render static 64x64 full numeric matrix base layer once so clicks respond instantaneously
+    const MW = 832, PAD_L = 46, PAD_T = 44, CELL = 12, GRID = N * CELL;
+    const baseFull = document.createElement('canvas');
+    baseFull.width = baseFull.height = MW;
+    {
+      const bctx = baseFull.getContext('2d');
+      bctx.fillStyle = '#fbfcfa';
+      bctx.fillRect(0, 0, MW, MW);
+
+      // Matrix axis labels & tick numbers (0, 8, 16, 24, 32, 40, 48, 56, 63)
+      bctx.fillStyle = '#4a5e56';
+      bctx.font = 'bold 13px system-ui, "Microsoft YaHei", sans-serif';
+      bctx.textAlign = 'center';
+      bctx.textBaseline = 'middle';
+      bctx.fillText('列索引 col (0 → 63)', PAD_L + GRID / 2, 13);
+      bctx.save();
+      bctx.translate(13, PAD_T + GRID / 2);
+      bctx.rotate(-Math.PI / 2);
+      bctx.fillText('行索引 row (0 → 63)', 0, 0);
+      bctx.restore();
+
+      bctx.font = '11px Consolas, monospace';
+      bctx.fillStyle = '#5c7068';
+      for (const idx of [0, 16, 32, 48, 63]) {
+        bctx.textAlign = 'center';
+        bctx.fillText(String(idx), PAD_L + idx * CELL + CELL / 2, PAD_T - 11);
+        bctx.textAlign = 'right';
+        bctx.fillText(String(idx), PAD_L - 8, PAD_T + idx * CELL + CELL / 2);
+      }
+
+      // Draw all 64x64 matrix cells with soft grayscale paper tint + actual numeric value
+      bctx.font = '6.4px Consolas, monospace';
+      bctx.textAlign = 'center';
+      bctx.textBaseline = 'middle';
+      for (let rr = 0; rr < N; rr++) {
+        const py = PAD_T + rr * CELL;
+        for (let cc = 0; cc < N; cc++) {
+          const px = PAD_L + cc * CELL, val = gray[rr * N + cc];
+          // Soft contrast-compressed tint [70..248] so numbers stay readable while preserving clear 64x64 spatial landmarks
+          const bgV = Math.round(72 + (val / 255) * 176);
+          bctx.fillStyle = `rgb(${bgV},${bgV},${bgV})`;
+          bctx.fillRect(px, py, CELL - 0.6, CELL - 0.6);
+          bctx.fillStyle = bgV < 152 ? '#f7faf8' : '#1b2b26';
+          bctx.fillText(String(val), px + CELL * 0.5, py + CELL * 0.52);
+        }
+      }
+
+      // Crisp mathematical square brackets [ ... ] around the 64x64 matrix
+      bctx.strokeStyle = '#263c35';
+      bctx.lineWidth = 2.6;
+      const bx0 = PAD_L - 3, bx1 = PAD_L + GRID + 3, by0 = PAD_T - 3, by1 = PAD_T + GRID + 3, hook = 11;
+      bctx.beginPath();
+      bctx.moveTo(bx0 + hook, by0); bctx.lineTo(bx0, by0); bctx.lineTo(bx0, by1); bctx.lineTo(bx0 + hook, by1);
+      bctx.moveTo(bx1 - hook, by0); bctx.lineTo(bx1, by0); bctx.lineTo(bx1, by1); bctx.lineTo(bx1 - hook, by1);
+      bctx.stroke();
+    }
+
     let sel = {row: 14, col: 14};
 
     function render() {
+      // 1) Left: 64x64 image
       const cv = g(r, 'cm-img'), ctx = cv.getContext('2d'), S = 256, scale = S / N;
       const off = document.createElement('canvas');
       off.width = off.height = N;
@@ -103,7 +155,6 @@ window.registerFoundationsLabs = function (A) {
       ctx.clearRect(0, 0, S, S);
       ctx.drawImage(off, 0, 0, S, S);
 
-      // Draw 5x5 orange highlight frame & center pixel crosshair
       const r0 = Math.max(0, Math.min(N - 5, sel.row - 2));
       const c0 = Math.max(0, Math.min(N - 5, sel.col - 2));
       ctx.strokeStyle = '#ef6c2f';
@@ -113,7 +164,62 @@ window.registerFoundationsLabs = function (A) {
       ctx.lineWidth = 2;
       ctx.strokeRect(sel.col * scale + 0.5, sel.row * scale + 0.5, scale - 1, scale - 1);
 
-      // Build 5x5 local numeric table
+      // 2) Middle: Complete 64x64 matrix with active 5x5 field-of-view & row/col index projection lines
+      const fcv = g(r, 'cm-full'), fctx = fcv.getContext('2d');
+      fctx.clearRect(0, 0, MW, MW);
+      fctx.drawImage(baseFull, 0, 0);
+
+      const fx0 = PAD_L + c0 * CELL, fy0 = PAD_T + r0 * CELL;
+      const fcx = PAD_L + sel.col * CELL, fcy = PAD_T + sel.row * CELL;
+
+      // Subtle dim veil outside 5x5 window so the current 5x5 field-of-view pops immediately
+      fctx.fillStyle = 'rgba(18, 30, 26, 0.16)';
+      fctx.fillRect(PAD_L, PAD_T, GRID, fy0 - PAD_T);
+      fctx.fillRect(PAD_L, fy0 + 5 * CELL, GRID, PAD_T + GRID - (fy0 + 5 * CELL));
+      fctx.fillRect(PAD_L, fy0, fx0 - PAD_L, 5 * CELL);
+      fctx.fillRect(fx0 + 5 * CELL, fy0, PAD_L + GRID - (fx0 + 5 * CELL), 5 * CELL);
+
+      // Dashed guide lines from selected cell straight to top col ruler & left row ruler
+      fctx.save();
+      fctx.strokeStyle = 'rgba(217, 95, 48, 0.82)';
+      fctx.lineWidth = 2;
+      fctx.setLineDash([5, 4]);
+      fctx.beginPath();
+      fctx.moveTo(PAD_L - 4, fcy + CELL / 2); fctx.lineTo(fx0, fcy + CELL / 2);
+      fctx.moveTo(fcx + CELL / 2, PAD_T - 4); fctx.lineTo(fcx + CELL / 2, fy0);
+      fctx.stroke();
+      fctx.setLineDash([]);
+
+      // Highlight selected center cell & 5x5 orange window border
+      fctx.fillStyle = '#d95f30';
+      fctx.fillRect(fcx, fcy, CELL, CELL);
+      fctx.fillStyle = '#ffffff';
+      fctx.font = 'bold 6.8px Consolas, monospace';
+      fctx.textAlign = 'center';
+      fctx.textBaseline = 'middle';
+      fctx.fillText(String(gray[sel.row * N + sel.col]), fcx + CELL * 0.5, fcy + CELL * 0.52);
+
+      fctx.strokeStyle = '#ef6c2f';
+      fctx.lineWidth = 4.2;
+      fctx.strokeRect(fx0 - 1, fy0 - 1, 5 * CELL + 2, 5 * CELL + 2);
+      fctx.strokeStyle = '#18d4c4';
+      fctx.lineWidth = 2.2;
+      fctx.strokeRect(fcx, fcy, CELL, CELL);
+
+      // Active row & col coordinate badges on the matrix margins
+      const drawAxisBadge = (bx, by, txt) => {
+        fctx.font = 'bold 12px Consolas, monospace';
+        const bw = Math.max(24, fctx.measureText(txt).width + 10), bh = 18;
+        fctx.fillStyle = '#d95f30';
+        fctx.fillRect(bx - bw / 2, by - bh / 2, bw, bh);
+        fctx.fillStyle = '#ffffff';
+        fctx.fillText(txt, bx, by + 0.5);
+      };
+      drawAxisBadge(PAD_L - 17, Math.max(PAD_T + 9, Math.min(PAD_T + GRID - 9, fcy + CELL / 2)), String(sel.row));
+      drawAxisBadge(Math.max(PAD_L + 12, Math.min(PAD_L + GRID - 12, fcx + CELL / 2)), PAD_T - 13, String(sel.col));
+      fctx.restore();
+
+      // 3) Right: Zoomed 5x5 local numeric table
       let html = '<table class="data-table" style="min-width:0;text-align:center;font-variant-numeric:tabular-nums"><thead><tr><th>行 \\ 列</th>';
       for (let dc = 0; dc < 5; dc++) html += `<th style="text-align:center">${c0 + dc}</th>`;
       html += '</tr></thead><tbody>';
@@ -124,7 +230,7 @@ window.registerFoundationsLabs = function (A) {
           const cc = c0 + dc, val = gray[rr * N + cc], isCenter = (rr === sel.row && cc === sel.col);
           const bg = isCenter ? '#d95f30' : `rgb(${val},${val},${val})`;
           const fg = isCenter ? '#ffffff' : (val < 128 ? '#f4f7f5' : '#1b2c2a');
-          html += `<td style="background:${bg};color:${fg};font-weight:${isCenter ? '700' : '500'};padding:7px 6px;border:1px solid #d4ded8">${val}</td>`;
+          html += `<td style="background:${bg};color:${fg};font-weight:${isCenter ? '700' : '500'};padding:6px 5px;border:1px solid #d4ded8">${val}</td>`;
         }
         html += '</tr>';
       }
@@ -133,10 +239,10 @@ window.registerFoundationsLabs = function (A) {
 
       const val = gray[sel.row * N + sel.col];
       const quad = (sel.row < 32 ? '上' : '下') + (sel.col < 32 ? '左' : '右') + '区域';
-      g(r, 'cm-mat-title').textContent = `局部 5 × 5 灰度矩阵（行 ${r0}~${r0 + 4}，列 ${c0}~${c0 + 4}）`;
+      g(r, 'cm-mat-title').textContent = `③ 局部 5 × 5 矩阵（行 ${r0}~${r0 + 4}，列 ${c0}~${c0 + 4}）`;
       g(r, 'cm-info').textContent =
         `当前位于【${quad}】｜0 起算（Python/NumPy）：I[${sel.row}, ${sel.col}] = ${val} ｜ ` +
-        `1 起算（MATLAB）：I(${sel.row + 1}, ${sel.col + 1}) = ${val}。留意：右上角行号小、列号大；左下角行号大、列号小，与矩阵排布方位一一对应。`;
+        `1 起算（MATLAB）：I(${sel.row + 1}, ${sel.col + 1}) = ${val}。三栏同步展示了“屏幕图像像素 ↔ 完整 64×64 二维矩阵位置 ↔ 局部 5×5 放大数值”的严格对应。`;
       done(r, [sel.row, sel.col, val]);
     }
 
@@ -144,6 +250,15 @@ window.registerFoundationsLabs = function (A) {
       const box = e.currentTarget.getBoundingClientRect();
       const col = C.clamp(Math.floor((e.clientX - box.left) * N / box.width), 0, N - 1);
       const row = C.clamp(Math.floor((e.clientY - box.top) * N / box.height), 0, N - 1);
+      sel = {row, col};
+      render();
+    };
+    g(r, 'cm-full').onclick = e => {
+      const box = e.currentTarget.getBoundingClientRect();
+      const mx = (e.clientX - box.left) * (MW / box.width);
+      const my = (e.clientY - box.top) * (MW / box.height);
+      const col = C.clamp(Math.floor((mx - PAD_L) / CELL), 0, N - 1);
+      const row = C.clamp(Math.floor((my - PAD_T) / CELL), 0, N - 1);
       sel = {row, col};
       render();
     };

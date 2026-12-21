@@ -40,7 +40,7 @@ ${formula('b-ch5-intro-eq',H`g(x,y)=(h*f)(x,y)+\eta(x,y)\quad\Longleftrightarrow
 <p data-block-id="b-ch5-intro-r1">盯住上面这行核心方程里的两项干扰——<strong>加性噪声 $N$</strong> 与<strong>退化核 $H$</strong>，全章五节的排布逻辑就一目了然：</p>
 <p data-block-id="b-ch5-intro-r2"><strong>第一步：拆解退化模型中的加性噪声与退化核（<a href="#degradation">5.1 节</a>）</strong>。先认识常见的加性随机噪声分布，学习如何截取图像中的平坦背景块，从局部直方图形状识别噪声分布并估算均值与方差；再认识引起图像模糊的线性位置不变退化核，理解点扩散函数（PSF）的物理意义。</p>
 <p data-block-id="b-ch5-intro-r3"><strong>第二步：只有噪声、没有模糊核时的针对性去噪（<a href="#noise-filters">5.2</a>–<a href="#periodic-noise">5.3 节</a>）</strong>。此时 $g = f + \eta$，按噪声的空间规律兵分两路：对于随机散落的像素级噪声（5.2 节），在空间域系统比较算术/几何/谐波/反谐波均值、排序统计滤波以及能够根据局部统计量保住边缘细节的<strong>局部方差自适应滤波与自适应中值滤波</strong>——很多知识你在第三章的空间滤波中已经很熟悉；对于铺满全图的规则周期条纹干扰（5.3 节），则切换到频率域，用成对中心对称的<strong>陷波滤波器（Notch Filter）</strong>精准剔除干扰尖峰——这是我们学过的第四章频率域的基本概念——频率域里的一个点对应于空间域的一种条纹模式。</p>
-<p data-block-id="b-ch5-intro-r4"><strong>第三步：既被模糊又含噪声时的反卷积与定量评价（<a href="#restoration">5.4</a>–<a href="#restoration-evaluation">5.5 节</a>）</strong>。这是本章的重头戏：5.4 节首先揭示为什么最朴素的“直接除以 $H(u,v)$（直接逆滤波）”会在 $|H|$ 接近零的高频处把微弱噪声放大成满屏雪花，进而推导出兼顾去模糊与抑噪的<strong>维纳滤波（最小均方误差复原）</strong>与<strong>约束最小二乘方滤波</strong>；最后在 5.5 节介绍有参考真值时的客观评价指标（<strong>MSE 与 PSNR</strong>）及现代复原方法的发展思路。</p>
+<p data-block-id="b-ch5-intro-r4"><strong>第三步：既被模糊又含噪声时的反卷积与定量评价（<a href="#restoration">5.4 节</a>、<a href="#restoration-evaluation">5.5 节*</a>）</strong>。这是本章的重头戏：5.4 节首先揭示为什么最朴素的“直接除以 $H(u,v)$（直接逆滤波）”会在 $|H|$ 接近零的高频处把微弱噪声放大成满屏雪花，进而推导出兼顾去模糊与抑噪的<strong>维纳滤波（最小均方误差复原）</strong>与<strong>约束最小二乘方滤波</strong>；最后在选学小节 5.5 节* 中介绍有参考真值时的客观评价指标（<strong>MSE 与 PSNR</strong>）及现代基于学习的复原方法（注：课本第 5 章末尾的 CT 断层投影重建内容因与二维傅里叶频谱关系更为密切，已移至 <a href="#radon-transform">4-2.4 节</a>）。</p>
 
 <div class="image-pair">${cf('b-ch5-intro-fig1','C5-023-01','仅受加性随机噪声污染的观测图像（对应 5.2 节空间域统计与自适应去噪）')}${cf('b-ch5-intro-fig2','C5-038-00','受周期性扫描条纹污染的月球影像（对应 5.3 节频率域共轭对称陷波复原）')}</div>
 
@@ -262,6 +262,7 @@ ${disclosure('思考辨析：既然椒盐噪声常是 0 和 255，为什么不�
 <p data-block-id="b-ch5-am-switching-p1">如果已知图像受到的是理想的<strong>定值椒盐噪声（Fixed-Valued Impulse）</strong>——即所有噪点仅取 <code>0</code> 或 <code>255</code> 两个极端灰度值，且原图本身不含大面积过曝纯白（<code>255</code>）或纯黑（<code>0</code>）区域——那么在工程上<strong>确实无需逐点做 $z_{\min}, z_{\max}$ 检验</strong>：直接用 <code>g == 0 || g == 255</code> 一次性标出坏点掩膜，正常像素直接跳过，仅对坏点扩窗求“非 0 / 非 255 邻域像素的中位数”即可（工程上称为<strong>开关中值滤波 Switching Median Filter</strong>，计算更快）。</p>
 <p data-block-id="b-ch5-am-switching-p2">课本中的自适应中值算法之所以不把脉冲值限定为 <code>0</code> 和 <code>255</code>、而是在每个局部窗口内动态与 $(z_{\min}, z_{\max})$ 比较，主要是为了兼顾三类更一般的情形：① <strong>非极端幅值的随机脉冲或衰减脉冲</strong>——经模拟信道干扰、传感器增益缩放或有损压缩后，脉冲噪点的取值可能是 <code>14</code> 或 <code>210</code>（例如灰度 <code>70</code> 的暗墙上出现一颗 <code>210</code> 的亮噪点：在全图直方图里 <code>210</code> 与正常亮景物混在一起无法凭固定阈值挑出，但在局部 $3\times 3$ 窗口里它恰是局部最大值 $z_{\max}$）；② <strong>保护真实的大片纯白高光或纯黑背景</strong>——在一整片合法的纯白区域（全为 <code>255</code>）内部，$z_{\min}=z_{\max}=255$，算法扩窗到 $S_{\max}$ 后仍输出 $z_{\mathrm{med}}=255$，不会因硬性排除 <code>255</code> 而无值可取；③ <strong>顺带平滑非脉冲型的局部孤立毛刺</strong>。</p>
 `,'b-ch5-am-why-local-disc')}
+<p data-block-id="b-ch5-filter-summary-lead">至此我们已经介绍了多种空间域去噪滤波器，它们在不同噪声场景下的选型原则可以总结为下表：</p>
 ${table('b-f77e91015fa343d0',['主要噪声类型','推荐优先选用的空间滤波器','核心原因总结'],[['高斯噪声 / 均匀随机噪声','算术均值、高斯滤波、几何均值或自适应局部降噪','正负零均值随机起伏通过多样本平均相互抵消，自适应滤波还能兼顾保边'],['单极盐噪声','负阶数反谐波均值（Q < 0，含谐波均值）或最小值滤波','赋予高灰度极小权重（或直接取窗口最小值）抑制高灰度盐噪点'],['单极椒噪声','正阶数反谐波均值（Q > 0）或最大值滤波','赋予零/低灰度极小权重（或直接取窗口最大值）抑制低灰度椒噪点'],['中低密度椒盐噪声','标准中值滤波（3×3）','高低极值排在队列首尾两端，不影响居中排位的中位数'],['高密度椒盐噪声（如 > 30%）','自适应中值滤波','按需动态扩大窗口确保中位数干净，且对非脉冲中心像素零误伤'],['高斯 + 椒盐混合噪声','修正阿尔法均值滤波（Alpha-Trimmed Mean）','先排序剪除两端极端椒盐脉冲，再对中间样本求平均抑制高斯波动']])}
 
 <h2 data-block-id="b-ch5-nlm-heading">4. 跳出紧邻小窗口：非局部均值去噪（NLM）与块匹配思想 *</h2>
@@ -318,7 +319,7 @@ subplot(1,3,3); imshow(J); title('陷波复原图像');`
 })}
 `));
 
-cp('5','4','restoration','逆滤波、维纳滤波与模型误差','直接逆滤波病态性 · 维纳最小均方误差复原 · 约束最小二乘与未知退化复原尝试',reading(H`
+cp('5','4','restoration','基于退化函数的图像复原','直接逆滤波病态性 · 维纳最小均方误差复原 · 约束最小二乘与未知退化复原尝试',reading(H`
 <p data-block-id="b-batch-restore-intro">现在迎来本章最具挑战、也最精彩的重头戏：当图像既被退化核 $h$ 拖糊了，又不可避免地混入了随机噪声 $\eta$，即 $G(u,v) = H(u,v)F(u,v) + N(u,v)$ 时，我们怎样在已知（或估计出）退化函数 $H(u,v)$ 的前提下把清晰原图 $F(u,v)$ 救回来？</p>
 
 <h2 data-block-id="b-inverse-fail-heading">1. 最直觉的“直接逆滤波”为什么连浮点舍入误差都扛不住？</h2>
@@ -598,15 +599,15 @@ ${reviewHeading('b-ch5-4-review')}
 ${quiz('clsf-large-gamma',H`在约束最小二乘方滤波公式 $\hat{F}(u,v)=\dfrac{H^*(u,v)}{|H(u,v)|^2+\gamma\,|P(u,v)|^2}\,G(u,v)$（其中 $P(u,v)$ 为拉普拉斯核 $[0,-1,0;\,-1,4,-1;\,0,-1,0]$ 的傅里叶变换，满足 $P(0,0)=0$，且 $H(0,0)=1$）中，假如把正则化参数 $\gamma$ 取一个<strong>很大</strong>的值，复原图像会如何变化？`,['变亮','变暗','被锐化','被模糊'],3,H`与前一道题的维纳常数 $K$ 形成鲜明对照：空间拉普拉斯核系数之和为 $0$，其零频直流响应恒为 $P(0,0)=0$！因此不论 $\gamma$ 取多大，直流原点处的分母始终是 $|H(0,0)|^2+\gamma\cdot 0 = 1$，直流增益保持为 $1$，<strong>平均亮度不会像维纳滤波那样变暗</strong>；而在非零频率（尤其是高频区）$|P(u,v)|^2 \gt 0$，很大的 $\gamma$ 会强力压制中高频细节起伏，使图像<strong>被平滑模糊</strong>。`)}
 `));
 
-cp('5','5','restoration-evaluation','复原评价与学习方法','均方误差（MSE）与峰值信噪比（PSNR） · 数据驱动与深度学习复原',reading(H`
+cp('5','5','restoration-evaluation','图像复原评价指标与基于学习的复原方法 *','均方误差（MSE）与峰值信噪比（PSNR） · 数据驱动与深度学习复原',reading(H`
 <p data-block-id="b-batch-evaluate-intro">评价图像复原质量时，除了用肉眼观察轮廓清晰度与伪影，还需要客观定量指标来衡量复原结果 $\hat{f}(x,y)$ 与真实原图 $f(x,y)$ 的接近程度；翻阅近年来基于深度学习的图像去噪、去模糊、图像复原或超分辨率（Super-Resolution）研究论文，几乎每一篇论文的实验对比表格里都少不了 <code>MSE</code>、<strong><code>PSNR</code></strong> 与 <strong><code>SSIM</code></strong> 的身影。当我们在测试基准集上用已知清晰原图 $f(x,y)$ 与退化图像成对评测不同算法（或不同网络模型与参数）时，单靠肉眼观察既受主观偏好影响又难以分辨细微高下，必须借助这类客观定量指标来给出可复现的对比依据。</p>
 
 <h2 data-block-id="b-5f76236329ea46ae">1. 有参考真值时的客观评价指标：MSE 与 PSNR</h2>
 <p data-block-id="rev-20261108-mse-four">最基础的两个全参考评价指标是<strong>均方误差（Mean Squared Error, MSE）</strong>与<strong>峰值信噪比（Peak Signal-to-Noise Ratio, PSNR，单位为分贝 dB）</strong>：</p>
 ${formula('b-2fb3564826f64614',H`\operatorname{MSE}=\frac{1}{MN}\sum_{x=0}^{N-1}\sum_{y=0}^{M-1}\big[f(x,y)-\hat f(x,y)\big]^2,\qquad\operatorname{PSNR}=10\log_{10}\frac{L_{\max}^2}{\operatorname{MSE}}`,'对于 8 位灰度图像 L_max = 255；若图像已归一化到 [0, 1]，则取 L_max = 1（两者算出的 PSNR 分贝值完全相同）。')}
-<p data-block-id="b-1321757d1f814f4a">拿四个像素小算例秒懂它们的脾气：设真实原值为 $[10, 20, 30, 40]$，复原估计为 $[12, 18, 30, 44]$，逐点误差为 $[2, -2, 0, 4]$；平方后变成 $[4, 4, 0, 16]$（正负误差不再互相抵消，且误差最大的第 4 个点独自贡献了总平方误差的三分之二！），取平均得 $\operatorname{MSE}=(4+4+0+16)/4=6$。若在 <code>0–255</code> 尺度下全图 $\operatorname{MSE}=100$，代入右式即得 $\operatorname{PSNR}=10\log_{10}(255^2/100)\approx 28.13\text{ dB}$。显然，<strong>复原越接近原图，MSE 越小，PSNR 越高</strong>。</p>
-<p data-block-id="b-cdd24e13476d4186">当然，在实际生活中给一张已经拍糊的老照片或手机抓拍照做复原时（比如上一节的模糊小猫），我们手里并没有配对的清晰原图 $f$，自然无法计算 PSNR，此时就需要结合边缘重影是否消除、平坦区是否引入振铃噪点等视觉与任务特征来综合判断。先在下方实验中点击像素体会单点平方误差与全图 PSNR 的联动：</p>
-${lab('restore-metrics-lab','从单像素误差到全图 MSE / PSNR 定量评价','拖动维纳滤波参数 log₁₀ K 寻找使 PSNR 达到最高（MSE 最小）的平衡点，点击图像不同位置查看平坦区与强边缘像素对误差平方的贡献。')}
+<p data-block-id="b-1321757d1f814f4a">以四个像素的简单算例来看：设真实原值为 $[10, 20, 30, 40]$，复原估计为 $[12, 18, 30, 44]$，逐点误差为 $[2, -2, 0, 4]$，代入公式得 $\operatorname{MSE}=\frac{2^2+(-2)^2+0^2+4^2}{4}=\frac{4+4+0+16}{4}=6$。若在 <code>0–255</code> 尺度下全图 $\operatorname{MSE}=100$，则 $\operatorname{PSNR}=10\log_{10}(255^2/100)\approx 28.13\text{ dB}$。显然，<strong>复原越接近原图，MSE 越小，PSNR 越高</strong>。</p>
+<p data-block-id="b-cdd24e13476d4186">当然，在实际生活中给一张已经拍糊的老照片或手机抓拍照做复原时（比如上一节的模糊小猫），我们手里并没有配对的清晰原图 $f$，自然无法计算 PSNR，此时就需要结合边缘重影是否消除、平坦区是否引入振铃噪点等视觉与任务特征来综合判断。在有参考原图的评测场景下，可以通过下方实验对照观察不同维纳参数下的复原视觉效果，以及对应的全图 MSE 与 PSNR 双纵轴变化曲线：</p>
+${lab('restore-metrics-lab','复原视觉效果与全图 MSE / PSNR 曲线','调节维纳参数 log₁₀ K（或直接点击下方双纵轴折线图），对照观察复原画面与全图 MSE（左轴）、PSNR（右轴）的变化趋势及最优点；点击原图或复原图任意像素可读取单点误差。')}
 ${codeExample('b-batch-mse-code', {
   title: 'MATLAB 计算归一化图像的 MSE 与 PSNR',
   matlab: {
@@ -626,29 +627,25 @@ ${cf('b-ch5-ssim-fig','ch5-mse-vs-ssim','严格具有相同 MSE = 428.4 与 PSNR
 <p data-block-id="b-f76cddac92b143af">回顾本章前面的维纳滤波与约束最小二乘滤波，它们走的都是<strong>“模型驱动（Model-Based）”</strong>路线：先写出简洁的线性位置不变方程 $g = h * f + \eta$，再手工推导解析解。然而真实世界里的图像退化往往要复杂得多——比如夜景照片里既有随深度变化的非均匀运动模糊、镜头边缘像差，又有传感器非线性暗光噪声与 JPEG 压缩块效应，很难用一个精确的数学公式 $H(u,v)$ 全盘概括。</p>
 <p data-block-id="b-batch-learning-example">这自然引出了现代计算机视觉的另一主流范式——<strong>数据驱动与深度学习复原（Learning-Based Restoration）</strong>。它的基本逻辑可以用大家最熟悉的一元线性回归 $y = wx + b$ 来打比方：收集一大批成对的“退化输入图像 $g_i$”与“清晰真值图像 $f_i$”组成训练集，构建一个包含成百上千万可调权重参数 $\theta$ 的深度神经网络 $\Phi_\theta(\cdot)$，在训练阶段通过<strong>梯度下降法</strong>不断调整参数 $\theta$，最小化网络输出与清晰真值之间的误差损失：</p>
 ${formula('b-07131c1359fb4f23',H`\theta^*=\arg\min_\theta\sum_{i}\mathcal{L}\big(\Phi_\theta(g_i),\,f_i\big)`)}
-<p data-block-id="b-20a57875ec5346b9">训练完成后固定权重 $\theta^*$，在<strong>推理（Inference）阶段</strong>只需把一张新的模糊或含噪照片 $g_{\mathrm{new}}$ 送进网络前向计算一次，就能直接输出复原图像 $\hat{f} = \Phi_{\theta^*}(g_{\mathrm{new}})$（如今广泛应用的 <code>DnCNN</code>、<code>SwinIR</code>、<code>Restormer</code>、<code>NAFNet</code> 等开源复原模型均遵循这一框架）。不过数据驱动方法同样有其软肋：模型学到的规律高度依赖训练数据的退化分布——如果拿只在轻微高斯白噪声上训练出来的网络去处理真实的手机摩尔纹或剧烈运动模糊，效果往往会大打折扣；而且生成式复原模型在极度模糊区域“脑补”出的漂亮纹理（例如把远处模糊路牌上的文字猜错成别的笔画），在医学诊断与司法取证等严肃场景下更需要格外审慎对待。</p>
+<p data-block-id="b-20a57875ec5346b9">训练完成后固定权重 $\theta^*$，在<strong>推理（Inference）阶段</strong>只需把一张新的模糊或含噪照片 $g_{\mathrm{new}}$ 送进网络前向计算一次，就能直接输出复原图像 $\hat{f} = \Phi_{\theta^*}(g_{\mathrm{new}})$（如今广泛应用的 <code>DnCNN</code>、<code>SwinIR</code>、<code>Restormer</code>、<code>NAFNet</code> 等开源复原模型均遵循这一框架）。以代表性开源模型 <strong>SwinIR</strong> 为例，下图展示了其“浅层卷积提取低阶特征 $\to$ 多个残差 Swin Transformer 模块提取深层特征并配合全局残差跳连 $\to$ 重建模块输出清晰图像”的三段式架构，以及对真实退化历史建筑照片的端到端复原效果：</p>
+<figure data-block-id="b-ch5-swinir-fig" class="reading-figure"><img data-asset="ch5-swinir-restoration" alt="开源深度学习图像复原模型 SwinIR 网络架构与真实退化建筑图像复原对比"><figcaption>开源深度学习复原模型 SwinIR 的网络结构（a）及真实退化建筑图像的前向推理复原与局部放大对比（b–c）（架构图与测试图像源自开源仓库 <a href="https://github.com/JingyunLiang/SwinIR" target="_blank" rel="noopener">JingyunLiang/SwinIR</a>，Apache-2.0 许可；Liang et al., ICCVW 2021）</figcaption></figure>
+<p data-block-id="b-ch5-dl-loss-limits">在训练上述深度复原网络时，损失函数 $\mathcal{L}$ 最常用的是逐像素 <strong>$L_1$ 距离（平均绝对误差 MAE）</strong>与 <strong>MSE（$L_2$ 均方误差）</strong>的单独或组合形式（单独优化 MSE 虽直接最大化 PSNR，但在高频纹理不确定处易输出趋于平滑的平均解，结合 $L_1$ 距离有助于保持边缘锐度）。同时需要注意数据驱动方法的固有边界：模型性能高度依赖训练数据的退化分布，若拿仅在合成高斯白噪声上训练的模型去处理真实相机摩尔纹或剧烈运动模糊，效果往往显著退化；而生成式复原模型在重度模糊区“脑补”出的高频纹理，在医学诊断与司法取证等严肃场景中更须审慎对待。</p>
 ${codeExample('b-batch-fit-full', {
-  title: '最小二乘线性参数拟合示例（A \\ f 解析解）',
-  matlab: {
-    filename: 'batch_fit_demo.m',
-    key: H`A = [g, ones(size(g))];             % 构造增广设计矩阵 [g, 1]
-theta = A \ f;                      % 最小二乘求解斜率 a 与截距 b
-pred  = A * theta;                  % 计算线性拟合预测值`,
-    full: H`% 给定三组配对的退化观测灰度 g 与清晰参考灰度 f，最小二乘拟合 f ≈ a*g + b
-g = [20; 40; 60];
-f = [30; 50; 70];
-A = [g, ones(size(g))];
-theta = A \ f;                      % 最小二乘求解 [a; b]
-pred  = A * theta;
-disp(table(g, f, pred));
-fprintf('拟合参数：斜率 a = %g，截距 b = %g\n', theta(1), theta(2));`
+  title: 'PyTorch 图像复原网络单步训练核心代码（结合 L1 距离与 MSE 损失）',
+  python: {
+    filename: 'restoration_loss_step.py',
+    key: H`import torch.nn as nn
+
+l1_loss  = nn.L1Loss()                          # L1 距离：缓解过度平滑，保持边缘锐利
+mse_loss = nn.MSELoss()                         # L2 均方误差：直接对应最大化 PSNR
+
+pred = model(degraded)                          # 前向推理：输入退化图像批 g，预测复原图像 f̂
+loss = 0.8 * l1_loss(pred, target) + 0.2 * mse_loss(pred, target)
+
+optimizer.zero_grad()
+loss.backward()                                 # 反向传播误差梯度并更新网络权重 θ
+optimizer.step()`,
+    note: '注：实际训练需准备配对的“退化图像 — 清晰真值”数据集（如 DIV2K、GoPro、SIDD 等），此处仅展示核心前向损失计算与反向传播更新步骤。'
   }
 })}
-
-<h2 data-block-id="b-ch5-radon-heading">3. 从投影重建断层图像：Radon 变换与滤波反投影（CT 原理）*</h2>
-<p data-block-id="b-ch5-radon-lead">本章完整标题常称为“图像复原与<strong>重建（Reconstruction）</strong>”——其中最具代表性的工程奇迹，正是荣获 1979 年诺贝尔生理学或医学奖的 <strong>X 射线计算机断层扫描（CT）</strong>。在不切开人体的前提下，X 射线源与探测器绕人体横截面 $f(x,y)$ 旋转扫描一圈（$\theta \in [0^\circ, 180^\circ)$），每个角度测到的只是一排穿透人体后的<strong>一维线积分衰减投影 $g(\rho, \theta)$</strong>（数学上称为 <strong>Radon 变换</strong>，把所有角度的一维投影按列拼成二维图像，点源轨迹呈正弦曲线，故称<strong>正弦图 Sinogram</strong>）：</p>
-${cf('b-ch5-radon-fig','ch5-radon-fbp','CT 断层图像重建原理对比：(a) Shepp-Logan 头部组织断层模型；(b) 0°~180° Radon 投影正弦图；(c) 直接反投影引发严重低频模糊；(d) 斜坡高通滤波反投影（FBP）清晰还原断层解剖结构')}
-<p data-block-id="b-ch5-radon-slice">只凭一圈一维阴影，怎么反推出内部二维截面？桥梁正是连接第四章与第五章的<strong>傅里叶中心切片定理（Fourier Slice Theorem）</strong>：<strong>截面 $f(x,y)$ 在角度 $\theta$ 下的一维投影做一维傅里叶变换，恰好等于原二维截面傅里叶频谱 $F(u,v)$ 沿角度 $\theta$ 穿过中心原点的一条径向切片！</strong></p>
-<p data-block-id="b-ch5-radon-fbp">这一定理顺带解释了一个极有趣的反直觉现象：如果我们把每个方向测得的一维投影直接按原路“涂抹”回二维画布并累加（称为<strong>直接反投影 Backprojection</strong>），结果会像上图 (c) 那样糊成一团白雾！原因就在于所有角度的频谱切片全都交汇在中心原点 $(0,0)$ 附近——极坐标换到直角坐标雅可比行列式差了一个因子 $|\omega|$，导致中心低频被重复叠加了上百遍、外围高频极度稀疏（等效于给真值乘上了 $1/\sqrt{u^2+v^2}$ 低通模糊）。解决方法干净利落：<strong>在反投影之前，先在频率域给每个角度的一维投影乘上斜坡高通滤波器 $H(\omega)=|\omega|$（压低零频、按频率比例补偿高频），再反投影回空间域叠加</strong>——这就是至今仍是医院螺旋 CT 核心重建引擎的<strong>滤波反投影算法（Filtered Backprojection, FBP）</strong>！</p>
-<p data-block-id="b-ch5-radon-lab-lead">以真实腹部增强 CT 横断面影像（含高密度腰椎与肋骨、腹主动脉及肝、肾、脾脏器）与经典的 Shepp-Logan 头部模型为例，在下方实验中观察投影角度数 $K$ 逐步增加时，一维滤波投影如何在空间交叉叠加中褪去星芒伪影、重建出精细脏器结构，并与未滤波直接反投影的白雾模糊现象进行对比：</p>
-`)+lab('radon-fbp-lab','真实腹部 CT 切面与 Shepp-Logan 模型的多角度逐步反投影重建实验','默认展示真实腹部增强 CT 切面；将投影角度数 K 从 1 逐步拖至 120，同步观察左图投射方向束、中图 Radon 正弦图已采集列与右图逐步凝聚清晰的断层重建结果，并可切换对比“斜坡高通滤波反投影 (FBP)”与“未滤波直接反投影”。'));
+`));

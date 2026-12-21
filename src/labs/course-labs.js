@@ -732,8 +732,35 @@ initializers['restoration-lab']=async section=>{
  };
 
  initializers['hsv-lab']=async section=>{
- const r=mount(section,`<div class="controls">${range('hsv-h','色相偏移（度）',-180,180,5,0)}${range('hsv-s','饱和度倍数',0,2,.05,1)}${range('hsv-v','V 倍数',0,2,.05,1)}</div><div class="image-pair">${figure('hsv-in','彩色金鱼原图','点击读取颜色。')}${figure('hsv-out','HSV 调整后')}</div><div class="source-credit" id="hsv-credit"></div><div class="result-strip" id="hsv-info"></div>`),im=await imageData('C6-055-00',420);let p={x:Math.floor(im.w*.5),y:Math.floor(im.h*.5)};
- function update(){const out=X.color(im.rgb,num(r,'hsv-h')/360,num(r,'hsv-s'),num(r,'hsv-v'));paint(g(r,'hsv-in'),im.rgb,im.w,im.h,p,true);paint(g(r,'hsv-out'),out,im.w,im.h,p,true);const i=(p.y*im.w+p.x)*4,[h,s,v]=X.rgbToHsv(...im.rgb.slice(i,i+3));g(r,'hsv-credit').textContent=credit(im);g(r,'hsv-info').textContent=`选中列 ${p.x}，行 ${p.y}：RGB=(${Array.from(im.rgb.slice(i,i+3)).join(',')})；H=${s?fmt(h*360,1)+'°':'无定义（显示约定为0）'}，S=${fmt(s)}，V=${fmt(v)}。S、V 调整后截断到 [0,1]，H 循环取值。`;finish(r,out);}pixelClick(g(r,'hsv-in'),im,(x,y)=>{p={x,y};update();});g(r,'hsv-in').classList.add('clickable');onControls(r,update);update();};
+ const r=mount(section,`<div class="controls">${select('hsv-source','输入图像',[['C6-055-00','彩色金鱼图'],['ch6-hsv-macaws','柯达标准图：双鹦鹉（kodim23）'],['ch6-hsv-balloon','彩虹热气球与蓝天雪景']],'C6-055-00')}${range('hsv-h','色相偏移（度）',-180,180,5,0)}${range('hsv-s','饱和度倍数',0,2,.05,1)}${range('hsv-v','明度 V 倍数',0,2,.05,1)}</div><div class="image-pair">${figure('hsv-in','输入彩色原图（点击读取像素颜色）')}${figure('hsv-out','HSV 调整后结果')}</div><div class="source-credit" id="hsv-credit"></div><div class="result-strip" id="hsv-info"></div>`);
+ let im=null,p={x:0,y:0},serial=0;
+ function update(){
+  if(!im)return;
+  p={x:Math.min(im.w-1,Math.max(0,p.x)),y:Math.min(im.h-1,Math.max(0,p.y))};
+  const out=X.color(im.rgb,num(r,'hsv-h')/360,num(r,'hsv-s'),num(r,'hsv-v'));
+  paint(g(r,'hsv-in'),im.rgb,im.w,im.h,p,true);
+  paint(g(r,'hsv-out'),out,im.w,im.h,p,true);
+  const i=(p.y*im.w+p.x)*4,[h,s,v]=X.rgbToHsv(...im.rgb.slice(i,i+3));
+  const key=value(r,'hsv-source'),meta=window.BOOK_ASSETS&&window.BOOK_ASSETS[key];
+  const creditEl=g(r,'hsv-credit');
+  if(meta&&meta.source_url)creditEl.innerHTML=`图像来源：<a href="${meta.source_url}" target="_blank" rel="noopener">${meta.source_name||'Wikimedia Commons'}</a>`;
+  else creditEl.textContent=credit(im);
+  g(r,'hsv-info').textContent=`选中列 ${p.x}，行 ${p.y}：原图 RGB=(${Array.from(im.rgb.slice(i,i+3)).join(', ')})；H=${s?fmt(h*360,1)+'°':'无定义（显示约定为 0）'}，S=${fmt(s)}，V=${fmt(v)}。S、V 调整后截断到 [0, 1]，H 按圆周循环取值。`;
+  finish(r,out);
+ }
+ async function loadImg(){
+  const run=++serial,key=value(r,'hsv-source'),loaded=await imageData(key,420);
+  if(run!==serial)return;
+  im=loaded;
+  p={x:Math.floor(im.w*.5),y:Math.floor(im.h*.5)};
+  update();
+ }
+ g(r,'hsv-in').classList.add('clickable');
+ pixelClick(g(r,'hsv-in'),{get w(){return im?im.w:1;},get h(){return im?im.h:1;}},(x,y)=>{p={x,y};update();});
+ onControls(r,update);
+ g(r,'hsv-source').addEventListener('change',loadImg);
+ await loadImg();
+ };
 
  initializers['color-processing-lab']=async section=>{
   const r=mount(section,`<div class="controls">${select('color-process-op','实验项目',[['blur','均值模糊（5×5 平滑）'],['sharpen','拉普拉斯锐化（8-邻域核）'],['scale13','线性提亮（数值 × 1.3）'],['histeq','直方图均衡化']],'histeq')}</div><div class="image-triple">${figure('color-process-in','原始彩色图像')}${figure('color-process-rgb','RGB 三通道分别处理')}${figure('color-process-hsv','仅对 HSV 的 V 通道处理')}</div><div class="source-credit" id="color-process-credit"></div><div class="result-strip" id="color-process-info"></div>`),im=await imageData('C6-100-00',360);
@@ -1097,9 +1124,164 @@ function knownResult(model,noise,K,method){
  mse/=out.length;return {out,observed:gout,mse,psnr:mse<1e-20?Infinity:10*Math.log10(255*255/mse)};
 }
 initializers['restore-metrics-lab']=async section=>{
- const r=mount(section,`<div class="controls">${range('metric-k','log₁₀ K',-6,-1,.25,-3)}</div><div class="image-pair">${figure('metric-in','参考原图：点击读取误差')}${figure('metric-out','维纳复原')}</div><div id="metric-info" class="result-strip"></div>`),model=await knownModel();let point={x:30,y:30};
- function update(){const q=knownResult(model,.005,10**num(r,'metric-k'),'wiener'),im=model.im,i=point.y*im.w+point.x,e=q.out[i]-im.gray[i];paint(g(r,'metric-in'),im.gray,im.w,im.h,point);paint(g(r,'metric-out'),q.out,im.w,im.h,point);g(r,'metric-info').textContent=`原值 ${im.gray[i].toFixed(2)}，估计值 ${q.out[i].toFixed(2)}；误差 ${e.toFixed(2)}，平方 ${ (e*e).toFixed(2)}。全图 ${q.out.length} 个误差平方的平均 MSE=${q.mse.toFixed(4)}；PSNR=${q.psnr.toFixed(2)} dB（峰值255）。使用上一节相同高斯频率响应与固定噪声，指标在显示截断前计算。`;finish(r,q.out);}
- pixelClick(g(r,'metric-in'),model.im,(x,y)=>{point={x,y};update();});onControls(r,update);update();
+ const r=mount(section,
+  `<div class="controls">${range('metric-k','维纳参数 log₁₀ K',-5,0,.25,-2.75)}</div>`+
+  `<div class="image-triple">${figure('metric-in','参考原图 f（点击查看单点误差）')}${figure('metric-obs','含噪模糊观测图 g')}${figure('metric-out','当前参数维纳复原 f̂')}</div>`+
+  `<figure class="figure-stage" style="margin-top:14px"><span class="figure-label">不同参数 log₁₀ K 下的全图 MSE（左轴）与 PSNR（右轴）变化曲线（可点击折线图切换参数）</span><canvas id="metric-dual-chart" aria-label="MSE 与 PSNR 双纵轴折线图" role="img" style="width:100%;height:auto;cursor:pointer;display:block"></canvas></figure>`+
+  `<div id="metric-info" class="result-strip"></div>`
+ );
+ const model=await knownModel(),im=model.im,n=model.s.n,N=n*n;
+ // Build fixed degraded observation & its FFT once, then precompute all 21 (log10 K -> out, MSE, PSNR) stops
+ const H=new Float64Array(N),re0=Float64Array.from(model.s.re),im0=Float64Array.from(model.s.im);
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){const u=(x<n/2?x:x-n)/n,v=(y<n/2?y:y-n)/n,i=y*n+x;H[i]=Math.exp(-10*(u*u+v*v));re0[i]*=H[i];im0[i]*=H[i];}
+ X.fft2(re0,im0,n,true);
+ const observedFull=X.noise(re0,'gaussian',.008,17),Gr0=Float64Array.from(observedFull),Gi0=new Float64Array(N);
+ X.fft2(Gr0,Gi0,n);
+ const obsCrop=new Float64Array(im.w*im.h);
+ for(let y=0;y<im.h;y++)for(let x=0;x<im.w;x++)obsCrop[y*im.w+x]=observedFull[y*n+x];
+
+ const stops=[];
+ for(let lk=-5;lk<=0.001;lk+=.25){
+  const logK=Math.round(lk*100)/100,K=10**logK;
+  const gr=new Float64Array(N),gi=new Float64Array(N);
+  for(let i=0;i<N;i++){const gain=H[i]/(H[i]*H[i]+K);gr[i]=Gr0[i]*gain;gi[i]=Gi0[i]*gain;}
+  X.fft2(gr,gi,n,true);
+  const out=new Float64Array(im.w*im.h);let mse=0;
+  for(let y=0;y<im.h;y++)for(let x=0;x<im.w;x++){const idx=y*im.w+x,val=gr[y*n+x];out[idx]=val;mse+=(val-im.gray[idx])**2;}
+  mse/=out.length;
+  const psnr=10*Math.log10(255*255/Math.max(mse,1e-12));
+  stops.push({logK,K,out,mse,psnr});
+ }
+ let bestIdx=0;
+ for(let i=1;i<stops.length;i++)if(stops[i].psnr>stops[bestIdx].psnr)bestIdx=i;
+
+ const mseMaxRaw=Math.max(...stops.map(d=>d.mse)),mseMax=Math.ceil(mseMaxRaw/200)*200||100;
+ const psnrMin=Math.floor(Math.min(...stops.map(d=>d.psnr))-1),psnrMax=Math.ceil(Math.max(...stops.map(d=>d.psnr))+1.5);
+ let point={x:42,y:42};
+ const chartCv=g(r,'metric-dual-chart');
+ const PAD={l:62,r:62,t:36,b:38},CW=760,CH=262;
+
+ function drawDualChart(activeIdx){
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  if(chartCv.width!==CW*dpr||chartCv.height!==CH*dpr){chartCv.width=CW*dpr;chartCv.height=CH*dpr;}
+  const ctx=chartCv.getContext('2d');
+  ctx.save();ctx.scale(dpr,dpr);
+  ctx.fillStyle='#fcfdfb';ctx.fillRect(0,0,CW,CH);
+  const pw=CW-PAD.l-PAD.r,ph=CH-PAD.t-PAD.b;
+  const xOf=i=>PAD.l+(i/(stops.length-1))*pw;
+  const yMse=v=>PAD.t+ph*(1-Math.min(1,Math.max(0,v/mseMax)));
+  const yPsnr=v=>PAD.t+ph*(1-Math.min(1,Math.max(0,(v-psnrMin)/Math.max(1e-6,psnrMax-psnrMin))));
+
+  // Horizontal grid & dual Y-axis ticks
+  ctx.font='11px system-ui, -apple-system, "Microsoft YaHei", sans-serif';
+  for(let t=0;t<=4;t++){
+   const frac=t/4,yy=PAD.t+ph*(1-frac);
+   ctx.strokeStyle=t===0?'#b9c7bf':'#e6ece8';ctx.lineWidth=1;
+   ctx.beginPath();ctx.moveTo(PAD.l,yy);ctx.lineTo(PAD.l+pw,yy);ctx.stroke();
+   const mVal=Math.round(mseMax*frac);
+   ctx.fillStyle='#b84b24';ctx.textAlign='right';ctx.textBaseline='middle';
+   ctx.fillText(String(mVal),PAD.l-8,yy);
+   const pVal=(psnrMin+(psnrMax-psnrMin)*frac).toFixed(1);
+   ctx.fillStyle='#186b5f';ctx.textAlign='left';
+   ctx.fillText(pVal+' dB',PAD.l+pw+8,yy);
+  }
+  // Vertical axis lines & X ticks
+  ctx.strokeStyle='#c47052';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(PAD.l,PAD.t);ctx.lineTo(PAD.l,PAD.t+ph);ctx.stroke();
+  ctx.strokeStyle='#237a6d';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(PAD.l+pw,PAD.t);ctx.lineTo(PAD.l+pw,PAD.t+ph);ctx.stroke();
+  ctx.textAlign='center';ctx.textBaseline='top';ctx.fillStyle='#43564e';
+  for(let i=0;i<stops.length;i++){
+   if(Math.abs(stops[i].logK%1)<1e-6||Math.abs(stops[i].logK%0.5)<1e-6){
+    const xx=xOf(i);
+    ctx.strokeStyle='#cbd6cf';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(xx,PAD.t+ph);ctx.lineTo(xx,PAD.t+ph+4);ctx.stroke();
+    if(Math.abs(stops[i].logK%0.5)<1e-6)ctx.fillText(stops[i].logK.toFixed(1),xx,PAD.t+ph+7);
+   }
+  }
+  ctx.fillStyle='#3b4f47';ctx.font='600 11.5px system-ui, "Microsoft YaHei", sans-serif';
+  ctx.fillText('维纳滤波参数 log₁₀ K（左端 K 过小噪声放大 ↔ 右端 K 过大模糊压暗）',PAD.l+pw/2,CH-15);
+
+  // Axis headers & legend
+  ctx.textAlign='left';ctx.textBaseline='middle';
+  ctx.fillStyle='#b84b24';ctx.fillText('▲ 左轴：均方误差 MSE（越低越好）',PAD.l-46,16);
+  ctx.textAlign='right';
+  ctx.fillStyle='#186b5f';ctx.fillText('右轴：峰值信噪比 PSNR / dB（越高越好）▲',CW-14,16);
+
+  // Optimal K* subtle vertical guide
+  const bx=xOf(bestIdx);
+  ctx.save();ctx.setLineDash([3,3]);ctx.strokeStyle='#88a89d';ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(bx,PAD.t);ctx.lineTo(bx,PAD.t+ph);ctx.stroke();ctx.restore();
+  ctx.fillStyle='#4f6d63';ctx.font='10.5px system-ui, "Microsoft YaHei", sans-serif';ctx.textAlign='center';
+  ctx.fillText(`峰值点 (${stops[bestIdx].logK.toFixed(2)})`,bx,PAD.t-10);
+
+  // Current active vertical highlight bar
+  const ax=xOf(activeIdx),cur=stops[activeIdx];
+  ctx.fillStyle='rgba(38, 123, 112, 0.08)';ctx.fillRect(ax-9,PAD.t,18,ph);
+  ctx.save();ctx.setLineDash([4,3]);ctx.strokeStyle='#2c3e37';ctx.lineWidth=1.4;
+  ctx.beginPath();ctx.moveTo(ax,PAD.t);ctx.lineTo(ax,PAD.t+ph);ctx.stroke();ctx.restore();
+
+  // Draw MSE polyline (left Y-axis)
+  ctx.strokeStyle='#c8552d';ctx.lineWidth=2.2;ctx.beginPath();
+  stops.forEach((d,i)=>{const x=xOf(i),y=yMse(d.mse);i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);});
+  ctx.stroke();
+  stops.forEach((d,i)=>{
+   const x=xOf(i),y=yMse(d.mse);
+   ctx.fillStyle=i===activeIdx?'#fff':'#c8552d';
+   ctx.beginPath();ctx.arc(x,y,i===activeIdx?5.5:2.7,0,Math.PI*2);ctx.fill();
+   if(i===activeIdx){ctx.lineWidth=2.6;ctx.strokeStyle='#c8552d';ctx.stroke();}
+  });
+
+  // Draw PSNR polyline (right Y-axis)
+  ctx.strokeStyle='#1d7a6d';ctx.lineWidth=2.3;ctx.beginPath();
+  stops.forEach((d,i)=>{const x=xOf(i),y=yPsnr(d.psnr);i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);});
+  ctx.stroke();
+  stops.forEach((d,i)=>{
+   const x=xOf(i),y=yPsnr(d.psnr);
+   ctx.fillStyle=i===activeIdx?'#fff':'#1d7a6d';
+   ctx.beginPath();ctx.arc(x,y,i===activeIdx?5.5:2.7,0,Math.PI*2);ctx.fill();
+   if(i===activeIdx){ctx.lineWidth=2.6;ctx.strokeStyle='#1d7a6d';ctx.stroke();}
+  });
+
+  // Callout badge for active point
+  const badge=`当前 log₁₀ K = ${cur.logK.toFixed(2)}  |  MSE = ${cur.mse.toFixed(1)}  |  PSNR = ${cur.psnr.toFixed(2)} dB`;
+  ctx.font='600 11.5px system-ui, "Microsoft YaHei", sans-serif';
+  const bw=ctx.measureText(badge).width+18;
+  const bx0=Math.min(PAD.l+pw-bw-4,Math.max(PAD.l+4,ax-bw/2)),by0=PAD.t+6;
+  ctx.fillStyle='rgba(255,253,246,0.94)';ctx.strokeStyle='#9ab4aa';ctx.lineWidth=1;
+  ctx.beginPath();ctx.roundRect?ctx.roundRect(bx0,by0,bw,22,5):ctx.rect(bx0,by0,bw,22);ctx.fill();ctx.stroke();
+  ctx.fillStyle='#1f3831';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText(badge,bx0+bw/2,by0+11);
+  ctx.restore();
+ }
+
+ function pickChartX(ev){
+  const rect=chartCv.getBoundingClientRect();
+  if(!rect.width)return;
+  const x=(ev.clientX-rect.left)*(CW/rect.width);
+  const ratio=Math.min(1,Math.max(0,(x-PAD.l)/(CW-PAD.l-PAD.r)));
+  const idx=Math.round(ratio*(stops.length-1));
+  const input=g(r,'metric-k');
+  if(input){input.value=String(stops[idx].logK);input.dispatchEvent(new Event('input',{bubbles:true}));}
+ }
+ let dragging=false;
+ chartCv.addEventListener('pointerdown',e=>{dragging=true;chartCv.setPointerCapture?.(e.pointerId);pickChartX(e);});
+ chartCv.addEventListener('pointermove',e=>{if(dragging)pickChartX(e);});
+ chartCv.addEventListener('pointerup',()=>{dragging=false;});
+ chartCv.addEventListener('pointercancel',()=>{dragging=false;});
+
+ function update(){
+  const lk=num(r,'metric-k');
+  let idx=0,bestD=Infinity;
+  stops.forEach((d,i)=>{const dist=Math.abs(d.logK-lk);if(dist<bestD){bestD=dist;idx=i;}});
+  const cur=stops[idx],px=point.y*im.w+point.x,e=cur.out[px]-im.gray[px];
+  paint(g(r,'metric-in'),im.gray,im.w,im.h,point);
+  paint(g(r,'metric-obs'),obsCrop,im.w,im.h,point);
+  paint(g(r,'metric-out'),cur.out,im.w,im.h,point);
+  drawDualChart(idx);
+  g(r,'metric-info').textContent=`选中像素 (${point.x}, ${point.y})：原值 ${im.gray[px].toFixed(1)}，复原值 ${cur.out[px].toFixed(1)}，单点误差 ${e.toFixed(2)}（平方 ${(e*e).toFixed(2)}）。当前 log₁₀ K = ${cur.logK.toFixed(2)} 时全图 MSE = ${cur.mse.toFixed(2)}，PSNR = ${cur.psnr.toFixed(2)} dB（本例最优指标在 log₁₀ K = ${stops[bestIdx].logK.toFixed(2)} 处取得 PSNR = ${stops[bestIdx].psnr.toFixed(2)} dB）。`;
+  finish(r,cur.out);
+ }
+ pixelClick(g(r,'metric-in'),im,(x,y)=>{point={x,y};update();});
+ pixelClick(g(r,'metric-out'),im,(x,y)=>{point={x,y};update();});
+ onControls(r,update);update();
 };
 initializers['noise-residual-lab']=async section=>{
  const r=mount(section,`<div class="controls">${range('residual-sigma','噪声标准差',0,30,1,10)}</div><div class="image-pair">${figure('residual-in','清晰原图：点击像素')}${figure('residual-out','加入高斯噪声后的观测')}</div><div class="plots">${plot('residual-hist','噪声值频数：横轴 −128 至 127（平移128显示）')}${plot('observed-hist','观测灰度频数：0–255')}</div><div id="residual-info" class="result-strip"></div>`),im=await imageData('C5-049-05',256);let p={x:20,y:20};
@@ -1386,14 +1568,14 @@ initializers['descriptor-compare-lab']=async section=>{
  pixelClick(g(r,'dc-in'),im,(x,y)=>{a={x:C.clamp(x,3,im.w-dx-22),y:C.clamp(y,3,im.h-dy-4)};update();});pixelClick(g(r,'dc-pair'),im,(x,y)=>{g(r,'dc-candidate').value='manual';b={x:C.clamp(x,3,im.w-4),y:C.clamp(y,3,im.h-4)};update();});onControls(r,update);update();
 };
 
-// ==================== 5.5 CT 断层投影（Radon 变换）与多角度逐步叠加重建实验 ====================
+// ==================== 4-2.4 CT 断层投影（Radon 变换）与多角度逐步叠加重建实验 ====================
 initializers['radon-fbp-lab']=async section=>{
  const M=120,N=136,c=(N-1)/2;
  const r=mount(section,
   `<div class="controls">`+
   select('ct-src','断层测试目标',[
    ['abdomen','真实腹部增强 CT 切面（脊柱、肋骨、双肾、肝脏与腹主动脉）'],
-   ['phantom','Shepp-Logan 头部组织标准模型（与上方原理图对应）']
+   ['phantom','Shepp-Logan 头部组织标准模型']
   ],'abdomen')+
   select('ct-mode','反投影重建算法',[
    ['fbp','斜坡高通滤波反投影（FBP，压低零频补偿高频）'],
