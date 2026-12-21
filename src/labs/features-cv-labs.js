@@ -1702,5 +1702,520 @@ window.registerFeaturesCvLabs = function(A) {
   stepSel.addEventListener('change', () => { curStep = Number(stepSel.value) || 0; syncUI(); });
   syncUI();
  };
+
+ // ==================== 11-2.3 SIFT 曲面旋转法截面与 Hessian 主曲率交互探索 ====================
+ initializers['sift-hessian-curvature-lab'] = async section => {
+  const PRESETS = {
+   edge: {
+    label: '边缘处：狭长边缘脊线（主曲率极悬殊 r = 18.0 > 10 → 剔除）',
+    alpha: 1.80, beta: 0.10, thetaDeg: 25, kind: 'peak'
+   },
+   corner: {
+    label: '非边缘 ①：椭圆角点极值（主曲率同量级 r = 3.0 < 10 → 保留）',
+    alpha: 1.50, beta: 0.50, thetaDeg: 25, kind: 'peak'
+   },
+   blob: {
+    label: '非边缘 ②：圆对称斑点极值（两主曲率近似相等 r = 1.2 < 10 → 保留）',
+    alpha: 1.20, beta: 1.00, thetaDeg: 25, kind: 'peak'
+   },
+   saddle: {
+    label: '对照：鞍点过渡区（两主曲率异号 Det(H) < 0 → 剔除）',
+    alpha: 1.30, beta: -0.75, thetaDeg: 25, kind: 'saddle'
+   }
+  };
+
+  const root = mount(section,
+   `<div class="controls" style="flex-wrap:wrap;gap:10px;align-items:flex-end">` +
+   select('shc-case', '考察位置与局部 DoG 曲面形态', [
+    ['edge', PRESETS.edge.label],
+    ['corner', PRESETS.corner.label],
+    ['blob', PRESETS.blob.label],
+    ['saddle', PRESETS.saddle.label]
+   ], 'edge') +
+   range('shc-phi', '截平面旋转角 φ（°）', 0, 180, 1, 25) +
+   `<div style="display:flex;gap:6px;flex-wrap:wrap">` +
+   `<button id="shc-play" type="button" class="primary">▶ 自动旋转截面</button>` +
+   `<button id="shc-align" type="button">对齐主曲率方向</button>` +
+   `</div></div>` +
+   `<div class="image-triple">` +
+   figure('shc-3d', '① 三维 DoG 曲面与过法线的两个正交截平面', '红面 Π(φ) 与蓝面 Π(φ+90°) 均过极值点法线 n 且互相垂直；拖拽可微调三维视角。') +
+   figure('shc-prof', '② 两条正交法截线展开剖面与密切曲率圆', '实线为两平面截出的曲线，虚线圆为顶点处的密切曲率圆（曲率越大，曲率圆越小）。') +
+   figure('shc-curv', '③ 法曲率 κ(φ) 随旋转角变化与 Hessian 判据', '红点为 κ(φ)，蓝点为正交方向 κ(φ+90°)，水平虚线标出两主曲率 α 与 β。') +
+   `</div>` +
+   `<div class="result-strip" id="shc-info"></div>`
+  );
+
+  const cv3d = g(root, 'shc-3d'), cvProf = g(root, 'shc-prof'), cvCurv = g(root, 'shc-curv');
+  cv3d.width = 360; cv3d.height = 290;
+  cvProf.width = 360; cvProf.height = 290;
+  cvCurv.width = 360; cvCurv.height = 290;
+  cv3d.style.cursor = 'grab';
+  cv3d.style.touchAction = 'none';
+
+  let yaw = -0.62, pitch = 0.52, dragging = false, lastX = 0, lastY = 0;
+  let playing = false, rafId = 0, lastTs = 0, phiFloat = 25;
+
+  // Smooth surface z(x, y) on [-L, L]^2 with exact apex at (0,0, z0), zero gradient, and second derivatives -alpha, -beta along rotated axes
+  const L = 1.35;
+  function evalZ(x, y, p) {
+   const th = p.thetaDeg * Math.PI / 180;
+   const ct = Math.cos(th), st = Math.sin(th);
+   const u = x * ct + y * st, v = -x * st + y * ct;
+   if (p.kind === 'peak') {
+    // Gaussian-like smooth dome/ridge: at (0,0), z=1, z_uu = -alpha, z_vv = -beta (downward curvature = +alpha, +beta)
+    return Math.exp(-0.5 * (p.alpha * u * u + p.beta * v * v));
+   }
+   // Smooth damped saddle: at (0,0), z=0.45, z_uu = -alpha (downward), z_vv = -beta = +|beta| (upward)
+   const q = -0.5 * (p.alpha * u * u + p.beta * v * v);
+   return 0.45 + q * Math.exp(-0.18 * (u * u + v * v));
+  }
+
+  function apexZ(p) {
+   return p.kind === 'peak' ? 1.0 : 0.45;
+  }
+
+  // Downward bending curvature kappa(phi) = -d^2 z / ds^2 at s=0 (positive = bends downward like peak, negative = bends upward)
+  function evalKappa(phiDeg, p) {
+   const d = (phiDeg - p.thetaDeg) * Math.PI / 180;
+   const cd = Math.cos(d), sd = Math.sin(d);
+   return p.alpha * cd * cd + p.beta * sd * sd;
+  }
+
+  function hessianEntries(p) {
+   // D_xx, D_xy, D_yy at (0,0) (note D_uu = -alpha, D_vv = -beta)
+   const th = p.thetaDeg * Math.PI / 180, ct = Math.cos(th), st = Math.sin(th);
+   const dxx = -(p.alpha * ct * ct + p.beta * st * st);
+   const dyy = -(p.alpha * st * st + p.beta * ct * ct);
+   const dxy = -(p.alpha - p.beta) * ct * st;
+   return { dxx, dxy, dyy };
+  }
+
+  function proj3D(x, y, z) {
+   const zShift = z - 0.52;
+   const cy = Math.cos(yaw), sy = Math.sin(yaw);
+   const cp = Math.cos(pitch), sp = Math.sin(pitch);
+   const x1 = x * cy - y * sy;
+   const y1 = x * sy + y * cy;
+   const y2 = y1 * cp - zShift * sp;
+   const z2 = y1 * sp + zShift * cp;
+   const scale = 104 * (3.6 / (3.6 + y2 * 0.42));
+   return {
+    sx: cv3d.width * 0.50 + x1 * scale,
+    sy: cv3d.height * 0.57 - z2 * scale,
+    depth: y2
+   };
+  }
+
+  function draw3DPanel(p, phiDeg) {
+   const ctx = cv3d.getContext('2d');
+   ctx.fillStyle = '#fbfcfa';
+   ctx.fillRect(0, 0, cv3d.width, cv3d.height);
+
+   // 1. Painter's algorithm surface mesh quads
+   const N = 22, step = (2 * L) / N, quads = [];
+   for (let i = 0; i < N; i++) {
+    const x0 = -L + i * step, x1 = x0 + step;
+    for (let j = 0; j < N; j++) {
+     const y0 = -L + j * step, y1 = y0 + step;
+     const z00 = evalZ(x0, y0, p), z10 = evalZ(x1, y0, p), z11 = evalZ(x1, y1, p), z01 = evalZ(x0, y1, p);
+     const p00 = proj3D(x0, y0, z00), p10 = proj3D(x1, y0, z10), p11 = proj3D(x1, y1, z11), p01 = proj3D(x0, y1, z01);
+     const zm = 0.25 * (z00 + z10 + z11 + z01);
+     quads.push({
+      pts: [p00, p10, p11, p01],
+      depth: 0.25 * (p00.depth + p10.depth + p11.depth + p01.depth),
+      zm
+     });
+    }
+   }
+   quads.sort((a, b) => b.depth - a.depth);
+   for (const q of quads) {
+    const t = Math.max(0, Math.min(1, q.zm));
+    // Warm ivory-gold-teal terrain shading (harmonizes with PPT s79_image136 & textbook palette)
+    const rr = Math.round(212 - 58 * (1 - t));
+    const gg = Math.round(224 - 46 * (1 - t));
+    const bb = Math.round(214 - 30 * (1 - t));
+    ctx.fillStyle = `rgba(${rr},${gg},${bb},0.86)`;
+    ctx.strokeStyle = 'rgba(82, 104, 96, 0.26)';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.moveTo(q.pts[0].sx, q.pts[0].sy);
+    ctx.lineTo(q.pts[1].sx, q.pts[1].sy);
+    ctx.lineTo(q.pts[2].sx, q.pts[2].sy);
+    ctx.lineTo(q.pts[3].sx, q.pts[3].sy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+   }
+
+   // 2. Draw two mutually perpendicular translucent vertical planes passing through normal n
+   const zTop = 1.38, zBot = -0.10, R_PLANE = L * 0.96;
+   function drawNormalPlane(angDeg, fillCol, strokeCol) {
+    const rad = angDeg * Math.PI / 180, ca = Math.cos(rad), sa = Math.sin(rad);
+    const c1 = proj3D(-R_PLANE * ca, -R_PLANE * sa, zBot);
+    const c2 = proj3D(R_PLANE * ca, R_PLANE * sa, zBot);
+    const c3 = proj3D(R_PLANE * ca, R_PLANE * sa, zTop);
+    const c4 = proj3D(-R_PLANE * ca, -R_PLANE * sa, zTop);
+    ctx.fillStyle = fillCol;
+    ctx.strokeStyle = strokeCol;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(c1.sx, c1.sy); ctx.lineTo(c2.sx, c2.sy);
+    ctx.lineTo(c3.sx, c3.sy); ctx.lineTo(c4.sx, c4.sy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+   }
+   drawNormalPlane(phiDeg + 90, 'rgba(37, 99, 235, 0.14)', 'rgba(37, 99, 235, 0.55)');
+   drawNormalPlane(phiDeg, 'rgba(225, 65, 52, 0.15)', 'rgba(225, 65, 52, 0.60)');
+
+   // 3. Draw the two bold 3D intersection curves on the surface!
+   function drawSectionCurve3D(angDeg, color) {
+    const rad = angDeg * Math.PI / 180, ca = Math.cos(rad), sa = Math.sin(rad);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    const M = 64;
+    for (let k = 0; k <= M; k++) {
+     const s = -R_PLANE + (2 * R_PLANE * k) / M;
+     const x = s * ca, y = s * sa, z = evalZ(x, y, p);
+     const pt = proj3D(x, y, z);
+     if (k === 0) ctx.moveTo(pt.sx, pt.sy); else ctx.lineTo(pt.sx, pt.sy);
+    }
+    ctx.stroke();
+   }
+   drawSectionCurve3D(phiDeg + 90, '#1d4ed8');
+   drawSectionCurve3D(phiDeg, '#dc2626');
+
+   // 4. Draw vertical surface normal vector n at apex P(0, 0, z0)
+   const z0 = apexZ(p);
+   const pBase = proj3D(0, 0, zBot), pApex = proj3D(0, 0, z0), pTip = proj3D(0, 0, 1.48);
+   ctx.save();
+   ctx.setLineDash([3, 3]);
+   ctx.strokeStyle = '#334155';
+   ctx.lineWidth = 1.2;
+   ctx.beginPath(); ctx.moveTo(pBase.sx, pBase.sy); ctx.lineTo(pApex.sx, pApex.sy); ctx.stroke();
+   ctx.restore();
+
+   ctx.strokeStyle = '#0f172a';
+   ctx.lineWidth = 2.0;
+   ctx.beginPath(); ctx.moveTo(pApex.sx, pApex.sy); ctx.lineTo(pTip.sx, pTip.sy); ctx.stroke();
+   // Arrowhead for n
+   ctx.fillStyle = '#0f172a';
+   ctx.beginPath();
+   ctx.moveTo(pTip.sx, pTip.sy - 3);
+   ctx.lineTo(pTip.sx - 4, pTip.sy + 5);
+   ctx.lineTo(pTip.sx + 4, pTip.sy + 5);
+   ctx.closePath(); ctx.fill();
+   ctx.font = 'bold 12px Segoe UI, sans-serif';
+   ctx.fillText('法线 n', pTip.sx + 7, pTip.sy + 4);
+
+   // Apex point P
+   ctx.fillStyle = '#ffffff';
+   ctx.strokeStyle = '#0f172a';
+   ctx.lineWidth = 2.0;
+   ctx.beginPath(); ctx.arc(pApex.sx, pApex.sy, 4.0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+   // Compact legend top-left
+   ctx.font = '11.5px Segoe UI, Microsoft YaHei, sans-serif';
+   ctx.fillStyle = '#dc2626';
+   ctx.fillText(`━ 截线 ① (φ = ${phiDeg}°)`, 10, 18);
+   ctx.fillStyle = '#1d4ed8';
+   ctx.fillText(`━ 正交截线 ② (φ+90° = ${(phiDeg + 90) % 180}°)`, 10, 35);
+  }
+
+  function drawProfilePanel(p, phiDeg) {
+   const ctx = cvProf.getContext('2d');
+   const W = cvProf.width, H = cvProf.height;
+   ctx.fillStyle = '#fbfcfa';
+   ctx.fillRect(0, 0, W, H);
+
+   // Equal-scale 2D coordinate frame (s, z) so osculating circles are true geometric circles!
+   const cx = W * 0.50, z0 = apexZ(p);
+   const scale = 96; // pixels per unit in both s and z!
+   const apexY = H * 0.40;
+   const toX = s => cx + s * scale;
+   const toY = z => apexY - (z - z0) * scale;
+
+   // Subtle grid & axes
+   ctx.strokeStyle = '#e3ebe6';
+   ctx.lineWidth = 1;
+   for (let gVal = -1.5; gVal <= 1.5; gVal += 0.5) {
+    ctx.beginPath(); ctx.moveTo(toX(gVal), 16); ctx.lineTo(toX(gVal), H - 22); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(18, apexY + gVal * scale); ctx.lineTo(W - 18, apexY + gVal * scale); ctx.stroke();
+   }
+   // Tangent horizontal line & normal vertical axis
+   ctx.strokeStyle = '#94a3b8';
+   ctx.lineWidth = 1.1;
+   ctx.beginPath(); ctx.moveTo(20, apexY); ctx.lineTo(W - 20, apexY); ctx.stroke();
+   ctx.beginPath(); ctx.moveTo(cx, 18); ctx.lineTo(cx, H - 22); ctx.stroke();
+
+   const k1 = evalKappa(phiDeg, p), k2 = evalKappa(phiDeg + 90, p);
+
+   // Clip drawing area for huge osculating circles
+   ctx.save();
+   ctx.beginPath(); ctx.rect(14, 14, W - 28, H - 36); ctx.clip();
+
+   function drawOsculatingCircle(kappa, color) {
+    if (Math.abs(kappa) < 0.03) {
+     // Nearly flat line -> infinite radius tangent
+     ctx.save();
+     ctx.setLineDash([5, 4]);
+     ctx.strokeStyle = color;
+     ctx.lineWidth = 1.4;
+     ctx.beginPath(); ctx.moveTo(20, apexY); ctx.lineTo(W - 20, apexY); ctx.stroke();
+     ctx.restore();
+     return;
+    }
+    const R = 1.0 / Math.abs(kappa); // in math units; positive kappa -> circle center below apex at z0 - R
+    const centerZ = kappa > 0 ? (z0 - R) : (z0 + R);
+    const py = toY(centerZ), pr = R * scale;
+    ctx.save();
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.35;
+    ctx.beginPath();
+    ctx.arc(cx, py, Math.min(pr, 9000), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+   }
+
+   drawOsculatingCircle(k2, 'rgba(29, 78, 216, 0.52)');
+   drawOsculatingCircle(k1, 'rgba(220, 38, 38, 0.55)');
+
+   function draw2DSection(angDeg, color) {
+    const rad = angDeg * Math.PI / 180, ca = Math.cos(rad), sa = Math.sin(rad);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    const M = 80, S_MAX = 1.32;
+    for (let i = 0; i <= M; i++) {
+     const s = -S_MAX + (2 * S_MAX * i) / M;
+     const z = evalZ(s * ca, s * sa, p);
+     const px = toX(s), py = toY(z);
+     if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+   }
+   draw2DSection(phiDeg + 90, '#1d4ed8');
+   draw2DSection(phiDeg, '#dc2626');
+   ctx.restore();
+
+   // Apex dot
+   ctx.fillStyle = '#ffffff';
+   ctx.strokeStyle = '#0f172a';
+   ctx.lineWidth = 2.0;
+   ctx.beginPath(); ctx.arc(cx, apexY, 4.0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+   // Readout labels
+   ctx.font = '11.5px Segoe UI, Microsoft YaHei, sans-serif';
+   const r1Str = Math.abs(k1) < 0.03 ? '∞' : fmt(1 / Math.abs(k1), 2);
+   const r2Str = Math.abs(k2) < 0.03 ? '∞' : fmt(1 / Math.abs(k2), 2);
+   ctx.fillStyle = '#dc2626';
+   ctx.fillText(`截线 ①: κ(φ) = ${fmt(k1, 2)} (曲率圆半径 R₁ = ${r1Str})`, 16, 24);
+   ctx.fillStyle = '#1d4ed8';
+   ctx.fillText(`截线 ②: κ(φ+90°) = ${fmt(k2, 2)} (半径 R₂ = ${r2Str})`, 16, 42);
+   ctx.fillStyle = '#566860';
+   ctx.font = '10.8px Segoe UI, Microsoft YaHei, sans-serif';
+   ctx.textAlign = 'center';
+   ctx.fillText('横轴：截面内水平距离 s ｜ 虚线圆：顶点密切曲率圆 R = 1/|κ|', W / 2, H - 7);
+   ctx.textAlign = 'left';
+  }
+
+  function drawCurvatureChart(p, phiDeg) {
+   const ctx = cvCurv.getContext('2d');
+   const W = cvCurv.width, H = cvCurv.height;
+   ctx.fillStyle = '#fbfcfa';
+   ctx.fillRect(0, 0, W, H);
+
+   const padL = 44, padR = 18, padT = 26, padB = 82;
+   const pw = W - padL - padR, ph = H - padT - padB;
+   const kMin = p.kind === 'saddle' ? -1.0 : -0.15;
+   const kMax = 2.05;
+   const toX = deg => padL + ((deg % 180 + 180) % 180) / 180 * pw;
+   const toY = k => padT + (1 - (k - kMin) / (kMax - kMin)) * ph;
+
+   // Plot frame & zero baseline
+   ctx.fillStyle = '#ffffff';
+   ctx.strokeStyle = '#cbd6ce';
+   ctx.lineWidth = 1;
+   ctx.fillRect(padL, padT, pw, ph);
+   ctx.strokeRect(padL, padT, pw, ph);
+
+   const yZero = toY(0);
+   ctx.strokeStyle = '#94a3b8';
+   ctx.lineWidth = 1;
+   ctx.beginPath(); ctx.moveTo(padL, yZero); ctx.lineTo(padL + pw, yZero); ctx.stroke();
+
+   // Principal curvature horizontal dashed lines alpha & beta
+   function drawHRef(val, label, col) {
+    const y = toY(val);
+    ctx.save();
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + pw, y); ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = col;
+    ctx.font = 'bold 10.5px Segoe UI, sans-serif';
+    ctx.fillText(label, padL + 5, y - 4);
+   }
+   drawHRef(p.alpha, `主曲率 α = ${fmt(p.alpha, 2)}`, '#b45309');
+   drawHRef(p.beta, `主曲率 β = ${fmt(p.beta, 2)}`, '#0f766e');
+
+   // Y ticks & X ticks
+   ctx.fillStyle = '#4f6159';
+   ctx.font = '10px Segoe UI, sans-serif';
+   ctx.textAlign = 'right';
+   for (const tv of (p.kind === 'saddle' ? [-0.5, 0, 0.5, 1.0, 1.5] : [0, 0.5, 1.0, 1.5, 2.0])) {
+    if (tv < kMin || tv > kMax) continue;
+    const yy = toY(tv);
+    ctx.fillText(tv.toFixed(1), padL - 5, yy + 3.5);
+   }
+   ctx.textAlign = 'center';
+   for (const deg of [0, 45, 90, 135, 180]) {
+    const xx = padL + (deg / 180) * pw;
+    ctx.fillText(`${deg}°`, xx, padT + ph + 14);
+   }
+
+   // Euler normal curvature curve kappa(phi)
+   ctx.strokeStyle = '#1c3039';
+   ctx.lineWidth = 2.0;
+   ctx.beginPath();
+   for (let d = 0; d <= 180; d++) {
+    const xx = padL + (d / 180) * pw, yy = toY(evalKappa(d, p));
+    if (d === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
+   }
+   ctx.stroke();
+
+   // Current phi (red dot) and phi + 90 (blue dot)
+   const d1 = ((phiDeg % 180) + 180) % 180, d2 = (d1 + 90) % 180;
+   const k1 = evalKappa(d1, p), k2 = evalKappa(d2, p);
+   for (const [d, k, col] of [[d2, k2, '#1d4ed8'], [d1, k1, '#dc2626']]) {
+    const xx = padL + (d / 180) * pw, yy = toY(k);
+    ctx.save();
+    ctx.setLineDash([2, 2]);
+    ctx.strokeStyle = col;
+    ctx.beginPath(); ctx.moveTo(xx, yZero); ctx.lineTo(xx, yy); ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = col;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(xx, yy, 5.0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+   }
+
+   // Bottom Hessian Matrix & SIFT Criterion Box
+   const { dxx, dxy, dyy } = hessianEntries(p);
+   const tr = dxx + dyy, det = dxx * dyy - dxy * dxy;
+   const ratioVal = (tr * tr) / det;
+   const retained = det > 0 && ratioVal < 12.1;
+
+   const boxY = padT + ph + 22;
+   ctx.fillStyle = retained ? '#ecf8f3' : '#fef2f2';
+   ctx.strokeStyle = retained ? '#176d67' : '#dc2626';
+   ctx.lineWidth = 1.2;
+   ctx.fillRect(12, boxY, W - 24, 52);
+   ctx.strokeRect(12, boxY, W - 24, 52);
+
+   ctx.textAlign = 'left';
+   ctx.font = '11px Segoe UI, Microsoft YaHei, sans-serif';
+   ctx.fillStyle = '#1c3039';
+   ctx.fillText(`H = [ ${fmt(dxx, 2)} , ${fmt(dxy, 2)} ; ${fmt(dxy, 2)} , ${fmt(dyy, 2)} ]`, 20, boxY + 18);
+   const rStr = p.beta > 0 ? `r = α/β = ${fmt(p.alpha / p.beta, 1)}` : 'α, β 异号';
+   ctx.font = 'bold 11.2px Segoe UI, Microsoft YaHei, sans-serif';
+   ctx.fillStyle = retained ? '#0f5f58' : '#b91c1c';
+   const verdict = det <= 0
+    ? `Det(H) = ${fmt(det, 2)} < 0 → 异号鞍点，剔除 ✗`
+    : `Tr(H)²/Det(H) = ${fmt(ratioVal, 2)} ${retained ? '< 12.1 → 保留关键点 ✓' : '> 12.1 → 边缘点剔除 ✗'}`;
+   ctx.fillText(`${rStr} ｜ ${verdict}`, 20, boxY + 39);
+  }
+
+  function render() {
+   const key = value(root, 'shc-case');
+   const p = PRESETS[key];
+   const phiDeg = num(root, 'shc-phi');
+   draw3DPanel(p, phiDeg);
+   drawProfilePanel(p, phiDeg);
+   drawCurvatureChart(p, phiDeg);
+
+   const k1 = evalKappa(phiDeg, p), k2 = evalKappa(phiDeg + 90, p);
+   const { dxx, dxy, dyy } = hessianEntries(p);
+   const tr = dxx + dyy, det = dxx * dyy - dxy * dxy;
+   const ratioVal = (tr * tr) / det;
+   if (p.kind === 'saddle') {
+    g(root, 'shc-info').textContent =
+     `当前截面角 φ = ${phiDeg}°：截线 ① 曲率 κ(φ) = ${fmt(k1, 2)}，正交截线 ② 曲率 κ(φ+90°) = ${fmt(k2, 2)}。` +
+     `两主曲率一正一负（α = ${fmt(p.alpha, 2)}, β = ${fmt(p.beta, 2)}），行列式 Det(H) = αβ = ${fmt(det, 2)} < 0，不是局部极值，SIFT 直接剔除。`;
+   } else {
+    const r = p.alpha / p.beta;
+    const retained = ratioVal < 12.1;
+    g(root, 'shc-info').textContent =
+     `当前截面角 φ = ${phiDeg}°：截线 ① 曲率 κ(φ) = ${fmt(k1, 2)}，正交截线 ② 曲率 κ(φ+90°) = ${fmt(k2, 2)}（注意任意角度下 κ(φ)+κ(φ+90°) ≡ |Tr(H)| = ${fmt(Math.abs(tr), 2)} 恒定不变！）。` +
+     `主曲率之比 r = α/β = ${fmt(r, 1)}，对应 Tr(H)²/Det(H) = (r+1)²/r = ${fmt(ratioVal, 2)} ${retained ? '< 12.1（默认阈值 r_th = 10），两个方向弯曲均显著，作为稳定关键点保留！' : '> 12.1（默认阈值 r_th = 10），顺边缘脊线方向截线近乎平坦直线（曲率极小），判定为不稳定边缘响应并剔除！'}`;
+   }
+   root.dataset.ready = 'true';
+  }
+
+  function animLoop(ts) {
+   if (!playing) return;
+   if (!lastTs) lastTs = ts;
+   const dt = Math.min(80, ts - lastTs);
+   lastTs = ts;
+   phiFloat = (phiFloat + dt * 0.036) % 180;
+   g(root, 'shc-phi').value = Math.round(phiFloat) % 180;
+   ranges(root);
+   render();
+   rafId = requestAnimationFrame(animLoop);
+  }
+
+  function stopAnim() {
+   playing = false;
+   if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+   g(root, 'shc-play').textContent = '▶ 自动旋转截面';
+  }
+
+  g(root, 'shc-play').addEventListener('click', () => {
+   if (playing) { stopAnim(); return; }
+   phiFloat = num(root, 'shc-phi');
+   playing = true;
+   lastTs = 0;
+   g(root, 'shc-play').textContent = '⏸ 暂停旋转';
+   rafId = requestAnimationFrame(animLoop);
+  });
+
+  g(root, 'shc-align').addEventListener('click', () => {
+   stopAnim();
+   const p = PRESETS[value(root, 'shc-case')];
+   phiFloat = p.thetaDeg;
+   g(root, 'shc-phi').value = p.thetaDeg;
+   ranges(root);
+   render();
+  });
+
+  cv3d.addEventListener('pointerdown', ev => {
+   dragging = true;
+   lastX = ev.clientX; lastY = ev.clientY;
+   cv3d.style.cursor = 'grabbing';
+   if (cv3d.setPointerCapture) cv3d.setPointerCapture(ev.pointerId);
+  });
+  cv3d.addEventListener('pointermove', ev => {
+   if (!dragging) return;
+   yaw += (ev.clientX - lastX) * 0.011;
+   pitch = C.clamp(pitch + (ev.clientY - lastY) * 0.009, 0.15, 1.25);
+   lastX = ev.clientX; lastY = ev.clientY;
+   render();
+  });
+  const endDrag = () => { dragging = false; cv3d.style.cursor = 'grab'; };
+  cv3d.addEventListener('pointerup', endDrag);
+  cv3d.addEventListener('pointercancel', endDrag);
+
+  onControls(root, ev => {
+   if (ev && ev.target && ev.target.id && ev.target.id.endsWith('shc-phi')) {
+    stopAnim();
+    phiFloat = num(root, 'shc-phi');
+   }
+   render();
+  });
+  render();
+ };
 };
 })();

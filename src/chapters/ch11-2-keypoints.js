@@ -206,8 +206,17 @@ ${cf('b-ch11-2-sift-fig','ch11-2-sift-pipeline','SIFT 特征检测与描述四�
   <strong>必考层数关系</strong>：由于每组最顶层和最底层的 DoG 图缺少单侧跨尺度邻居、无法做 26 邻域比较，若希望每组能完整覆盖 $S$ 个有效极值尺度层（Lowe 默认取 $S = 3$），则每组必须生成 <strong>$S + 2$ 层 DoG 图像</strong>，进而需要每组预先模糊出 <strong>$S + 3$ 层高斯图像</strong>（$S=3$ 时即 $6$ 层高斯图 $\to 5$ 层 DoG 图 $\to$ 中间 $3$ 层检极值）。</li>
 </ul>
 
-<h2 data-block-id="b-ch11-2-sift-s2">2. 第二步：关键点亚像素精化、低对比度剔除与去边缘响应</h2>
-<p data-block-id="b-ch11-2-sift-s2-p1">离散网格找出的初选极值点里混着两类“伪地标”：① 平坦噪点产生的<strong>极弱对比度响应</strong>——通过三维二次泰勒展开插值出亚像素极值后，直接剔除 $|D(\hat{\mathbf{x}})| \lt 0.03$（归一化灰度下）的微弱点；② <strong>直线边缘上的不稳定极值点</strong>——DoG 对笔直边缘同样有较强响应，但顺着直边方向主曲率极平缓，受一丁点噪声干扰极值点就会沿边缘乱滑！SIFT 在关键点处构造 $2\times 2$ Hessian 二阶导数矩阵 $H = \begin{bmatrix}D_{xx} & D_{xy}\\ D_{xy} & D_{yy}\end{bmatrix}$，仿照 Harris 思想利用迹与行列式免求特征值：设两主曲率之比门限为 $r$（默认 $r = 10$），仅保留满足 $\dfrac{(\operatorname{tr} H)^2}{\det H} \lt \dfrac{(r+1)^2}{r}$ 的真斑点/角点，利落地把狭长边缘点拒之门外。</p>
+<h2 data-block-id="b-ch11-2-sift-s2">2. 第二步：亚像素低对比度剔除与基于 Hessian 主曲率的边缘响应消除</h2>
+<p data-block-id="b-ch11-2-sift-s2-p1">离散网格找出的初选极值点里混着两类不稳定的“伪地标”。第一类是平坦区噪点产生的<strong>极弱对比度响应</strong>：通过三维二次泰勒展开插值出亚像素极值位置 $\hat{\mathbf{x}}$ 后，直接剔除归一化灰度下 $|D(\hat{\mathbf{x}})| \lt 0.03$ 的微弱点。第二类则是<strong>狭长边缘上的不稳定极值点</strong>：DoG 对图像边缘同样会产生较强响应，但这类点顺着边缘延伸方向缺乏唯一定位，稍受噪声扰动就会沿边缘大幅漂移。</p>
+<p data-block-id="b-ch11-2-sift-curvature-p1">怎样从几何上区分“真斑点 / 角点”与“狭长边缘点”？不妨把当前尺度的 DoG 响应 $D(x,y)$ 看作一张高低起伏的<strong>三维曲面</strong>：在极值点 $P$ 处沿着曲面法线立起两个<strong>互相垂直的截平面</strong>去切曲面，会截出两条空间平面曲线（法截线）。当截平面绕着法线连续旋转时，不同方位角 $\varphi$ 截出的曲线弯曲程度（<strong>法曲率 $\kappa(\varphi)$</strong>，等于密切曲率圆半径的倒数）随之连续变化，其中弯曲最剧烈与最平缓的两个极值曲率称为该点的两个<strong>主曲率</strong>（必在某对相互垂直的方向上取得）：</p>
+<ul>
+  <li data-block-id="b-ch11-2-sift-curv-corner"><strong>斑点或角点极值（非边缘）</strong>：曲面在四周各方向均向极值点显著弯曲，旋转截平面时两条正交截线始终保持明显弧度，两个主曲率同号且量级接近。</li>
+  <li data-block-id="b-ch11-2-sift-curv-edge"><strong>狭长边缘极值</strong>：横跨边缘的方向陡峭起伏、截线弯曲极急（主曲率很大，曲率圆极小）；而<strong>顺着边缘山脊延伸的正交方向近乎水平直线</strong>、截线几乎不弯曲（另一主曲率趋近于 $0$，曲率圆半径极大），两个主曲率极度悬殊！</li>
+</ul>
+<p data-block-id="b-ch11-2-sift-hessian-p2">在微分几何与多元微积分中，极值点处各方向的法曲率由二维二阶导数构成的 $2\times 2$ <strong>Hessian 矩阵 $H$</strong> 刻画，两个主曲率正比于 $H$ 的两个特征值 $\alpha, \beta$（不妨设 $|\alpha| \ge |\beta|$，主曲率比值为 $r = \alpha / \beta$）：</p>
+${formula('b-ch11-2-sift-hessian-eq',H`H = \begin{bmatrix}D_{xx} & D_{xy}\\ D_{xy} & D_{yy}\end{bmatrix},\qquad \frac{\bigl(\operatorname{tr} H\bigr)^2}{\det H} = \frac{(D_{xx} + D_{yy})^2}{D_{xx}D_{yy} - D_{xy}^2} = \frac{(\alpha + \beta)^2}{\alpha\beta} = \frac{(r\beta + \beta)^2}{r\beta^2} = \frac{(r + 1)^2}{r}`)}
+<p data-block-id="b-ch11-2-sift-hessian-p3">由此完全无需开方求解特征值：当两主曲率相等（$r = 1$）时，$\dfrac{(r+1)^2}{r}$ 取得最小值 $4$；两主曲率越悬殊（$r$ 越大），该比值单调增大。SIFT 默认设定主曲率比上限 $r_{\mathrm{th}} = 10$（对应门限 $\dfrac{(10+1)^2}{10} = 12.1$），仅保留满足 $\det(H) \gt 0$ 且 $\dfrac{(\operatorname{tr} H)^2}{\det H} \lt 12.1$ 的候选点，从而高效地剔除狭长边缘响应与异号鞍点。在下方实验中切换斑点、角点、边缘脊线与鞍点，旋转正交截平面观察截线弧度、密切曲率圆及法曲率曲线的变化：</p>
+`)+lab('sift-hessian-curvature-lab','曲面旋转法截面与 Hessian 主曲率探索','切换斑点、椭圆角点、狭长边缘脊线与鞍点，拖动截面方位角 φ（或自动旋转）观察过法线的两个正交平面截出的曲线、密切曲率圆以及法曲率随角度的变化（左图支持拖拽微调三维视角）。')+reading(H`
 
 <h2 data-block-id="b-ch11-2-sift-s3">3. 第三步：36 柱邻域梯度直方图定主方向（赋予旋转不变性）</h2>
 <p data-block-id="b-ch11-2-sift-s3-p1">确定了关键点的位置 $(x^*, y^*)$ 和特征尺度 $\sigma^*$ 后，在对应尺度的高斯平滑图上，以 $\sigma^*$ 成正比的圆形半径采集邻域像素的梯度幅值与方向角，按每 $10^\circ$ 一柱统计覆盖 $0^\circ \sim 360^\circ$ 的 <strong>36 柱高斯加权梯度方向直方图</strong>（上图 c）：</p>

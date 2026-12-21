@@ -478,10 +478,10 @@ window.BOOK_READING_REFS={
   "reconstruction": [
     {
       "id": "9-06",
-      "section": "9.5；9.6",
+      "section": "9.5",
       "pages": [
-        667,
-        673
+        652,
+        657
       ],
       "note": ""
     }
@@ -493,6 +493,17 @@ window.BOOK_READING_REFS={
       "pages": [
         657,
         667
+      ],
+      "note": ""
+    }
+  ],
+  "geodesic-morphology": [
+    {
+      "id": "9-07b",
+      "section": "9.6",
+      "pages": [
+        667,
+        673
       ],
       "note": ""
     }

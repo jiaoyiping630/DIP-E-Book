@@ -2689,5 +2689,288 @@ window.registerStructureRevisionLabs = function(A) {
   onControls(root, () => { render(); });
   render();
  };
+
+ // ==================== 9.6 全自动孔洞填充：四周边框测地漫灌与取补集动态演示（借鉴 PPT Slides 116-118） ====================
+ initializers['geodesic-hole-fill-lab'] = async section => {
+  const W = 196, H = 98;
+
+  function buildScene(kind) {
+   const I = new Uint8Array(W * H);
+   const fillEllipse = (cx, cy, rx, ry, val) => {
+    const x0 = Math.max(0, Math.floor(cx - rx - 1)), x1 = Math.min(W - 1, Math.ceil(cx + rx + 1));
+    const y0 = Math.max(0, Math.floor(cy - ry - 1)), y1 = Math.min(H - 1, Math.ceil(cy + ry + 1));
+    for (let y = y0; y <= y1; y++) {
+     const dy = (y - cy) / ry;
+     for (let x = x0; x <= x1; x++) {
+      const dx = (x - cx) / rx;
+      if (dx * dx + dy * dy <= 1.0) I[y * W + x] = val;
+     }
+    }
+   };
+
+   if (kind === 'ppt') {
+    // Recreates PPT Slides 116-118 exact topological challenges:
+    // 1. Left single-hole ring
+    fillEllipse(26, 49, 15, 13, 1);
+    fillEllipse(26, 49, 7, 6, 0);
+
+    // 2. Two-hole object (upper & lower independent closed holes)
+    fillEllipse(65, 49, 16, 28, 1);
+    fillEllipse(65, 34, 6.5, 6.5, 0);
+    fillEllipse(65, 64, 6.5, 6.5, 0);
+
+    // 3. Tall dividing ring crossing BOTH top (y=0) and bottom (y=H-1) borders!
+    // Cuts external background into Left chamber & Right chamber, while enclosing an internal tall hole!
+    fillEllipse(104, 49, 13, 62, 1);
+    fillEllipse(104, 49, 5.5, 33, 0);
+
+    // 4. Right-upper nested concentric object: white outer oval -> ring hole -> white inner island -> inner pinhole
+    fillEllipse(142, 33, 18, 21, 1);
+    fillEllipse(142, 33, 10.5, 12.5, 0);
+    fillEllipse(142, 33, 5.8, 6.8, 1);
+    fillEllipse(142, 33, 2.2, 2.4, 0);
+
+    // 5. Bottom-right border-cut open half-ring (touches bottom border y=H-1 so its dark cavity is open to outside!)
+    fillEllipse(166, 86, 20, 26, 1);
+    fillEllipse(166, 88, 10.5, 16, 0);
+   } else {
+    // Scene B: Multi-hole coins & border-touching partial coins (PPT Slide 115)
+    const coins = [
+     [24, 24, 17, [[22, 23, 5.5]]],
+     [66, 20, 13, [[66, 20, 4]]],
+     [114, 18, 15, [[112, 18, 4.8]]],
+     [168, 26, 16, [[165, 25, 4.5], [173, 30, 2.5]]],
+     [0, 52, 14, []],
+     [46, 62, 19, [[42, 57, 5], [51, 67, 4.2]]],
+     [94, 52, 21, [[94, 52, 7.5]]],
+     [140, 62, 16, [[140, 62, 5.2]]],
+     [192, 68, 15, [[193, 68, 6]]], // border-open cavity on right border!
+     [108, 95, 16, [[108, 96, 6.5]]] // border-open cavity on bottom border!
+    ];
+    for (const [cx, cy, r, holes] of coins) {
+     fillEllipse(cx, cy, r, r, 1);
+     for (const [hx, hy, hr] of holes) fillEllipse(hx, hy, hr, hr, 0);
+    }
+   }
+   return I;
+  }
+
+  // Exact 4-connected BFS geodesic distance map inside mask I^c from marker F
+  function computeFlood(I, sourceMode) {
+   const dist = new Int32Array(W * H).fill(-1);
+   const q = new Int32Array(W * H);
+   let head = 0, tail = 0;
+
+   const pushSeed = (x, y) => {
+    const idx = y * W + x;
+    if (I[idx] === 0 && dist[idx] === -1) {
+     dist[idx] = 0;
+     q[tail++] = idx;
+    }
+   };
+
+   if (sourceMode === 'border4') {
+    for (let x = 0; x < W; x++) { pushSeed(x, 0); pushSeed(x, H - 1); }
+    for (let y = 1; y < H - 1; y++) { pushSeed(0, y); pushSeed(W - 1, y); }
+   } else {
+    // Counterexample: only single top-left corner pixel (0, 0)
+    pushSeed(0, 0);
+   }
+
+   let maxStep = 0;
+   const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+   while (head < tail) {
+    const idx = q[head++], d = dist[idx];
+    if (d > maxStep) maxStep = d;
+    const x = idx % W, y = (idx - x) / W;
+    for (const [dx, dy] of dirs) {
+     const nx = x + dx, ny = y + dy;
+     if (nx >= 0 && nx < W && ny >= 0 && ny < H) {
+      const nIdx = ny * W + nx;
+      if (I[nIdx] === 0 && dist[nIdx] === -1) {
+       dist[nIdx] = d + 1;
+       q[tail++] = nIdx;
+      }
+     }
+    }
+   }
+   return { dist, maxStep, totalReached: tail };
+  }
+
+  const root = mount(section,
+   `<div class="controls" style="flex-wrap:wrap;gap:10px;align-items:flex-end">` +
+   select('ghf-scene', '测试场景', [
+    ['ppt', '综合拓扑场景（单孔、双孔、上下贯通分隔环、嵌套岛洞与底边开口半环）'],
+    ['coins', '多孔硬币二值掩膜（含单孔、双孔与边界截断残环）']
+   ], 'ppt') +
+   select('ghf-src', '标记图 F 的注水位置', [
+    ['border4', '标准算法：四条外边框全部背景像素同时注水'],
+    ['corner1', '反例对照：仅从左上角 (0, 0) 单点注水（会被贯通长环挡住！）']
+   ], 'border4') +
+   range('ghf-step', '测地膨胀轮数 k', 0, 100, 1, 100) +
+   `<div style="display:flex;gap:6px;flex-wrap:wrap">` +
+   `<button id="ghf-play" type="button" class="primary">▶ 播放漫灌动画</button>` +
+   `<button id="ghf-end" type="button">直达收敛终态</button>` +
+   `</div></div>` +
+   `<div class="image-pair">` +
+   figure('ghf-flood', '① 补集围栏内的测地膨胀漫灌 D_{Iᶜ}^{(k)}(F)', '白色为原前景墙壁 I；红色墨水从边框种子 F 出发沿 4-连通背景漫延，滴水不进的区域即为封闭孔洞。') +
+   figure('ghf-comp', '② 取补集输出 [D_{Iᶜ}^{(k)}(F)]ᶜ（收敛时即为填孔结果 H）', '红色可达背景取反后变为纯黑背景 0；所有未被红水触及的封闭内孔（暖金色标示新填部分）自动并入前景！') +
+   `</div>` +
+   `<div class="result-strip" id="ghf-info"></div>`
+  );
+
+  const SCALE = 2;
+  const cvFlood = g(root, 'ghf-flood'), cvComp = g(root, 'ghf-comp');
+  cvFlood.width = cvComp.width = W * SCALE;
+  cvFlood.height = cvComp.height = H * SCALE;
+
+  let curSceneKey = '', curSrcKey = '', curI = null, curFlood = null;
+  let playing = false, rafId = 0, lastTs = 0, stepFloat = 0;
+
+  function ensureData() {
+   const sk = value(root, 'ghf-scene'), mk = value(root, 'ghf-src');
+   if (sk !== curSceneKey || mk !== curSrcKey || !curI) {
+    curSceneKey = sk;
+    curSrcKey = mk;
+    curI = buildScene(sk);
+    curFlood = computeFlood(curI, mk);
+    const slider = g(root, 'ghf-step');
+    slider.max = String(curFlood.maxStep);
+    slider.value = String(curFlood.maxStep);
+    stepFloat = curFlood.maxStep;
+    ranges(root);
+   }
+  }
+
+  function paintScaled(cv, rgbBuf) {
+   const ctx = cv.getContext('2d'), im = ctx.createImageData(W * SCALE, H * SCALE), d = im.data;
+   for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+     const si = (y * W + x) * 3;
+     const r = rgbBuf[si], gg = rgbBuf[si + 1], b = rgbBuf[si + 2];
+     for (let dy = 0; dy < SCALE; dy++) {
+      for (let dx = 0; dx < SCALE; dx++) {
+       const di = ((y * SCALE + dy) * (W * SCALE) + (x * SCALE + dx)) * 4;
+       d[di] = r; d[di + 1] = gg; d[di + 2] = b; d[di + 3] = 255;
+      }
+     }
+    }
+   }
+   ctx.putImageData(im, 0, 0);
+  }
+
+  function render() {
+   ensureData();
+   const k = C.clamp(num(root, 'ghf-step'), 0, curFlood.maxStep);
+   const converged = k >= curFlood.maxStep;
+   const bufL = new Uint8Array(W * H * 3), bufR = new Uint8Array(W * H * 3);
+   let reachedNow = 0, unreachedBg = 0;
+
+   for (let i = 0; i < W * H; i++) {
+    const o = i * 3;
+    if (curI[i] === 1) {
+     // Original foreground wall: crisp white on both panels
+     bufL[o] = 244; bufL[o + 1] = 247; bufL[o + 2] = 245;
+     bufR[o] = 244; bufR[o + 1] = 247; bufR[o + 2] = 245;
+    } else {
+     const d = curFlood.dist[i];
+     if (d >= 0 && d <= k) {
+      reachedNow++;
+      // Reached by red water! Bright coral wavefront on leading 2 steps, deep crimson behind
+      if (!converged && d >= k - 2) {
+       bufL[o] = 255; bufL[o + 1] = 128; bufL[o + 2] = 112;
+      } else {
+       bufL[o] = 220; bufL[o + 1] = 32; bufL[o + 2] = 38;
+      }
+      // Complement of reached external water -> pure black background 0!
+      bufR[o] = 18; bufR[o + 1] = 24; bufR[o + 2] = 23;
+     } else {
+      unreachedBg++;
+      // Dry background / enclosed hole on left panel -> pure black 0
+      bufL[o] = 18; bufL[o + 1] = 24; bufL[o + 2] = 23;
+      if (converged) {
+       // Converged! Dry pixels are filled holes -> bright warm gold-white so user sees filled holes & solid mask!
+       bufR[o] = 252; bufR[o + 1] = 216; bufR[o + 2] = 108;
+      } else {
+       // Mid-propagation: not yet reached external background shown in muted slate so student knows propagation isn't done
+       bufR[o] = 118; bufR[o + 1] = 132; bufR[o + 2] = 126;
+      }
+     }
+    }
+   }
+
+   paintScaled(cvFlood, bufL);
+   paintScaled(cvComp, bufR);
+
+   const srcNote = curSrcKey === 'corner1'
+    ? '【单角注水反例】红水仅从左上角进入，被中央上下贯通的白色长环彻底挡在左半室，导致右半室整片外部背景无法进水而在取补集时被误填！'
+    : (converged
+      ? `【漫灌已收敛（k = ${k} 步）】红水已漫满左、右两室全部可达外部背景（并顺底边缺口漫入右下开口半环），所有封闭内孔（共 ${unreachedBg} 像素，右图暖金色）滴水未进，取补集后一次性全部自动填平！`
+      : `【测地膨胀传播中：第 k = ${k} / ${curFlood.maxStep} 步】红色水流正从四周边框沿补集 Iᶜ 向内推进（已覆盖外部背景 ${reachedNow} 像素），尚未收敛前右图灰区仍含未到达的外部背景。`);
+
+   g(root, 'ghf-info').textContent = srcNote;
+   finish(root, [k, reachedNow, unreachedBg, Number(converged)]);
+  }
+
+  function stopAnim() {
+   playing = false;
+   if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+   g(root, 'ghf-play').textContent = '▶ 播放漫灌动画';
+  }
+
+  function animTick(ts) {
+   if (!playing) return;
+   if (!lastTs) lastTs = ts;
+   const dt = Math.min(80, ts - lastTs);
+   lastTs = ts;
+   stepFloat += dt * 0.042; // ~42 geodesic dilation steps per second -> ~2.5s smooth flood!
+   const nextK = Math.min(curFlood.maxStep, Math.floor(stepFloat));
+   g(root, 'ghf-step').value = String(nextK);
+   ranges(root);
+   render();
+   if (nextK >= curFlood.maxStep) {
+    stopAnim();
+    return;
+   }
+   rafId = requestAnimationFrame(animTick);
+  }
+
+  g(root, 'ghf-play').addEventListener('click', () => {
+   ensureData();
+   if (playing) { stopAnim(); return; }
+   if (num(root, 'ghf-step') >= curFlood.maxStep) {
+    stepFloat = 0;
+    g(root, 'ghf-step').value = '0';
+    ranges(root);
+   } else {
+    stepFloat = num(root, 'ghf-step');
+   }
+   playing = true;
+   lastTs = 0;
+   g(root, 'ghf-play').textContent = '⏸ 暂停动画';
+   render();
+   rafId = requestAnimationFrame(animTick);
+  });
+
+  g(root, 'ghf-end').addEventListener('click', () => {
+   stopAnim();
+   ensureData();
+   g(root, 'ghf-step').value = String(curFlood.maxStep);
+   ranges(root);
+   render();
+  });
+
+  onControls(root, ev => {
+   const tid = (ev && ev.target && ev.target.id) || '';
+   if (tid.endsWith('ghf-step')) {
+    stopAnim();
+   } else if (tid.endsWith('ghf-scene') || tid.endsWith('ghf-src')) {
+    stopAnim();
+    curSceneKey = ''; // trigger rebuild & auto-set maxStep
+   }
+   render();
+  });
+  render();
+ };
 };
 })();

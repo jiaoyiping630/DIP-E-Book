@@ -920,22 +920,6 @@
     "bytes": 20567
   },
   {
-    "id": "cc-grid-schematic",
-    "file": "cc-grid-schematic.png",
-    "mime": "image/png",
-    "label": "连通分量提取像素网格迭代示意图：从内部种子点 X₀ 出发反复执行 Xₖ = (Xₖ₋₁ ⊕ B) ∩ I 直至收敛",
-    "sha256": "f6452730eb88675b1350ff8e8f1258aaa619671a51a330c7a6fca23a034b7f0b",
-    "bytes": 33304
-  },
-  {
-    "id": "hole-grid-schematic",
-    "file": "hole-grid-schematic.png",
-    "mime": "image/png",
-    "label": "给定洞内起始点的孔洞填充像素网格示意图：以补集 Iᶜ 为约束围栏迭代 Xₖ = (Xₖ₋₁ ⊕ B) ∩ Iᶜ 并最终与原图取并集",
-    "sha256": "1f820214a0a142e533f41f57242711176e11ed74700510595f9a9ec5950ebcf2",
-    "bytes": 37699
-  },
-  {
     "id": "gray-1d-open-close",
     "file": "gray-1d-open-close.png",
     "mime": "image/png",
@@ -1068,14 +1052,6 @@
     "label": "减去二阶差分 f − kΔ²f 后的灰度条带（边缘两侧产生暗亮马赫带反差，视觉轮廓显著锐化）",
     "sha256": "3f3541d2cb529cbb18cb71a14008963e4601bcb2014eaf005829b211673c8399",
     "bytes": 210
-  },
-  {
-    "id": "auto-hole-fill-anim",
-    "file": "auto-hole-fill-anim.gif",
-    "mime": "image/gif",
-    "label": "全自动孔洞填充动态演示：从外边框背景灌水做条件膨胀，收敛后取补集一次性填平内部封闭孔洞",
-    "sha256": "bdf1f8f4ed0f8e87b6dacc0ac792695bfed21a4605cb4054e42b0aebf8da47de",
-    "bytes": 39780
   },
   {
     "id": "morph-duality-schematic",
