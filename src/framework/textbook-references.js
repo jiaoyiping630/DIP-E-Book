@@ -360,17 +360,6 @@ window.BOOK_READING_REFS={
       "note": ""
     }
   ],
-  "image-dehazing": [
-    {
-      "id": "5-07b",
-      "section": "5.5（拓展）",
-      "pages": [
-        348,
-        355
-      ],
-      "note": "单幅图像大气散射模型、暗通道先验去雾与导向滤波透射率细化参照 He, Sun & Tang (CVPR 2009; IEEE TPAMI 2011, 2013)。"
-    }
-  ],
   "restoration-evaluation": [
     {
       "id": "5-08",
@@ -433,6 +422,17 @@ window.BOOK_READING_REFS={
         429
       ],
       "note": ""
+    }
+  ],
+  "image-dehazing": [
+    {
+      "id": "6-07",
+      "section": "6.5–6.7（拓展）",
+      "pages": [
+        429,
+        456
+      ],
+      "note": "彩色图像去雾综合专题：涵盖早期 CLAHE / Retinex (Jobson et al., IEEE TIP 1997)、偏振去雾 (Schechner et al., CVPR 2001)、暗通道先验与导向滤波 (He et al., CVPR 2009; TPAMI 2011, 2013)、颜色衰减先验 (Zhu et al., TIP 2015)、非局部雾线 (Berman et al., CVPR 2016) 及深度学习去雾 (DehazeNet, AOD-Net, FFA-Net, DehazeFormer)。"
     }
   ],
   "morphology": [

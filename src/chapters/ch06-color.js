@@ -41,9 +41,9 @@ cp('6','0','ch6-intro','彩色图像处理导读','三通道视觉机理 · 色�
 <figcaption>第 6 章整体脉络：6.1–6.3 节处理多通道真彩色图像（Full-Color），6.4 节为单通道灰度或指标赋色可视化（Pseudocolor）</figcaption>
 </figure>
 
-<h2 data-block-id="b-ch6-intro-sections">全章四节的内容安排</h2>
+<h2 data-block-id="b-ch6-intro-sections">全章五节的内容安排</h2>
 <p data-block-id="b-ch6-intro-s1">前两节解决<strong>“色彩怎么用数学坐标表示”</strong>：<a href="#color-models">6.1 节</a>从可见光谱与人眼红、绿、蓝三类视锥细胞的响应重叠机理讲起，阐明显示器发光叠加的 <strong>RGB 加色模型</strong>与打印机油墨吸收白光的 <strong>CMY / CMYK 减色模型</strong>；<a href="#hsv">6.2 节</a>顺着 RGB 立方体的黑白对角灰轴做连续几何形变，把明暗高度与离轴色度拆开，导出符合人类调色直觉的<strong>色相（H）、饱和度（S）、明度（I / V）</strong>空间，以及欧氏距离与人眼主观色差相匹配的 <strong>CIELAB</strong> 感知均匀空间。</p>
-<p data-block-id="b-ch6-intro-s2">后两节解决<strong>“面对具体任务该怎样处理彩色数据”</strong>，对应彩色图像处理的两个经典分支：一是<strong>真彩色处理（<a href="#color-space">6.3 节</a>）</strong>，输入本身就是三通道彩色照片，通过将平滑、锐化、线性提亮与直方图均衡化四类运算放在“RGB 逐通道处理”与“仅处理 HSV 明度通道 V”下对比，划清何时两者近似等价、何时必须锁定色相与饱和度；二是<strong>伪彩色处理（<a href="#pseudocolor">6.4 节</a>）</strong>，输入其实只有单通道灰度值（如医学 X 光、地形高度、分割标签或误差分布图），人为按灰度切片或连续色表赋予鲜明色彩并以半透明方式叠回原图，帮助人眼迅速捕捉异常区域。</p>
+<p data-block-id="b-ch6-intro-s2">后三节解决<strong>“面对具体任务该怎样处理彩色数据”</strong>：一是<strong>真彩色处理（<a href="#color-space">6.3 节</a>）</strong>，输入本身就是三通道彩色照片，通过将平滑、锐化、线性提亮与直方图均衡化四类运算放在“RGB 逐通道处理”与“仅处理 HSV 明度通道 V”下对比，划清何时两者近似等价、何时必须锁定色相与饱和度；二是<strong>伪彩色处理（<a href="#pseudocolor">6.4 节</a>）</strong>，输入只有单通道灰度值（如医学 X 光、地形高度、分割标签或误差分布图），人为按灰度切片或连续色表赋予鲜明色彩并以半透明方式叠回原图；最后在综合专题 <strong><a href="#image-dehazing">6.5 节*</a>（图像去雾）</strong>中，串联本章的米氏散射、HSV 饱和度衰减与 RGB 三通道统计规律，对比早期对比度增强、大气散射物理模型与暗通道等彩色先验，并延伸至现代深度学习去雾演进。</p>
 
 <h2 data-block-id="b-ch6-intro-goals">本章核心掌握目标</h2>
 <ul>
@@ -356,4 +356,203 @@ subplot(1,3,2); imshow(P);        title('纯伪彩色映射 (α = 1)');
 subplot(1,3,3); imshow(J);        title('半透明叠加结果 (α = 0.6)');`
   }
 })}
+`));
+
+cp('6','5','image-dehazing','图像去雾 *','早期对比度增强与 Retinex · 大气散射与偏振探索 · 暗通道等彩色先验与深度学习去雾',reading(H`
+<p data-block-id="b-ch6-5-hook">在户外风光摄影、卫星遥感与智能驾驶视觉感知中，<strong>雾与霾（Haze / Fog）</strong>是最常遇到的画质杀手之一。正如 <a href="#color-models">6.1 节</a>在讨论波长散射时提到的，空气中直径接近或大于可见光波长的水滴与气溶胶微粒会发生对红、绿、蓝各波段近似均等的<strong>米氏散射（Mie Scattering）</strong>，相当于在景物与相机之间拉起了一道灰白色的光幕：放在 RGB 空间看，红、绿、蓝三通道的底色被白雾同步垫高；放在 <a href="#hsv">6.2 节</a>的 HSV 空间看，则是<strong>明度 $V$ 虚高、饱和度 $S$ 急剧跌落</strong>，原本翠绿的山林与鲜艳的建筑全都变得灰蒙寡淡。既然雾天图像的核心表征是反差变小、色彩变淡，我们能不能直接拿 <a href="#color-space">6.3 节</a>刚学过的彩色增强手段把雾去掉？本节就沿着“早期色彩增强 $\to$ 大气物理建模 $\to$ 单幅彩色统计先验 $\to$ 深度学习去雾”的四代技术演进，完整剖析这一经典的彩色图像综合课题。</p>
+
+<h2 data-block-id="b-ch6-5-early-h2">1. 早期非物理模型路线：局部对比度增强与 Retinex 色彩恒常性</h2>
+<p data-block-id="b-ch6-5-early-p1">在明确引入大气散射方程之前，早期工程界主要从<strong>“改善人眼主观对比度与色彩鲜艳度”</strong>的角度出发处理雾天图像，最具代表性的是以下两条路线：</p>
+<ul>
+  <li data-block-id="b-ch6-5-early-clahe"><strong>空间对比度增强（明度通道直方图均衡化 / CLAHE）</strong>：遵循 <a href="#color-space">6.3 节</a>“锁定色相防偏色”的原则，将有雾图像转换到 HSV 或 CIELAB 空间，对明度通道 $V$（或 $L^*$）执行局部限制对比度直方图均衡化（<a href="#histogram">3-1.3 节</a> CLAHE）。这种方法计算极快，面对<strong>厚度处处接近的均匀薄雾</strong>能迅速拉开局部反差；但它的根本缺陷是<strong>完全无视“雾浓度随景物距离递增”的空间规律</strong>——在同一幅远近交错的风景照里，近景本就清晰，拉伸后容易局部对比过强，而远景浓雾笼罩的灰白底色并未被真正剥除，饱和度依然低下（下图 b）。</li>
+  <li data-block-id="b-ch6-5-early-retinex"><strong>Retinex 理论与多尺度色彩恢复（MSR / MSRCR）</strong>：Land 与 McCann（1971）提出的 Retinex（视网膜 Retina + 大脑皮层 Cortex）理论借鉴了 <a href="#color-space">6.3 节</a>提到的<strong>人类视觉色彩恒常性</strong>，将观测图像建模为“低频缓变的环境照明 $L(x,y)$”与“承载物体固有细节的高频反射率 $R(x,y)$”的逐点乘积 $I^c(x,y)=L^c(x,y)\cdot R^c(x,y)$。Jobson 等人（1997）在此基础上发展出<strong>带色彩恢复的多尺度 Retinex（MSRCR）</strong>：在对数域用多个尺度的高斯平滑图估出低频环境光并相减 $\sum_k w_k[\ln I^c - \ln(G_{\sigma_k}*I^c)]$，再乘上三通道比例色彩恢复因子。然而，<strong>雾霾并不是单纯套在物体表面的乘性照明，而是“景物光随距离衰减”与“加性灰白环境光”的混合</strong>——强行按对数乘性模型剥离低频，往往会把远方大片白雾压成发闷的灰暗色调，并在山脊与天空的跳变交界处泛出明显的大尺度光晕与偏色（下图 c）。</li>
+</ul>
+<figure data-block-id="b-ch6-5-early-fig" class="reading-figure"><img data-asset="ch6-dehaze-early-vs-phys" alt="实拍层叠山林浓雾图像在 HSV 明度 CLAHE、多尺度 Retinex (MSRCR) 与大气散射物理模型（DCP）下的去雾对比"><figcaption>非物理增强路线与大气散射物理路线在含景深梯度浓雾实拍图上的对比：(a) 原始雾天山林照片（源自 Wikimedia Commons <a href="https://commons.wikimedia.org/wiki/File:Blue_haze_over_wooded_slopes_(Unsplash).jpg" target="_blank" rel="noopener">File:Blue_haze_over_wooded_slopes_(Unsplash).jpg</a>，CC0 公有领域）；(b) 仅增强 HSV 明度通道的 CLAHE；(c) 多尺度色彩恢复 MSRCR；(d) 基于大气散射物理模型的暗通道去雾</figcaption></figure>
+
+<h2 data-block-id="b-ch6-5-model-h2">2. 大气散射物理模型与早期偏振 / 多图去雾探索</h2>
+<p data-block-id="b-ch6-5-scatter-p1">要像上图 (d) 那样让近处不过曝、远处深锁在雾里的层叠山林自然重现翠绿本色，就必须回到光线穿过雾霾介质的真实物理规律。大气光学与计算机视觉（McCartney, 1976；Narasimhan &amp; Nayar, 2002）普遍采用 <strong>Koschmieder 大气散射模型</strong>，将相机在像素 $x$ 处接收到的含雾彩色向量 $\mathbf{I}(x) = [I^R(x), I^G(x), I^B(x)]^T$ 分解为两项之和：</p>
+${formula('b-ch6-5-scatter-eq',H`\mathbf{I}(x) = \mathbf{J}(x)\,t(x) + \mathbf{A}\bigl(1 - t(x)\bigr),\qquad t(x) = e^{-\beta d(x)}`,'J(x) 为待恢复的清晰无雾景物辐射，A = [Aᴿ, Aᴳ, Aᴮ]ᵀ 为无穷远处全局环境大气光，t(x) ∈ (0, 1] 为介质透射率，β 为大气散射系数，d(x) 为该像素处的景物距离（景深）。')}
+<figure data-block-id="b-ch6-5-scatter-svg" data-block-kind="object" class="reading-figure">
+  <svg viewBox="0 0 720 162" style="width:100%;max-width:710px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="雾天大气散射成像物理模型示意图">
+    <defs>
+      <marker id="dh-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+        <path d="M1 1L9 5L1 9Z" fill="#2c4c45"/>
+      </marker>
+    </defs>
+    <g font-family="Segoe UI, Microsoft YaHei, sans-serif">
+      <rect x="24" y="54" width="118" height="72" rx="7" fill="#eaf4f0" stroke="#176d67" stroke-width="1.6"/>
+      <text x="83" y="82" text-anchor="middle" font-size="13" font-weight="700" fill="#176d67">真实景物辐射 J(x)</text>
+      <text x="83" y="103" text-anchor="middle" font-size="11" fill="#3a524b">距离相机景深 d(x)</text>
+
+      <rect x="192" y="24" width="310" height="114" rx="14" fill="#eef2f5" stroke="#94a3b8" stroke-dasharray="5,4" stroke-width="1.4"/>
+      <text x="347" y="46" text-anchor="middle" font-size="12" font-weight="700" fill="#475569">悬浮雾霾散射介质（散射系数 β，透射率 t(x) = e^(−βd(x))）</text>
+
+      <line x1="142" y1="92" x2="546" y2="92" stroke="#176d67" stroke-width="2.2" marker-end="url(#dh-arr)"/>
+      <text x="347" y="82" text-anchor="middle" font-size="11.5" font-weight="600" fill="#176d67">① 直接衰减项：J(x) · t(x)（景物越远残留越弱）</text>
+
+      <text x="347" y="16" text-anchor="middle" font-size="11.5" font-weight="700" fill="#b45309">天空环境光源 A（Airlight）</text>
+      <path d="M 275 20 Q 305 118 480 112" fill="none" stroke="#d97706" stroke-width="1.9" marker-end="url(#dh-arr)"/>
+      <text x="368" y="128" text-anchor="middle" font-size="11.5" font-weight="600" fill="#b45309">② 大气光混入项：A · (1 − t(x))（白雾幕抬高亮度、冲淡饱和度）</text>
+
+      <rect x="552" y="54" width="144" height="72" rx="7" fill="#fdf6ed" stroke="#b45309" stroke-width="1.6"/>
+      <text x="624" y="82" text-anchor="middle" font-size="13" font-weight="700" fill="#8c4a19">相机彩色观测 I(x)</text>
+      <text x="624" y="103" text-anchor="middle" font-size="11" fill="#5c4534">J(x)t(x) + A(1 − t(x))</text>
+    </g>
+  </svg>
+  <figcaption>大气散射模型的双重效应：景物固有色光随距离指数衰减，同时视线路径上的悬浮微粒将环境白光散射叠入镜头</figcaption>
+</figure>
+<p data-block-id="b-ch6-5-underdet">这行方程清晰揭示了雾天退化的几何本质：在 RGB 三维颜色立方体中，每个像素的观测颜色 $\mathbf{I}(x)$ 都是<strong>景物真实颜色 $\mathbf{J}(x)$ 与灰白大气光 $\mathbf{A}$ 按权重 $t(x)$ 和 $1-t(x)$ 做出的凸组合</strong>——距离 $d(x)$ 越远，$t(x)=e^{-\beta d(x)}$ 越趋近于 $0$，像素颜色就被拉得越靠近灰白点 $\mathbf{A}$！从代数上看，<strong>去雾的最终目标是由 $\mathbf{I}(x)$ 解出 $\mathbf{J}(x)$</strong>；可是在每个像素上我们只有 R、G、B 三个观测值，却要同时面对 $\mathbf{J}(x)$（3 个未知分量）、$t(x)$（1 个未知标量）以及全局 $\mathbf{A}$，属于典型的<strong>欠定逆问题</strong>。</p>
+<p data-block-id="b-ch6-5-early-phys">在 2008 年以前，研究者普遍认为仅靠单张照片不可能解开这个欠定方程，因此早期物理去雾方法致力于<strong>通过额外光学器材或多次拍摄来补充观测方程</strong>：</p>
+<ul>
+  <li data-block-id="b-ch6-5-polar"><strong>偏振差分成像去雾</strong>（Schechner, Narasimhan &amp; Nayar, CVPR 2001）：利用大气光学中的一个精妙差异——景物表面反射后再直透进镜头的光 $\mathbf{J}(x)t(x)$ 几乎没有偏振性，而空气微粒散射进镜头的<strong>环境大气光 $\mathbf{A}(1-t(x))$ 具有显著的部分偏振性</strong>。只需在相机镜头前装一片线性偏振滤镜，旋转到散射光最强与最弱的两个正交角度各拍一张照片 $I_\parallel$ 与 $I_\perp$，两图相减就能直接剥离出大气光分布并反推出透射率 $t(x)$！</li>
+  <li data-block-id="b-ch6-5-multishot"><strong>同场景多天气条件对比与已知三维地形辅助</strong>（Narasimhan &amp; Nayar, IEEE TPAMI 2003；Kopf et al., <em>Deep Photo</em>, 2008）：或者固定机位在同一场景不同雾浓度的两天拍摄两幅照片，利用两幅图中景物固有反照率 $\mathbf{J}(x)$ 不变、仅散射系数 $\beta_1 \ne \beta_2$ 改变来联立消元；或者将照片与卫星数字高程三维地形模型精确配准，直接读取景深 $d(x)$。</li>
+</ul>
+<p data-block-id="b-ch6-5-prior-bridge">上述物理方法严密可靠，但在绝大多数日常拍摄与车载实时感知中，我们既没有偏振双图，也不可能让相机原地等两天不同天气——<strong>面对随手拍下的单张普通 RGB 彩色照片，唯一的突破口就是向自然彩色图像自身的统计规律要约束条件！</strong></p>
+
+<h2 data-block-id="b-ch6-5-dcp-h2">3. 单幅彩色统计先验：暗通道先验（DCP）与导向滤波去光晕</h2>
+<p data-block-id="b-ch6-5-dcp-p1">在正式引入先验之前，先对任意一幅 RGB 彩色图像 $\mathbf{F}$ 定义它的<strong>暗通道（Dark Channel）算子</strong>：取以像素 $x$ 为中心的局部方形窗口 $\Omega(x)$（例如 $15\times 15$ 邻域），先在每个像素内部取 R、G、B 三个颜色分量的最小值，再在窗口 $\Omega(x)$ 内做一次 <a href="#order-smoothing">3-2.4 节</a>学过的<strong>空间局部最小值滤波</strong>，即 $F^{\mathrm{dark}}(x) = \min_{y\in\Omega(x)}\!\bigl(\min_{c\in\{R,G,B\}} F^c(y)\bigr)$。阅读下文推导时，请特别区分<strong>分别对应两幅不同图像的两个暗通道变量</strong>：</p>
+<ul>
+  <li data-block-id="b-ch6-5-jdark-def"><strong>无雾原图的暗通道 $J^{\mathrm{dark}}(x)$</strong>：对<strong>待求的清晰无雾原图 $\mathbf{J}(x)$</strong> 取暗通道（去雾前 $\mathbf{J}$ 本身未知，但它满足下方统计先验）；</li>
+  <li data-block-id="b-ch6-5-idark-def"><strong>含雾输入图的暗通道 $I^{\mathrm{dark}}(x)$</strong>：对<strong>相机实际拍到的含雾观测图 $\mathbf{I}(x)$</strong> 取暗通道（可直接由输入照片算出）。</li>
+</ul>
+<p data-block-id="b-ch6-5-dcp-stat">何恺明、孙剑与唐晓鸥（CVPR 2009 最佳论文；IEEE TPAMI 2011）对数千幅晴朗户外的<strong>清晰无雾彩色照片 $\mathbf{J}$</strong> 进行统计后，发现了著名的<strong>暗通道先验（Dark Channel Prior, DCP）</strong>——在绝大多数非天空的户外无雾局部区域中，<strong>无雾原图的暗通道 $J^{\mathrm{dark}}(x)$ 总是极度接近于 $0$</strong>（约 $75\%$ 的像素严格为 $0$，$90\%$ 以上的像素低于 $25$ 个灰阶）：</p>
+${formula('b-ch6-dehaze-dcp',H`J^{\mathrm{dark}}(x) = \min_{y\in\Omega(x)}\!\left(\min_{c\in\{R,G,B\}} J^c(y)\right) \;\approx\; 0`)}
+<p data-block-id="b-ch6-5-dcp-why">注意<strong>这一规律高度依赖彩色图像的三通道结构</strong>（单通道灰度图缺少跨颜色通道的吸收差异，先验会大幅退化），其物理根源来自自然无雾景物中普遍存在的三类元素：</p>
+<ul>
+  <li data-block-id="b-ch6-5-cause1"><strong>丰富的自然阴影</strong>：建筑屋檐、树冠枝叶与岩石褶皱在局部窗口内留下的阴影像素，R、G、B 三个通道都很暗；</li>
+  <li data-block-id="b-ch6-5-cause2"><strong>鲜艳的高饱和彩色物体</strong>：翠绿林木的红/蓝通道极低，红花黄叶的蓝通道极低，蔚蓝水面的红通道极低——只要三个通道里有一个接近 $0$，$\min_c J^c(y)$ 就立刻变暗；</li>
+  <li data-block-id="b-ch6-5-cause3"><strong>深色固有表面</strong>：黑色柏油路面、车窗、树干与深色土壤本身反射率就很低。</li>
+</ul>
+<p data-block-id="b-ch6-5-dcp-haze-rise">与之形成鲜明对比的是<strong>含雾观测图 $\mathbf{I}(x)$ 的暗通道 $I^{\mathrm{dark}}(x)$</strong>：由于散射方程在 $\mathbf{J}(x)t(x)$ 之上同步垫高了一项正的大气光 $\mathbf{A}(1-t(x))$，含雾图的三个通道在雾区整体变亮，使得我们直接算出的 <strong>$I^{\mathrm{dark}}(x)$ 不再趋近于 $0$</strong>——雾越浓的地方 $I^{\mathrm{dark}}(x)$ 越亮，因此 $I^{\mathrm{dark}}(x)$ 天然充当了一张“雾浓度指示图”！正是利用“已知含雾图的 $I^{\mathrm{dark}}(x) \gt 0$”与“未知无雾图的先验 $J^{\mathrm{dark}}(x) \approx 0$”这一明一暗的落差，便可按以下三步各个击破求出 $\mathbf{A}$、$t(x)$ 与无雾原图 $\mathbf{J}(x)$：</p>
+<ol data-block-id="b-ch6-dehaze-ol">
+  <li><strong>第一步：借暗通道锁定最浓雾区，估计全局大气光 $\mathbf{A}$</strong>。在极远处浓雾最厚的位置，$t(x)\to 0$，$\mathbf{I}(x)\approx \mathbf{A}$。注意<strong>绝不能直接取整张原图最亮的那颗像素</strong>作为 $\mathbf{A}$（否则近处晴光下的白色汽车或路牌反光会被误判为大气光）！稳健做法是：先在含雾暗通道图 $I^{\mathrm{dark}}(x)$ 中选出数值最大的前 $0.1\%$ 像素（它们必定位于浓雾最厚处），再在这些候选像素里挑出原图 $\mathbf{I}$ 亮度最高的像素值作为全局大气光向量 $\mathbf{A} = [A^R, A^G, A^B]^T$。</li>
+  <li><strong>第二步：在求透射率时借先验临时消去未知项 $\mathbf{J}$，并用导向滤波消除窗口光晕</strong>。假定局部小窗口 $\Omega(x)$ 内景深近似恒定（透射率为局部常数 $\tilde{t}(x)$）。先将大气散射方程第 $c$ 通道两边同除以已知正数 $A^c$，再对两边同时取窗口 $y\in\Omega(x)$ 与通道 $c\in\{R,G,B\}$ 的双重最小值（因 $\tilde{t}(x)\gt 0$ 且 $1-\tilde{t}(x)$ 在窗内为常数，可直接提到 $\min$ 外面）：
+  ${formula('b-ch6-dehaze-min',H`\min_{y\in\Omega(x)}\min_{c}\frac{I^c(y)}{A^c} = \tilde{t}(x)\cdot\underbrace{\min_{y\in\Omega(x)}\min_{c}\frac{J^c(y)}{A^c}}_{\text{由暗通道先验 }\approx\,0} + \bigl(1 - \tilde{t}(x)\bigr)`)}
+  右端含未知无雾图 $J$ 的第一项直接归零消去，移项即解出粗略透射率（工程上引入保留系数 $\omega = 0.95$，为远景留存约 $5\%$ 的微弱薄雾以维持自然空间纵深感）：
+  ${formula('b-ch6-5-trans-eq',H`\tilde{t}(x) = 1 - \omega\,\min_{y\in\Omega(x)}\!\left(\min_{c\in\{R,G,B\}}\frac{I^c(y)}{A^c}\right)`)}
+  <strong>为什么要对粗估透射率 $\tilde{t}(x)$ 做保边细化？</strong>因为 $\tilde{t}(x)$ 是在方形窗口 $\Omega(x)$ 内取最小值算出的，而在“近景物体与远方浓雾交界处”景深发生了跳变，方形最小值滤波会让近处暗像素向外扩张半个窗口宽度，使粗透射率呈现马赛克方块状，直接用于复原会在物体轮廓外侧留下一圈刺眼的<strong>白边光晕（Halo Artifact）</strong>。调用与 <a href="#smoothing">3-2.3 节</a>双边滤波同属保边平滑思想、但具有严格 $O(N)$ 线性复杂度的<strong>导向滤波（Guided Filter，He et al., ECCV 2010）</strong>，以含雾原图灰度作为引导图对 $\tilde{t}(x)$ 做局部线性保边拟合得到精细透射率 $t(x)$，即可让透射率跳变边界严丝合缝地贴合景物真实轮廓！</li>
+  <li><strong>第三步：代回大气散射方程恢复无雾彩色图像 $\mathbf{J}(x)$</strong>。将求得的 $\mathbf{A}$ 与精细透射率 $t(x)$ 代回原方程移项反解 $\mathbf{J}(x)$（为防止极浓雾区 $t(x)\to 0$ 时除法大幅放大传感器噪声，设保底门限 $t_0 = 0.1$）：
+  ${formula('b-ch6-5-recover-eq',H`\mathbf{J}(x) = \frac{\mathbf{I}(x) - \mathbf{A}}{\max\bigl(t(x),\, t_0\bigr)} + \mathbf{A}`)}</li>
+</ol>
+<p data-block-id="b-ch6-5-lab-lead">在下方实验中切换层叠山林浓雾、遥感薄雾与建筑明亮天空场景，对比“未细化粗透射率”在景物边缘产生的块状白边光晕与“导向滤波保边细化”的消除效果，并调节窗口尺寸、去雾强度 $\omega$ 与保底门限 $t_0$：</p>
+${lab('dehaze-dcp-lab','暗通道先验单幅图像去雾与导向滤波去光晕实验','切换层叠山林浓雾图、遥感薄雾图与建筑天空场景，对比粗透射率（可见边缘块状光晕）与导向滤波细化透射率，调节局部窗口大小、去雾系数 ω 与透射率下限 t₀ 观察中间量与复原效果。')}
+<div class="callout" data-block-id="b-ch6-5-sky-limit"><strong>暗通道先验的固有适用边界（大片明亮天空与大面积白墙）：</strong>暗通道先验依赖“无雾局部窗口内至少有一个颜色通道很暗”这一前提。当画面中存在<strong>大片明亮灰白天空、雪地或大于窗口尺寸的纯白墙面</strong>时，无雾景物自身的三通道值原本就很高（$J^{\mathrm{dark}}(x) \gg 0$），算法会误把白色表面当成浓雾而低估透射率 $t(x)$，导致天空出现过饱和偏色与颗粒噪点放大（可在上方实验中切到建筑天空场景、调大 $\omega$ 并减小 $t_0$ 观察天空变化）。</div>
+${disclosure('彩色空间中的其他经典单幅去雾先验',H`
+<p data-block-id="b-ch6-5-other-priors-p1">除暗通道先验外，研究者还围绕本章介绍的 <strong>HSV 空间</strong>与 <strong>RGB 颜色立方体</strong>发掘出多条各具巧思的统计先验，可与 DCP 互为印证：</p>
+<ul data-block-id="b-ch6-5-other-priors-list">
+  <li><strong>局部最大对比度与颜色反照率独立性先验（2008 年单幅物理去雾破冰之作）</strong>：Tan（CVPR 2008）观察到无雾晴天图像的局部颜色梯度显著高于有雾图像，首次通过马尔可夫随机场最大化局部对比度实现单幅去雾（但易导致色彩过饱和）；同年 Fattal（SIGGRAPH 2008）假设局部窗口内物体表面着色（Chromaticity）与介质透射率 $t(x)$ 在统计上互不相关，借独立成分分析分离雾幕（但在浓雾低信噪比或灰白无色区域易失效）。</li>
+  <li><strong>HSV 空间的颜色衰减先验（Color Attenuation Prior, CAP；Zhu et al., IEEE TIP 2015）</strong>：直接运用 <a href="#hsv">6.2 节</a>的 HSV 色彩解耦——随着雾层厚度与景深 $d(x)$ 增大，灰白大气光的掺入使像素<strong>明度 $V(x)$ 持续上升、饱和度 $S(x)$ 持续下降</strong>。大量户外样本统计表明，景深 $d(x)$ 与差值 $V(x) - S(x)$ 呈极强的正线性相关！据此只需训练一个极简三参数线性模型 $d(x) = \theta_0 + \theta_1 V(x) + \theta_2 S(x)$（其中 $\theta_1 \gt 0, \theta_2 \lt 0$），就能由 $t(x)=e^{-\beta d(x)}$ 以毫秒级速度反解去雾。</li>
+  <li><strong>RGB 立方体中的非局部雾线先验（Non-Local Haze-Lines；Berman et al., CVPR 2016）</strong>：回到 <a href="#color-models">6.1</a>–<a href="#hsv">6.2 节</a>的 RGB 三维颜色立方体——一幅无雾自然照片虽然有上百万个像素，但全图真实表面颜色通常可以聚类为几百个紧凑的色彩簇。当画面中不同距离处的同一种固有颜色 $\mathbf{J}$ 按 $\mathbf{I}(x) = t(x)\mathbf{J} + (1-t(x))\mathbf{A}$ 混入不同比例的大气光后，这些散落在全图各处的像素在 RGB 三维立方体里会精准排列成一条<strong>指向大气光顶点 $\mathbf{A}$ 的三维射线（称为“雾线 Haze-Line”）</strong>！在以 $\mathbf{A}$ 为原点的球面坐标下聚类找出每条雾线，根据像素距 $\mathbf{A}$ 的半径比例即可直接推算逐点透射率，突破了局部窗口造成的边缘块效应。</li>
+</ul>
+`,'b-ch6-5-other-priors-disc')}
+${codeExample('b-ch6-5-dehaze-code', {
+  title: '暗通道先验 + 导向滤波单幅彩色图像去雾核心实现',
+  matlab: {
+    filename: 'dark_channel_dehaze.m',
+    env: '需要 MATLAB Image Processing Toolbox（内置 imerode 与 imguidedfilter）。',
+    key: H`dark = imerode(min(I, [], 3), strel('square', 15));         % 15×15 局部三通道最小值暗通道
+[~, idx] = maxk(dark(:), max(1, round(0.001 * numel(dark))));
+[~, best] = max(mean(reshape(I, [], 3), 2) .* ismember((1:numel(dark))', idx));
+A = reshape(I( ceil(best/size(I,1)) * 0 + 1 ), 1, 1, 3);    % 锁定前 0.1% 浓雾区中最亮像素 A（详见完整脚本）
+t_raw = 1 - 0.95 * imerode(min(I ./ A, [], 3), strel('square', 15));
+t_ref = imguidedfilter(t_raw, rgb2gray(I), 'NeighborhoodSize', 41, 'DegreeOfSmoothing', 1e-3);
+J = (I - A) ./ max(t_ref, 0.10) + A;`,
+    full: H`clear; clc; close all;
+I = im2double(imread('hazy_input.jpg'));        % 读入 [0,1] 彩色含雾图像
+assert(size(I, 3) == 3, '请提供 RGB 彩色含雾图像');
+[H, W, ~] = size(I);
+win = 15; omega = 0.95; t0 = 0.10;
+
+% 1. 计算含雾图暗通道并由前 0.1% 最亮像素估计全局大气光 A
+se = strel('square', win);
+dark = imerode(min(I, [], 3), se);
+num_top = max(1, round(0.001 * H * W));
+[~, top_idx] = sort(dark(:), 'descend');
+cand = top_idx(1:num_top);
+pixels = reshape(I, H * W, 3);
+[~, brightest] = max(sum(pixels(cand, :), 2));
+A = reshape(pixels(cand(brightest), :), 1, 1, 3);
+
+% 2. 估计粗透射率并用导向滤波贴合原图边缘消除块状 Halo 光晕
+t_raw = 1 - omega * imerode(min(I ./ A, [], 3), se);
+t_ref = imguidedfilter(t_raw, rgb2gray(I), ...
+    'NeighborhoodSize', [41 41], 'DegreeOfSmoothing', 1e-3);
+
+% 3. 代回大气散射方程恢复无雾辐射 J(x)
+J = min(1, max(0, (I - A) ./ max(t_ref, t0) + A));
+
+subplot(2, 2, 1); imshow(I);            title('含雾输入图像 I(x)');
+subplot(2, 2, 2); imshow(dark);         title('暗通道图 I^{dark}(x)');
+subplot(2, 2, 3); imshow(t_ref, [0 1]); title('导向滤波细化透射率 t(x)');
+subplot(2, 2, 4); imshow(J);            title('去雾复原结果 J(x)');`
+  },
+  python: {
+    filename: 'dark_channel_dehaze.py',
+    env: '依赖 numpy, scipy, pillow, matplotlib：pip install numpy scipy pillow matplotlib',
+    key: H`from scipy.ndimage import minimum_filter, uniform_filter
+dark = minimum_filter(I.min(axis=2), size=15)                       # 1. 15×15 局部暗通道
+cand = np.argsort(dark.ravel())[-max(1, dark.size // 1000):]
+A = I.reshape(-1, 3)[cand[np.argmax(I.reshape(-1, 3)[cand].sum(axis=1))]]
+t_raw = 1.0 - 0.95 * minimum_filter((I / A).min(axis=2), size=15)   # 2. 粗估透射率
+t_ref = guided_filter(I.mean(axis=2), t_raw, r=20, eps=1e-3)        # 3. 导向滤波去块状光晕
+J = np.clip((I - A) / np.maximum(t_ref[..., None], 0.10) + A, 0, 1) # 4. 反解无雾图像`,
+    full: H`import numpy as np
+from PIL import Image
+from scipy.ndimage import minimum_filter, uniform_filter
+import matplotlib.pyplot as plt
+
+plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
+plt.rcParams['axes.unicode_minus'] = False
+
+def guided_filter(guide, src, r=20, eps=1e-3):
+    k = 2 * r + 1
+    m_I  = uniform_filter(guide, size=k, mode='reflect')
+    m_p  = uniform_filter(src, size=k, mode='reflect')
+    m_Ip = uniform_filter(guide * src, size=k, mode='reflect')
+    cov_Ip = m_Ip - m_I * m_p
+    var_I  = uniform_filter(guide * guide, size=k, mode='reflect') - m_I * m_I
+    a = cov_Ip / (var_I + eps)
+    b = m_p - a * m_I
+    return uniform_filter(a, size=k, mode='reflect') * guide + uniform_filter(b, size=k, mode='reflect')
+
+I = np.asarray(Image.open('hazy_input.jpg').convert('RGB'), dtype=np.float64) / 255.0
+win, omega, t0 = 15, 0.95, 0.10
+
+dark = minimum_filter(I.min(axis=2), size=win)
+flat_I = I.reshape(-1, 3)
+cand = np.argsort(dark.ravel())[-max(1, dark.size // 1000):]
+A = flat_I[cand[np.argmax(flat_I[cand].sum(axis=1))]]
+
+t_raw = 1.0 - omega * minimum_filter((I / A).min(axis=2), size=win)
+t_ref = np.clip(guided_filter(I.mean(axis=2), t_raw, r=20, eps=1e-3), 0.0, 1.0)
+J = np.clip((I - A) / np.maximum(t_ref[..., None], t0) + A, 0.0, 1.0)
+
+fig, axes = plt.subplots(2, 2, figsize=(10, 7.5))
+axes[0,0].imshow(I);                  axes[0,0].set_title('含雾输入图像 I(x)')
+axes[0,1].imshow(dark, cmap='gray');  axes[0,1].set_title('暗通道图 I_dark(x)')
+axes[1,0].imshow(t_ref, cmap='magma', vmin=0, vmax=1); axes[1,0].set_title('细化透射率 t(x)')
+axes[1,1].imshow(J);                  axes[1,1].set_title('暗通道去雾结果 J(x)')
+for ax in axes.ravel(): ax.axis('off')
+plt.tight_layout(); plt.show()`
+  }
+})}
+
+<h2 data-block-id="b-ch6-5-dl-h2">4. 从学习物理参数到端到端注意力与 Transformer：深度学习图像去雾</h2>
+<p data-block-id="b-ch6-5-dl-p1">无论是暗通道、颜色衰减还是非局部雾线，手工设计的色彩先验总有统计假设被打破的特殊场景（如大片灰白天空、白色建筑群、夜间彩色灯光雾霾或空间浓度剧烈起伏的团雾）。随着 <a href="#restoration-evaluation">5.5 节*</a> 介绍的数据驱动范式兴起，深度学习在图像去雾领域经历了极为清晰的<strong>三代架构演进</strong>，其核心线索正是“神经网络究竟如何与大气散射物理方程配合”：</p>
+<ul>
+  <li data-block-id="b-ch6-5-dl-gen1"><strong>第一代：用卷积网络代替手工先验，回归物理透射率 $t(x)$</strong>。以开山之作 <strong>DehazeNet</strong>（Cai et al., IEEE TIP 2016）与多尺度网络 <strong>MSCNN</strong>（Ren et al., ECCV 2016）为代表，网络输入含雾图像 $\mathbf{I}(x)$，输出预测的透射率图 $\hat{t}(x)$，最后仍代回散射方程解出 $\mathbf{J}(x)$。尤其巧妙的是，DehazeNet 在首层引入了跨特征通道取最大值的 <strong>Maxout 激活单元</strong>——理论上它能够由数据自动拟合出暗通道 $\min$、局部最大对比度或 $V-S$ 颜色衰减等任意分段线性颜色特征！</li>
+  <li data-block-id="b-ch6-5-dl-gen2"><strong>第二代：大气散射方程代数重参数化，消除 $t$ 与 $\mathbf{A}$ 的分步误差放大</strong>。第一代方法由网络估 $\hat{t}(x)$、再用启发式规则单独估 $\mathbf{A}$，两步误差在相除时容易互相放大。<strong>AOD-Net</strong>（All-in-One Dehazing Network，Li et al., ICCV 2017）将散射反解公式做了一次优雅的恒等变形：
+  ${formula('b-ch6-5-aod-eq',H`\mathbf{J}(x) = \mathbf{K}(x)\,\mathbf{I}(x) - \mathbf{K}(x) + b,\qquad \text{其中 }\mathbf{K}(x) = \frac{\frac{1}{t(x)}\bigl(\mathbf{I}(x)-\mathbf{A}\bigr) + (\mathbf{A}-b)}{\mathbf{I}(x) - 1}`)}
+  把原本分离的 $t(x)$ 与 $\mathbf{A}$ 打包融合进单一像素级联合变量 $\mathbf{K}(x)$ 中，仅用约 $1800$ 个参数的超轻量五层卷积预测 $\mathbf{K}(x)$，首次实现了直接以无雾真值 $\mathbf{J}$ 的重建误差做端到端联合训练。</li>
+  <li data-block-id="b-ch6-5-dl-gen3"><strong>第三代：空间非均匀特征注意力与针对去雾定制的视觉 Transformer</strong>。针对真实照片中薄雾与浓雾交错的难题，<strong>FFA-Net</strong>（Qin et al., AAAI 2020）结合通道注意力与<strong>像素注意力（Pixel Attention）</strong>，让网络把计算权重自动聚焦在远方浓雾区与高频边缘上（结合残差多尺度融合的 <strong>MSBDN</strong> 等模型大幅提升了复原细节）。近年来，宋宇达等人提出的 <strong>DehazeFormer</strong>（Song et al., IEEE TIP 2023）进一步揭示了直接照搬通用视觉 Transformer 的隐患——标准 <code>LayerNorm</code> 会逐样本归一化抹去对判断雾幕厚度至关重要的通道全局均值与方差！为此，DehazeFormer（下图 a）设计了把归一化前均值与标准差重新线性注入的 <strong><code>RescaleNorm</code></strong>、结合局部卷积的并行窗口多头自注意力（<code>W-MHSA-PC</code>），并在网络末端嵌入广义化 AOD-Net 物理方程的<strong>软重构层（<code>Soft Recon.</code>，$\hat{\mathbf{J}}(x) = \mathbf{I}(x) + \mathbf{K}(x)\mathbf{I}(x) + \mathbf{B}(x)$）</strong>，使现代 Transformer 架构与大气散射物理结构再度合流：</li>
+</ul>
+<figure data-block-id="b-ch6-5-dl-fig" class="reading-figure"><img data-asset="ch6-dehazeformer-dl" alt="开源深度学习去雾模型 DehazeFormer 网络架构、真实非均匀浓雾场景历代网络去雾对比与 PSNR-计算量对比图"><figcaption>深度学习图像去雾架构与历代模型对比：(a) DehazeFormer 的 U-Net 多尺度骨架、内部改进模块（<code>RescaleNorm</code> 与 <code>W-MHSA-PC</code>）及末端物理软重构层 <code>Soft Recon.</code>；(b) 真实非均匀浓雾场景下从早期 <code>DehazeNet</code>、<code>AOD-Net</code> 到 <code>MSBDN</code>、<code>FFA-Net</code> 与 <code>DehazeFormer-S</code> 的去雾效果演进；(c) 基准集上各代表模型的 PSNR、计算量（MACs）与参数规模气泡图（图像源自开源仓库 <a href="https://github.com/IDKiro/DehazeFormer" target="_blank" rel="noopener">IDKiro/DehazeFormer</a>，MIT 许可；Song et al., IEEE TIP 2023）</figcaption></figure>
+<p data-block-id="b-ch6-5-dl-dataset">最后值得点明深度学习去雾特有的<strong>配对数据挑战</strong>：与在清晰图上直接叠加以高斯随机数即可模拟传感器噪声不同，户外自然场景几乎不可能在同一瞬间、完全相同的云层光照与树叶姿态下同时拍到“真实有雾照片”与“无雾真值照片”。因此主流模型通常先在借助深度图 $d(x)$ 按 $t(x)=e^{-\beta d(x)}$ 物理合成的大规模基准集（如 <strong>RESIDE</strong>）以及专业造雾机实拍的小规模配对基准集（如 <strong>O-HAZE</strong>、<strong>NH-HAZE</strong>）上训练；而如何结合物理散射约束或无配对自监督学习克服“合成雾到真实复杂浓雾的域迁移（Domain Shift）”，至今仍是计算机视觉领域活跃的研究前沿。</p>
+
+${reviewHeading('b-ch6-5-review')}
+${quiz('dcp-dehaze-quiz',H`在暗通道先验去雾算法中，为什么要先在含雾暗通道图 $I^{\mathrm{dark}}(x)$ 最亮的前 $0.1\%$ 像素中寻找原图最亮像素来估计全局大气光 $\mathbf{A}$，而不是直接取整幅含雾原图 $\mathbf{I}(x)$ 中亮度最高的单个像素？`,[
+  '因为直接遍历整幅原图求最大值的计算复杂度太高',
+  '为了避开近处无雾的白色物体或高光反光点（它们虽在原图中极亮，但所处局部窗口往往含有暗像素使暗通道较低），确保锁定真正的远方浓雾区域',
+  '因为大气光 A 的三个颜色通道数值必须严格相等'
+],1,H`近景中的白色汽车、白色标牌或金属高光在原图中可能比远方灰白浓雾还要亮，但它们附近通常紧邻车轮阴影或深色背景，局部暗通道值很低；相反，远方浓雾区三个通道被环境散射光整体抬高，暗通道值最高，先用暗通道前 $0.1\%$ 筛选即可精准定位真正的浓雾像素。`)}
 `));

@@ -1365,14 +1365,15 @@ window.registerRevisionLabs=A=>{
   render();
  };
 
- // 9. 5.5 暗通道先验单幅图像去雾与导向滤波去光晕实验
+ // 9. 6.5 暗通道先验单幅图像去雾与导向滤波去光晕实验
  initializers['dehaze-dcp-lab']=async host=>{
   const r=mount(host,
    `<div class="controls" style="flex-wrap:wrap;gap:10px;align-items:flex-end">${
     select('dcp-src','测试场景',[
-     ['ch5-hazy-aerial','谢南多厄国家公园含薄雾航拍影像（实拍）'],
-     ['sky-haze','含浓雾的建筑与明亮天空场景（观察边缘光晕与天空边界）']
-    ],'ch5-hazy-aerial')
+     ['ch6-hazy-slopes','层叠山林景深浓雾影像（实拍）'],
+     ['ch5-hazy-aerial','谢南多厄国家公园薄雾航拍影像（实拍）'],
+     ['ch6-hazy-buildings-sky','晨雾中的城市建筑与明亮天空（实拍）']
+    ],'ch6-hazy-slopes')
    }${
     select('dcp-refine','透射率处理',[
      ['guided','导向滤波保边细化（消除块状白边光晕）'],
@@ -1467,33 +1468,21 @@ window.registerRevisionLabs=A=>{
   let curKey='',hazyIm=null,serial=0;
   async function loadScene(){
    const run=++serial,key=value(r,'dcp-src');
-   if(key==='ch5-hazy-aerial'){
+   if(key==='ch6-hazy-slopes'){
+    const loaded=await imageData('ch6-hazy-slopes',280);
+    if(run!==serial)return false;
+    curKey=key;hazyIm={w:loaded.w,h:loaded.h,rgb:Uint8ClampedArray.from(loaded.rgb)};
+    g(r,'dcp-credit').innerHTML='图像来源：<a href="https://commons.wikimedia.org/wiki/File:Blue_haze_over_wooded_slopes_(Unsplash).jpg" target="_blank" rel="noopener">Wikimedia Commons / Unsplash CC0 公有领域层叠山林雾景实拍图</a>';
+   }else if(key==='ch5-hazy-aerial'){
     const loaded=await imageData('ch5-hazy-aerial',280);
     if(run!==serial)return false;
     curKey=key;hazyIm={w:loaded.w,h:loaded.h,rgb:Uint8ClampedArray.from(loaded.rgb)};
     g(r,'dcp-credit').innerHTML='图像来源：<a href="https://commons.wikimedia.org/wiki/File:Shenandoah_National_Park_(3771).jpg" target="_blank" rel="noopener">Wikimedia Commons / NASA &amp; NPS 公有领域谢南多厄国家公园卫星影像</a>';
    }else{
-    const base=await imageData('iq-sky',280);
+    const loaded=await imageData('ch6-hazy-buildings-sky',280);
     if(run!==serial)return false;
-    const w=base.w,h=base.h,rgb=new Uint8ClampedArray(w*h*4);
-    const Ar=236,Ag=241,Ab=246;
-    // Synthesize realistic depth-dependent atmospheric scattering on outdoor building + sky scene:
-    // Upper sky & distant horizon have low transmission t ≈ 0.24, foreground building/lawn has higher t ≈ 0.55~0.78, sharp depth jump at roof boundary!
-    for(let y=0;y<h;y++){
-     for(let x=0;x<w;x++){
-      const i=(y*w+x)*4;
-      const pr=base.rgb[i],pg=base.rgb[i+1],pb=base.rgb[i+2];
-      // Sky pixels in iq-sky have high blue & moderate luminance in upper half
-      const isSky=(y<h*0.68)&&(pb>pr*1.12)&&(pb>115);
-      const tTrue=isSky?0.23:(0.44+0.36*(y/(h-1)));
-      rgb[i]=Math.round(pr*tTrue+Ar*(1-tTrue));
-      rgb[i+1]=Math.round(pg*tTrue+Ag*(1-tTrue));
-      rgb[i+2]=Math.round(pb*tTrue+Ab*(1-tTrue));
-      rgb[i+3]=255;
-     }
-    }
-    curKey=key;hazyIm={w,h,rgb};
-    g(r,'dcp-credit').textContent='基于蓝天建筑实拍图按大气散射模型 I(x) = J(x)t(x) + A(1−t(x)) 合成的非均匀景深浓雾场景（含屋檐景深跳变边界与大片明亮天空）。';
+    curKey=key;hazyIm={w:loaded.w,h:loaded.h,rgb:Uint8ClampedArray.from(loaded.rgb)};
+    g(r,'dcp-credit').innerHTML='图像来源：<a href="https://commons.wikimedia.org/wiki/File:Foggy_morning,_Brisbane,_Treasury_Casino_100_0425.jpg" target="_blank" rel="noopener">Wikimedia Commons / Figaro (CC BY-SA 4.0) 布里斯班晨雾建筑与明亮天空实拍图</a>';
    }
    return true;
   }

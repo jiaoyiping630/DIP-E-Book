@@ -2709,30 +2709,39 @@ window.registerStructureRevisionLabs = function(A) {
    };
 
    if (kind === 'ppt') {
-    // Recreates PPT Slides 116-118 exact topological challenges:
-    // 1. Left single-hole ring
-    fillEllipse(26, 49, 15, 13, 1);
-    fillEllipse(26, 49, 7, 6, 0);
-
-    // 2. Two-hole object (upper & lower independent closed holes)
-    fillEllipse(65, 49, 16, 28, 1);
-    fillEllipse(65, 34, 6.5, 6.5, 0);
-    fillEllipse(65, 64, 6.5, 6.5, 0);
-
-    // 3. Tall dividing ring crossing BOTH top (y=0) and bottom (y=H-1) borders!
-    // Cuts external background into Left chamber & Right chamber, while enclosing an internal tall hole!
-    fillEllipse(104, 49, 13, 62, 1);
-    fillEllipse(104, 49, 5.5, 33, 0);
-
-    // 4. Right-upper nested concentric object: white outer oval -> ring hole -> white inner island -> inner pinhole
-    fillEllipse(142, 33, 18, 21, 1);
-    fillEllipse(142, 33, 10.5, 12.5, 0);
-    fillEllipse(142, 33, 5.8, 6.8, 1);
-    fillEllipse(142, 33, 2.2, 2.4, 0);
-
-    // 5. Bottom-right border-cut open half-ring (touches bottom border y=H-1 so its dark cavity is open to outside!)
-    fillEllipse(166, 86, 20, 26, 1);
-    fillEllipse(166, 88, 10.5, 16, 0);
+    // Exact 6 shapes matching PPT Slide 118 (including tilted open-ended corridor & border-cut right arch!)
+    const fillRotRing = (cx, cy, rxOut, ryOut, rxIn, ryIn, deg) => {
+     const rad = deg * Math.PI / 180, ct = Math.cos(rad), st = Math.sin(rad);
+     for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+       const dx = x - cx, dy = y - cy;
+       const u = dx * ct + dy * st, v = -dx * st + dy * ct;
+       const dOut = (u * u) / (rxOut * rxOut) + (v * v) / (ryOut * ryOut);
+       if (dOut <= 1.0) {
+        const dIn = rxIn > 0 ? (u * u) / (rxIn * rxIn) + (v * v) / (ryIn * ryIn) : 2.0;
+        I[y * W + x] = dIn > 1.0 ? 1 : 0;
+       }
+      }
+     }
+    };
+    // 1. Left horizontal single-hole ring
+    fillEllipse(24, 54, 15, 11.5, 1);
+    fillEllipse(24, 54, 6.8, 4.4, 0);
+    // 2. Tilted single-hole ring
+    fillRotRing(63, 52, 12.5, 22, 5.2, 13.5, 18);
+    // 3. Tall tilted ring crossing BOTH top and bottom borders (both white walls AND inner corridor touch y=0 and y=H-1!)
+    fillRotRing(104, 49, 11.5, 78, 4.4, 63, 21);
+    // 4. Top-right nested object (outer white -> ring hole -> white inner island -> inner pinhole)
+    fillEllipse(142, 24, 14, 14, 1);
+    fillEllipse(142, 20, 7.6, 6.6, 0);
+    fillEllipse(142, 20, 5.0, 4.2, 1);
+    fillEllipse(142, 20, 2.2, 1.9, 0);
+    // 5. Bottom-right-center two-hole object
+    fillRotRing(135, 74, 12, 15, 0, 0, -24);
+    fillEllipse(131, 66, 3.3, 2.8, 0);
+    fillEllipse(139, 81, 3.3, 2.8, 0);
+    // 6. Far bottom-right tilted ring cut open by bottom & right borders!
+    fillRotRing(175, 78, 19, 31, 11.5, 22, 18);
    } else {
     // Scene B: Multi-hole coins & border-touching partial coins (PPT Slide 115)
     const coins = [
@@ -2975,7 +2984,7 @@ window.registerStructureRevisionLabs = function(A) {
 
  // ==================== 9.5 形态学四向迭代凸包与外接边界框限制实验（借鉴 PPT Slides 91-96） ====================
  initializers['convex-hull-lab'] = async section => {
-  const GW = 11, GH = 12, CELL = 23, PAD = 12;
+  const GW = 13, GH = 14, CELL = 20, PAD = 12;
   // Exact 4 directional 3x3 HMT templates B^1..B^4 (1 = foreground, 0 = background at center, -1 = don't-care ×)
   const B_TPLS = [
    { name: 'B¹（左三格为 1 → 向右填凹）', g: [1, -1, -1, 1, 0, -1, 1, -1, -1], col: '#0d9488' },
@@ -2986,9 +2995,9 @@ window.registerStructureRevisionLabs = function(A) {
 
   function buildPreset(kind) {
    const A = new Uint8Array(GW * GH);
-   const set = (r, cols) => { for (const c of cols) A[r * GW + c] = 1; };
+   const set = (r, cols) => { for (const c of cols) A[(r + 1) * GW + (c + 1)] = 1; };
    if (kind === 'ppt') {
-    // Exact 26-cell shape A from Gonzalez Fig. 9.21 / PPT Slides 92-96
+    // Exact 26-cell shape A from Gonzalez Fig. 9.21 / PPT Slides 92-96 (shifted +1,+1 inside expanded 13x14 grid!)
     set(1, [3, 4, 5]);
     set(2, [2, 3, 4, 5, 6]);
     set(3, [2, 3, 4, 5]);
@@ -3702,6 +3711,525 @@ window.registerStructureRevisionLabs = function(A) {
   });
 
   switchMode(true);
+ };
+
+ // ==================== 9.6.1 测地膨胀与膨胀形态学重建逐步推演（10×10 像素网格） ====================
+ initializers['geodesic-dilation-lab'] = async section => {
+  const N = 10, CELL = 25, PAD = 12, CW = N * CELL + PAD * 2, CH = N * CELL + PAD * 2;
+  const G_MASK = new Uint8Array(N * N);
+  const setG = (r, cols) => { for (const c of cols) G_MASK[r * N + c] = 1; };
+  // Component 1: exact Gonzalez Fig. 9.25 / PPT Slide 113 mask shape (with internal hole at (6,4))
+  setG(2, [2]);
+  setG(3, [2, 3]);
+  setG(4, [3]);
+  setG(5, [3, 4, 5]);
+  setG(6, [3, 5]);
+  setG(7, [3, 4, 5]);
+  // Component 2: unmarked separate island on top-right
+  setG(2, [7, 8]);
+  setG(3, [7, 8]);
+
+  function defaultF() {
+   const f = new Uint8Array(N * N);
+   f[2 * N + 2] = 1;
+   return f;
+  }
+  let F_SEED = defaultF();
+
+  function dilateOnce(src, conn) {
+   const out = new Uint8Array(N * N);
+   for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+     if (!src[r * N + c]) continue;
+     for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+       if (conn === 4 && Math.abs(dr) + Math.abs(dc) > 1) continue;
+       const nr = r + dr, nc = c + dc;
+       if (nr >= 0 && nr < N && nc >= 0 && nc < N) out[nr * N + nc] = 1;
+      }
+     }
+    }
+   }
+   return out;
+  }
+
+  function buildSteps(conn) {
+   const list = [];
+   let cur = Uint8Array.from(F_SEED);
+   while (true) {
+    const dil = dilateOnce(cur, conn);
+    const next = new Uint8Array(N * N);
+    let diff = 0;
+    for (let i = 0; i < N * N; i++) {
+     next[i] = dil[i] & G_MASK[i];
+     if (next[i] !== cur[i]) diff++;
+    }
+    list.push({ prev: cur, dil, cur: next, converged: diff === 0 });
+    if (diff === 0 || list.length >= 16) break;
+    cur = next;
+   }
+   return list;
+  }
+
+  const root = mount(section,
+   `<div class="controls" style="flex-wrap:wrap;gap:10px;align-items:flex-end">` +
+   select('gd-conn', '基本结构元 B', [
+    ['8', '8-连通（3×3 全 1 方形核）'],
+    ['4', '4-连通（3×3 十字核）']
+   ], '8') +
+   range('gd-k', '测地膨胀阶数 k', 1, 7, 1, 1) +
+   `<div style="display:flex;gap:6px;flex-wrap:wrap">` +
+   `<button id="gd-prev" type="button">◀ 上一步</button>` +
+   `<button id="gd-next" type="button">下一步 ▶</button>` +
+   `<button id="gd-play" type="button" class="primary">▶ 自动推进至收敛</button>` +
+   `<button id="gd-reset" type="button">重置</button>` +
+   `</div></div>` +
+   `<div class="image-triple">` +
+   figure('gd-c1', '① 上一轮集合 D_G^(k−1)(F) 与掩膜 G', '深青格为上一轮标记像素（k=1 时即起始标记 F），青色内框标出掩膜护栏 G（点击护栏内格子可增删起点 F）。') +
+   figure('gd-c2', '② 第一小步：普通膨胀 D_G^(k−1)(F) ⊕ B', '暖黄格为本轮向外膨胀出的像素；凡跨出掩膜护栏 G 的越界像素均标为浅粉红 ×。') +
+   figure('gd-c3', '③ 第二小步：取交集 D_G^(k)(F) = (⋯ ⊕ B) ∩ G', '所有越出护栏的红 × 像素被交集 ∩ G 拦回剔除，合法新并入像素标 +；不再新增时即收敛为 R_G^D(F)。') +
+   `</div>` +
+   `<div class="result-strip" id="gd-info"></div>`
+  );
+
+  const cv1 = g(root, 'gd-c1'), cv2 = g(root, 'gd-c2'), cv3 = g(root, 'gd-c3');
+  for (const cv of [cv1, cv2, cv3]) { cv.width = CW; cv.height = CH; }
+  cv1.style.cursor = 'pointer';
+
+  let timerId = 0;
+  function stopPlay() {
+   if (timerId) { clearInterval(timerId); timerId = 0; }
+   g(root, 'gd-play').textContent = '▶ 自动推进至收敛';
+  }
+
+  function drawGridAndMask(ctx) {
+   ctx.strokeStyle = '#b4c2ba';
+   ctx.lineWidth = 0.85;
+   for (let i = 0; i <= N; i++) {
+    const p = PAD + i * CELL + 0.5;
+    ctx.beginPath(); ctx.moveTo(PAD, p); ctx.lineTo(PAD + N * CELL, p); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(p, PAD); ctx.lineTo(p, PAD + N * CELL); ctx.stroke();
+   }
+   for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+     if (!G_MASK[r * N + c]) continue;
+     ctx.strokeStyle = '#0f766e';
+     ctx.lineWidth = 1.65;
+     ctx.strokeRect(PAD + c * CELL + 2, PAD + r * CELL + 2, CELL - 4, CELL - 4);
+    }
+   }
+  }
+
+  function render() {
+   const conn = Number(value(root, 'gd-conn')) || 8;
+   const steps = buildSteps(conn);
+   const maxK = steps.length;
+   const slider = g(root, 'gd-k');
+   slider.max = String(maxK);
+   const k = C.clamp(num(root, 'gd-k'), 1, maxK);
+   if (String(k) !== slider.value) { slider.value = String(k); ranges(root); }
+   const st = steps[k - 1];
+
+   const lbl1 = cv1.closest('figure').querySelector('.figure-label');
+   const lbl2 = cv2.closest('figure').querySelector('.figure-label');
+   const lbl3 = cv3.closest('figure').querySelector('.figure-label');
+   if (lbl1) lbl1.textContent = k === 1 ? '① 起始标记 F (= D_G^(0)) 与掩膜护栏 G' : `① 上一轮结果 D_G^(${k - 1})(F) 与掩膜 G`;
+   if (lbl2) lbl2.textContent = `② 普通膨胀 D_G^(${k - 1})(F) ⊕ B`;
+   if (lbl3) lbl3.textContent = st.converged ? `③ 收敛终态 D_G^(${k})(F) = R_G^D(F)` : `③ 取交集 D_G^(${k})(F) = (⋯ ⊕ B) ∩ G`;
+
+   // Panel 1: prev + mask G
+   const ctx1 = cv1.getContext('2d');
+   ctx1.fillStyle = '#ffffff'; ctx1.fillRect(0, 0, CW, CH);
+   for (let i = 0; i < N * N; i++) {
+    const r = Math.floor(i / N), c = i % N, x = PAD + c * CELL, y = PAD + r * CELL;
+    if (st.prev[i]) {
+     ctx1.fillStyle = '#267b70';
+     ctx1.fillRect(x, y, CELL, CELL);
+    } else if (G_MASK[i]) {
+     ctx1.fillStyle = '#eef7f5';
+     ctx1.fillRect(x, y, CELL, CELL);
+    }
+   }
+   drawGridAndMask(ctx1);
+
+   // Panel 2: ordinary dilation (prev ⊕ B)
+   const ctx2 = cv2.getContext('2d');
+   ctx2.fillStyle = '#ffffff'; ctx2.fillRect(0, 0, CW, CH);
+   let outClipped = 0, addedValid = 0;
+   for (let i = 0; i < N * N; i++) {
+    const r = Math.floor(i / N), c = i % N, x = PAD + c * CELL, y = PAD + r * CELL;
+    if (st.prev[i]) {
+     ctx2.fillStyle = '#267b70';
+     ctx2.fillRect(x, y, CELL, CELL);
+    } else if (st.dil[i]) {
+     if (G_MASK[i]) {
+      addedValid++;
+      ctx2.fillStyle = '#fde68a';
+      ctx2.fillRect(x, y, CELL, CELL);
+     } else {
+      outClipped++;
+      ctx2.fillStyle = '#fee2e2';
+      ctx2.fillRect(x, y, CELL, CELL);
+      ctx2.fillStyle = '#dc2626';
+      ctx2.font = 'bold 13px Segoe UI, sans-serif';
+      ctx2.textAlign = 'center'; ctx2.textBaseline = 'middle';
+      ctx2.fillText('×', x + CELL / 2, y + CELL / 2 + 0.5);
+     }
+    } else if (G_MASK[i]) {
+     ctx2.fillStyle = '#eef7f5';
+     ctx2.fillRect(x, y, CELL, CELL);
+    }
+   }
+   drawGridAndMask(ctx2);
+
+   // Panel 3: intersected with G -> D_G^(k)(F)
+   const ctx3 = cv3.getContext('2d');
+   ctx3.fillStyle = '#ffffff'; ctx3.fillRect(0, 0, CW, CH);
+   let curCount = 0;
+   for (let i = 0; i < N * N; i++) {
+    const r = Math.floor(i / N), c = i % N, x = PAD + c * CELL, y = PAD + r * CELL;
+    if (st.cur[i]) {
+     curCount++;
+     const isNew = !st.prev[i];
+     ctx3.fillStyle = isNew ? '#6ee7b7' : '#267b70';
+     ctx3.fillRect(x, y, CELL, CELL);
+     if (isNew) {
+      ctx3.fillStyle = '#064e3b';
+      ctx3.font = 'bold 13px Segoe UI, sans-serif';
+      ctx3.textAlign = 'center'; ctx3.textBaseline = 'middle';
+      ctx3.fillText('+', x + CELL / 2, y + CELL / 2);
+     }
+    } else if (G_MASK[i]) {
+     ctx3.fillStyle = '#eef7f5';
+     ctx3.fillRect(x, y, CELL, CELL);
+    }
+   }
+   drawGridAndMask(ctx3);
+
+   g(root, 'gd-info').textContent =
+    `第 k = ${k}/${maxK} 步测地膨胀：普通膨胀向外探出 ${addedValid + outClipped} 格，其中 ${outClipped} 格越出掩膜 G 被 ∩ G 拦回（中图红 ×），` +
+    (st.converged
+     ? `本步新增 0 格，满足 D_G^(${k})(F) = D_G^(${k - 1})(F)，已抵达膨胀形态学重建终态 R_G^D(F)（共保留 ${curCount} 格，未含种子的右上角掩膜块被筛除）！`
+     : `掩膜护栏内合法新并入 ${addedValid} 格（右图绿 +），当前集合共 ${curCount} 格。`);
+   root.dataset.ready = 'true';
+  }
+
+  cv1.addEventListener('click', ev => {
+   stopPlay();
+   const rect = cv1.getBoundingClientRect();
+   const c = Math.floor(((ev.clientX - rect.left) * (CW / rect.width) - PAD) / CELL);
+   const r = Math.floor(((ev.clientY - rect.top) * (CH / rect.height) - PAD) / CELL);
+   if (c >= 0 && c < N && r >= 0 && r < N && G_MASK[r * N + c]) {
+    const idx = r * N + c;
+    const nextVal = F_SEED[idx] ? 0 : 1;
+    const sumNow = F_SEED.reduce((s, v) => s + v, 0);
+    if (nextVal === 0 && sumNow <= 1) return; // keep at least 1 seed pixel in F
+    F_SEED[idx] = nextVal;
+    g(root, 'gd-k').value = '1';
+    ranges(root);
+    render();
+   }
+  });
+
+  g(root, 'gd-prev').addEventListener('click', () => {
+   stopPlay();
+   g(root, 'gd-k').value = String(Math.max(1, num(root, 'gd-k') - 1));
+   ranges(root); render();
+  });
+  g(root, 'gd-next').addEventListener('click', () => {
+   stopPlay();
+   const maxK = Number(g(root, 'gd-k').max) || 1;
+   g(root, 'gd-k').value = String(Math.min(maxK, num(root, 'gd-k') + 1));
+   ranges(root); render();
+  });
+  g(root, 'gd-reset').addEventListener('click', () => {
+   stopPlay();
+   F_SEED = defaultF();
+   g(root, 'gd-k').value = '1';
+   ranges(root); render();
+  });
+  g(root, 'gd-play').addEventListener('click', () => {
+   if (timerId) { stopPlay(); return; }
+   const maxK = Number(g(root, 'gd-k').max) || 1;
+   if (num(root, 'gd-k') >= maxK) { g(root, 'gd-k').value = '1'; ranges(root); render(); }
+   g(root, 'gd-play').textContent = '⏸ 暂停推进';
+   timerId = setInterval(() => {
+    const curK = num(root, 'gd-k'), mK = Number(g(root, 'gd-k').max) || 1;
+    if (curK >= mK) { stopPlay(); return; }
+    g(root, 'gd-k').value = String(curK + 1);
+    ranges(root); render();
+    if (curK + 1 >= mK) stopPlay();
+   }, 650);
+  });
+
+  onControls(root, ev => {
+   stopPlay();
+   if (ev && ev.target && ev.target.id && ev.target.id.endsWith('gd-conn')) {
+    g(root, 'gd-k').value = '1';
+    ranges(root);
+   }
+   render();
+  });
+  render();
+ };
+
+ // ==================== 9.6.2 测地腐蚀与腐蚀形态学重建逐步推演（10×10 像素网格） ====================
+ initializers['geodesic-erosion-lab'] = async section => {
+  const N = 10, CELL = 25, PAD = 12, CW = N * CELL + PAD * 2, CH = N * CELL + PAD * 2;
+  // Protected floor Mask G (includes a 2x3 core + a 1-pixel thin arm at row 5 cols 4..5 that ordinary erosion would destroy!)
+  const G_CORE = new Uint8Array(N * N);
+  const setMask = (buf, r, cols) => { for (const c of cols) buf[r * N + c] = 1; };
+  setMask(G_CORE, 3, [2, 3]);
+  setMask(G_CORE, 4, [2, 3]);
+  setMask(G_CORE, 5, [2, 3, 4, 5]);
+
+  function defaultBloatedF() {
+   const f = new Uint8Array(N * N);
+   // Bloated region wrapping G_CORE (F ⊇ G)
+   for (let r = 1; r <= 7; r++) {
+    for (let c = 1; c <= 6; c++) f[r * N + c] = 1;
+   }
+   // Extra spurious 3x3 foreground block on the right containing NO protected G_CORE pixels
+   for (let r = 2; r <= 4; r++) {
+    for (let c = 7; c <= 9; c++) f[r * N + c] = 1;
+   }
+   // Note col 6 & 7 touch if c=6 and c=7 both 1; keep a 1-col gap so right noise block is independent: make left c=1..5 + (5,5) wrapped!
+   f.fill(0);
+   for (let r = 1; r <= 7; r++) for (let c = 1; c <= 5; c++) f[r * N + c] = 1;
+   setMask(f, 4, [6]); setMask(f, 5, [6]); setMask(f, 6, [6]);
+   // Independent 3x3 spurious block at top-right r=1..3, c=7..9
+   for (let r = 1; r <= 3; r++) for (let c = 7; c <= 9; c++) f[r * N + c] = 1;
+   for (let i = 0; i < N * N; i++) if (G_CORE[i]) f[i] = 1;
+   return f;
+  }
+  let F_INIT = defaultBloatedF();
+
+  function erodeOnce(src, conn) {
+   const out = new Uint8Array(N * N);
+   for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+     if (!src[r * N + c]) continue;
+     let ok = 1;
+     for (let dr = -1; dr <= 1 && ok; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+       if (conn === 4 && Math.abs(dr) + Math.abs(dc) > 1) continue;
+       const nr = r + dr, nc = c + dc;
+       if (nr < 0 || nr >= N || nc < 0 || nc >= N || !src[nr * N + nc]) { ok = 0; break; }
+      }
+     }
+     out[r * N + c] = ok;
+    }
+   }
+   return out;
+  }
+
+  function buildSteps(conn) {
+   const list = [];
+   let cur = Uint8Array.from(F_INIT);
+   while (true) {
+    const ero = erodeOnce(cur, conn);
+    const next = new Uint8Array(N * N);
+    let diff = 0;
+    for (let i = 0; i < N * N; i++) {
+     next[i] = ero[i] | G_CORE[i];
+     if (next[i] !== cur[i]) diff++;
+    }
+    list.push({ prev: cur, ero, cur: next, converged: diff === 0 });
+    if (diff === 0 || list.length >= 16) break;
+    cur = next;
+   }
+   return list;
+  }
+
+  const root = mount(section,
+   `<div class="controls" style="flex-wrap:wrap;gap:10px;align-items:flex-end">` +
+   select('ge-conn', '基本结构元 B', [
+    ['4', '4-连通（3×3 十字核）'],
+    ['8', '8-连通（3×3 全 1 方形核）']
+   ], '4') +
+   range('ge-k', '测地腐蚀阶数 k', 1, 5, 1, 1) +
+   `<div style="display:flex;gap:6px;flex-wrap:wrap">` +
+   `<button id="ge-prev" type="button">◀ 上一步</button>` +
+   `<button id="ge-next" type="button">下一步 ▶</button>` +
+   `<button id="ge-play" type="button" class="primary">▶ 自动推进至收敛</button>` +
+   `<button id="ge-reset" type="button">重置</button>` +
+   `</div></div>` +
+   `<div class="image-triple">` +
+   figure('ge-c1', '① 上一轮集合 E_G^(k−1)(F) 与保底核 G', '蓝青格为当前集合像素（满足 F ⊇ G），琥珀橙粗内框标出绝不允许被削穿的保底掩膜 G（点击橙框外格子可增删 F）。') +
+   figure('ge-c2', '② 第一小步：普通腐蚀 E_G^(k−1)(F) ⊖ B', '灰淡 − 为本轮被剥去的外圈像素；亮粉红 ! 标出被普通腐蚀误削掉的保底掩膜 G 像素。') +
+   figure('ge-c3', '③ 第二小步：取并集 E_G^(k)(F) = (⋯ ⊖ B) ∪ G', '并集 ∪ G 将所有被误削的保底像素强制补回（暖金 ↺）；最终不含保底核的噪块彻底消失，主区域收敛定格在 R_G^E(F)。') +
+   `</div>` +
+   `<div class="result-strip" id="ge-info"></div>`
+  );
+
+  const cv1 = g(root, 'ge-c1'), cv2 = g(root, 'ge-c2'), cv3 = g(root, 'ge-c3');
+  for (const cv of [cv1, cv2, cv3]) { cv.width = CW; cv.height = CH; }
+  cv1.style.cursor = 'pointer';
+
+  let timerId = 0;
+  function stopPlay() {
+   if (timerId) { clearInterval(timerId); timerId = 0; }
+   g(root, 'ge-play').textContent = '▶ 自动推进至收敛';
+  }
+
+  function drawGridAndCore(ctx) {
+   ctx.strokeStyle = '#b4c2ba';
+   ctx.lineWidth = 0.85;
+   for (let i = 0; i <= N; i++) {
+    const p = PAD + i * CELL + 0.5;
+    ctx.beginPath(); ctx.moveTo(PAD, p); ctx.lineTo(PAD + N * CELL, p); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(p, PAD); ctx.lineTo(p, PAD + N * CELL); ctx.stroke();
+   }
+   for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+     if (!G_CORE[r * N + c]) continue;
+     ctx.strokeStyle = '#d97706';
+     ctx.lineWidth = 2.0;
+     ctx.strokeRect(PAD + c * CELL + 2, PAD + r * CELL + 2, CELL - 4, CELL - 4);
+    }
+   }
+  }
+
+  function render() {
+   const conn = Number(value(root, 'ge-conn')) || 4;
+   const steps = buildSteps(conn);
+   const maxK = steps.length;
+   const slider = g(root, 'ge-k');
+   slider.max = String(maxK);
+   const k = C.clamp(num(root, 'ge-k'), 1, maxK);
+   if (String(k) !== slider.value) { slider.value = String(k); ranges(root); }
+   const st = steps[k - 1];
+
+   const lbl1 = cv1.closest('figure').querySelector('.figure-label');
+   const lbl2 = cv2.closest('figure').querySelector('.figure-label');
+   const lbl3 = cv3.closest('figure').querySelector('.figure-label');
+   if (lbl1) lbl1.textContent = k === 1 ? '① 起始集合 F (= E_G^(0)) 与保底核 G' : `① 上一轮结果 E_G^(${k - 1})(F) 与保底核 G`;
+   if (lbl2) lbl2.textContent = `② 普通腐蚀 E_G^(${k - 1})(F) ⊖ B`;
+   if (lbl3) lbl3.textContent = st.converged ? `③ 收敛终态 E_G^(${k})(F) = R_G^E(F)` : `③ 取并集 E_G^(${k})(F) = (⋯ ⊖ B) ∪ G`;
+
+   // Panel 1
+   const ctx1 = cv1.getContext('2d');
+   ctx1.fillStyle = '#ffffff'; ctx1.fillRect(0, 0, CW, CH);
+   for (let i = 0; i < N * N; i++) {
+    if (!st.prev[i]) continue;
+    const r = Math.floor(i / N), c = i % N;
+    ctx1.fillStyle = G_CORE[i] ? '#267b70' : '#8fb8b0';
+    ctx1.fillRect(PAD + c * CELL, PAD + r * CELL, CELL, CELL);
+   }
+   drawGridAndCore(ctx1);
+
+   // Panel 2: ordinary erosion
+   const ctx2 = cv2.getContext('2d');
+   ctx2.fillStyle = '#ffffff'; ctx2.fillRect(0, 0, CW, CH);
+   let strippedOuter = 0, hurtCore = 0;
+   for (let i = 0; i < N * N; i++) {
+    const r = Math.floor(i / N), c = i % N, x = PAD + c * CELL, y = PAD + r * CELL;
+    if (st.ero[i]) {
+     ctx2.fillStyle = G_CORE[i] ? '#267b70' : '#8fb8b0';
+     ctx2.fillRect(x, y, CELL, CELL);
+    } else if (st.prev[i]) {
+     if (G_CORE[i]) {
+      hurtCore++;
+      ctx2.fillStyle = '#fbcfe8';
+      ctx2.fillRect(x, y, CELL, CELL);
+      ctx2.fillStyle = '#be185d';
+      ctx2.font = 'bold 13px Segoe UI, sans-serif';
+      ctx2.textAlign = 'center'; ctx2.textBaseline = 'middle';
+      ctx2.fillText('!', x + CELL / 2, y + CELL / 2 + 0.5);
+     } else {
+      strippedOuter++;
+      ctx2.fillStyle = '#f1f5f3';
+      ctx2.fillRect(x, y, CELL, CELL);
+      ctx2.fillStyle = '#64748b';
+      ctx2.font = 'bold 12px Segoe UI, sans-serif';
+      ctx2.textAlign = 'center'; ctx2.textBaseline = 'middle';
+      ctx2.fillText('−', x + CELL / 2, y + CELL / 2);
+     }
+    }
+   }
+   drawGridAndCore(ctx2);
+
+   // Panel 3: union with G -> E_G^(k)(F)
+   const ctx3 = cv3.getContext('2d');
+   ctx3.fillStyle = '#ffffff'; ctx3.fillRect(0, 0, CW, CH);
+   let curCount = 0;
+   for (let i = 0; i < N * N; i++) {
+    if (!st.cur[i]) continue;
+    curCount++;
+    const r = Math.floor(i / N), c = i % N, x = PAD + c * CELL, y = PAD + r * CELL;
+    const rescued = !st.ero[i] && G_CORE[i];
+    ctx3.fillStyle = rescued ? '#fde68a' : (G_CORE[i] ? '#267b70' : '#8fb8b0');
+    ctx3.fillRect(x, y, CELL, CELL);
+    if (rescued) {
+     ctx3.fillStyle = '#92400e';
+     ctx3.font = 'bold 12px Segoe UI, sans-serif';
+     ctx3.textAlign = 'center'; ctx3.textBaseline = 'middle';
+     ctx3.fillText('↺', x + CELL / 2, y + CELL / 2 + 0.5);
+    }
+   }
+   drawGridAndCore(ctx3);
+
+   g(root, 'ge-info').textContent =
+    `第 k = ${k}/${maxK} 步测地腐蚀：普通腐蚀剥去外围像素 ${strippedOuter} 格，同时误削了保底掩膜 G 的像素 ${hurtCore} 格（中图亮粉 !）；经 ∪ G 强制补回全部保底像素（右图暖金 ↺）。` +
+    (st.converged
+     ? ` 本步集合不再变化，满足 E_G^(${k})(F) = E_G^(${k - 1})(F)，已收敛至腐蚀形态学重建终态 R_G^E(F)（右上角无保底核的孤立块已被彻底抹除，共余 ${curCount} 格）！`
+     : ` 当前剩余 ${curCount} 格。`);
+   root.dataset.ready = 'true';
+  }
+
+  cv1.addEventListener('click', ev => {
+   stopPlay();
+   const rect = cv1.getBoundingClientRect();
+   const c = Math.floor(((ev.clientX - rect.left) * (CW / rect.width) - PAD) / CELL);
+   const r = Math.floor(((ev.clientY - rect.top) * (CH / rect.height) - PAD) / CELL);
+   if (c >= 0 && c < N && r >= 0 && r < N && !G_CORE[r * N + c]) {
+    F_INIT[r * N + c] ^= 1;
+    g(root, 'ge-k').value = '1';
+    ranges(root);
+    render();
+   }
+  });
+
+  g(root, 'ge-prev').addEventListener('click', () => {
+   stopPlay();
+   g(root, 'ge-k').value = String(Math.max(1, num(root, 'ge-k') - 1));
+   ranges(root); render();
+  });
+  g(root, 'ge-next').addEventListener('click', () => {
+   stopPlay();
+   const maxK = Number(g(root, 'ge-k').max) || 1;
+   g(root, 'ge-k').value = String(Math.min(maxK, num(root, 'ge-k') + 1));
+   ranges(root); render();
+  });
+  g(root, 'ge-reset').addEventListener('click', () => {
+   stopPlay();
+   F_INIT = defaultBloatedF();
+   g(root, 'ge-k').value = '1';
+   ranges(root); render();
+  });
+  g(root, 'ge-play').addEventListener('click', () => {
+   if (timerId) { stopPlay(); return; }
+   const maxK = Number(g(root, 'ge-k').max) || 1;
+   if (num(root, 'ge-k') >= maxK) { g(root, 'ge-k').value = '1'; ranges(root); render(); }
+   g(root, 'ge-play').textContent = '⏸ 暂停推进';
+   timerId = setInterval(() => {
+    const curK = num(root, 'ge-k'), mK = Number(g(root, 'ge-k').max) || 1;
+    if (curK >= mK) { stopPlay(); return; }
+    g(root, 'ge-k').value = String(curK + 1);
+    ranges(root); render();
+    if (curK + 1 >= mK) stopPlay();
+   }, 680);
+  });
+
+  onControls(root, ev => {
+   stopPlay();
+   if (ev && ev.target && ev.target.id && ev.target.id.endsWith('ge-conn')) {
+    g(root, 'ge-k').value = '1';
+    ranges(root);
+   }
+   render();
+  });
+  render();
  };
 };
 })();

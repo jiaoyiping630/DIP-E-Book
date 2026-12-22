@@ -2118,5 +2118,73 @@
     "sha256": "d6eff96c1729520714ccf844e726d7c9b6ea541a2304ae2b0f4a605ff28bd98e",
     "source_url": "https://commons.wikimedia.org/wiki/File:Shenandoah_National_Park_(3771).jpg",
     "source_name": "Wikimedia Commons / NASA & NPS 公有领域谢南多厄国家公园卫星影像"
+  },
+  {
+    "id": "ch6-hazy-slopes",
+    "kind": "image",
+    "file": "ch6-hazy-slopes.jpg",
+    "mime": "image/jpeg",
+    "format": "jpg",
+    "label": "含景深梯度浓雾的层叠山林实拍彩色原图（源自 Wikimedia Commons CC0 公有领域影像）",
+    "width": 480,
+    "height": 330,
+    "bytes": 28853,
+    "sha256": "4de9420700eaf220813174843739d972546249c34eaec46d970fba776a54fd11",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Blue_haze_over_wooded_slopes_(Unsplash).jpg",
+    "source_name": "Wikimedia Commons / Unsplash (CC0 Public Domain)"
+  },
+  {
+    "id": "ch6-dehaze-early-vs-phys",
+    "kind": "image",
+    "file": "ch6-dehaze-early-vs-phys.png",
+    "mime": "image/png",
+    "format": "png",
+    "label": "早期非物理对比度增强（HSV 明度 CLAHE、多尺度色彩恢复 MSRCR）与大气散射物理模型（暗通道先验 + 导向滤波）在实拍雾天山林图上的对比",
+    "width": 1148,
+    "height": 890,
+    "bytes": 1384273,
+    "sha256": "297b7972fe3b6d78af12b8c3012853a7cf215fb9e104468204b2ccb4e881a0f2",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Blue_haze_over_wooded_slopes_(Unsplash).jpg",
+    "source_name": "Wikimedia Commons / Unsplash (CC0 Public Domain)"
+  },
+  {
+    "id": "ch6-dehazeformer-dl",
+    "kind": "image",
+    "file": "ch6-dehazeformer-dl.png",
+    "mime": "image/png",
+    "format": "png",
+    "label": "深度学习图像去雾代表模型 DehazeFormer 的网络架构、真实非均匀浓雾场景下历代网络去雾视觉演进与 PSNR-计算量对比",
+    "width": 1360,
+    "height": 1680,
+    "bytes": 835230,
+    "sha256": "a2fb86c0f6bdc995a8932a0bcc72079a356271b4ffb51af6591d62524bcbf958",
+    "source_url": "https://github.com/IDKiro/DehazeFormer",
+    "source_name": "IDKiro/DehazeFormer (MIT License; Song et al., IEEE TIP 2023)"
+  },
+  {
+    "id": "ch6-hazy-buildings-sky",
+    "kind": "image",
+    "file": "ch6-hazy-buildings-sky.jpg",
+    "mime": "image/jpeg",
+    "format": "jpeg",
+    "label": "晨雾中的城市砂岩建筑、远处高层楼宇与明亮白天天空实拍照片（暗通道先验去雾实验测试图）",
+    "width": 480,
+    "height": 316,
+    "bytes": 44842,
+    "sha256": "289017d8144f7a6cda25db8dca621da9c4118eaf01f75e09f23e425525576da4",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Foggy_morning,_Brisbane,_Treasury_Casino_100_0425.jpg",
+    "source_name": "Wikimedia Commons / Figaro (CC BY-SA 4.0)"
+  },
+  {
+    "id": "ch9-ppt-hole-ambiguity",
+    "kind": "image",
+    "file": "ch9-ppt-hole-ambiguity.png",
+    "mime": "image/png",
+    "format": "png",
+    "label": "课程课件原图：(a) 完全位于画幅内部、毫无歧义的各类孔洞；(b) 目标及暗腔与图像外边界接壤时产生的孔洞歧义",
+    "width": 1050,
+    "height": 748,
+    "bytes": 77768,
+    "sha256": "578d6bd47697ddbe6277d233705427be474a7965dd731044845fcefb2410c18b"
   }
 ]
