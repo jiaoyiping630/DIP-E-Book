@@ -1,11 +1,18 @@
 /* 第 10-1 章：点、线与边缘 */
 'use strict';
 
-cp('10','0','ch10-intro','图像分割导读','第10-1章不连续性路线（点、线、边缘与Hough） · 第10-2章相似性路线（阈值、分水岭、生长、聚类与图割*）',reading(H`
-<p data-block-id="b-ch10-intro-lead">回顾第 2 章到第 9 章，无论是空间滤波、频域复原还是形态学顶帽校正，算法的输入是一幅图像，输出依然是一幅图像（属于低层图像处理）；从<strong>图像分割（Image Segmentation）</strong>开始，我们正式跨入“把像素变成对象”的中层视觉阶段——将整幅图像区域 $R$ 划分为若干互不重叠、各自连通的子区域 $R_1, R_2, \ldots, R_n$，明确回答“目标在哪里、边界到哪里为止”。人类视觉与经典算法切分图像，依靠的都是<strong>“灰度的不连续性”</strong>与<strong>“灰度及特征的相似性”</strong>两条互补线索，这也构成了本章上下两个分支：</p>
+cp('10','0','ch10-intro','图像分割导读','第10-1章 点、线与边缘（导数灰度变化检测与 Hough 直线检测） · 第10-2章 区域分割（阈值与 Otsu、分水岭、区域生长与 K-means 聚类）',reading(H`
+<p data-block-id="b-ch10-intro-lead">回顾第 2 章到第 9 章，无论是空间滤波、频域复原还是形态学顶帽校正，算法的输入是一幅图像，输出依然是一幅图像（属于低层图像处理）；从<strong>图像分割（Image Segmentation）</strong>开始，我们正式跨入“把像素变成对象”的中层视觉阶段——把整幅像素网格 $R$ 拆分成若干互不重叠、各自连通且内部属性一致的子区域 $R_1, R_2, \ldots, R_n$，从而回答“目标在哪里、边界长什么样”。小到把局部颜色相近的像素聚成紧凑小块的<strong>超像素（Superpixels）</strong>，大到按对象类别逐像素划定归属的<strong>语义分割（Semantic Segmentation）</strong>，本质上都是在做这种区域划分：</p>
+<figure data-block-id="b-ch10-1-seg-concept-fig" data-block-kind="object" class="reading-figure"><img data-asset="ch10-1-seg-concept-triple" alt="图像分割区域划分概念三联图：原始桌面场景、SLIC超像素分割与多类别语义分割"><figcaption>图像分割的区域划分概念示例：(a) 原始真实桌面图像 $R$；(b) 超像素分割按局部颜色与空间邻近性将画面拆分为约 180 个紧贴边缘的均匀小块 $R_1,\dots,R_n$；(c) 语义分割按高层对象类别将画面划分为笔记本电脑、水杯、桌面、墙面与电源线五个语义子区域（原图与语义掩膜源自 <a href="https://commons.wikimedia.org/wiki/File:Image-segmentation-example.jpg" target="_blank" rel="noopener">Wikimedia Commons / Martin Thoma</a>，CC0 公有领域）</figcaption></figure>
+<p data-block-id="b-ch10-1-cues-lead">怎样让计算机自动完成这种切分？本章按两条互补的技术路线展开：</p>
+<ul data-block-id="ch10-1-two-cues">
+  <li><strong>路线一：检测灰度的剧烈变化（点、线、边缘与直线）</strong>（第 10-1 章）：先用导数找出灰度剧烈跳变的边缘像素，再从中检测直线等几何结构来锁定目标边界——例如在车头照片中先提取梯度边缘线，再检测出车牌上、下、左、右四条边界直线，四线交汇即可定位出矩形牌照框；</li>
+  <li><strong>路线二：按像素灰度或颜色的相似性直接划分区域</strong>（第 10-2 章）：当前景目标与背景的灰度（或颜色）反差鲜明时，无需绕道寻找边界直线，直接依据直方图阈值（或借助空间连通生长、像素颜色聚类）就能一步把目标区域切分出来：</li>
+</ul>
+<figure data-block-id="b-ch10-1-two-routes-fig" data-block-kind="object" class="reading-figure"><img data-asset="ch10-1-two-routes-examples" alt="图像分割两条技术路线的真实实例对比：上排车头边缘与直线检测定位车牌，下排显微镜血细胞直方图阈值直接分割区域"><figcaption>两条分割路线的真实场景对照：上排对应第 10-1 章“点、线、边缘 → 直线”路线——从实拍车头图像（a）提取梯度边缘线（b），再检测车牌四条边界直线交汇定位出牌照位置（c，原图源自 <a href="https://commons.wikimedia.org/wiki/File:Volkswagen_Golf_Alltrack_(2020)_1X7A0289.jpg" target="_blank" rel="noopener">Wikimedia Commons / Alexander Migl</a>，CC BY-SA 4.0）；下排对应第 10-2 章“区域相似性”路线——针对前景细胞与明亮玻片背景反差鲜明的显微镜血细胞图像（d），直接依据双峰灰度直方图求取 Otsu 最优阈值 $T$（e）一步切分出全部细胞区域（f，原图源自 <a href="https://commons.wikimedia.org/wiki/File:Blood_cells_under_the_microscope_01.jpg" target="_blank" rel="noopener">Wikimedia Commons / Sadia Afrin</a>，CC BY 4.0）</figcaption></figure>
 
 <figure data-block-id="b-ch10-intro-svg" data-block-kind="object" class="reading-figure">
-<svg viewBox="0 0 750 236" style="width:100%;max-width:740px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="第10章图像分割双分支体系总览图">
+<svg viewBox="0 0 750 226" style="width:100%;max-width:740px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="第10章图像分割双分支体系总览图">
   <defs>
     <marker id="ch10u-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M1 1L9 5L1 9Z" fill="#176d67"/>
@@ -15,87 +22,197 @@ cp('10','0','ch10-intro','图像分割导读','第10-1章不连续性路线（�
     </marker>
   </defs>
   <g font-family="Segoe UI, Microsoft YaHei, sans-serif" text-anchor="middle">
-    <!-- Top Branch: 10-1 Discontinuity -->
+    <!-- Top Branch: 10-1 Point, Line, Edge -->
     <rect x="14" y="14" width="198" height="88" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.7"/>
     <text x="113" y="39" font-size="12.8" font-weight="700" fill="#176d67">第 10-1 章 · 点、线与边缘</text>
-    <text x="113" y="59" font-size="10.8" fill="#223e37">线索一：灰度的不连续性</text>
-    <text x="113" y="77" font-size="10.1" fill="#466960">找交界处的灰度剧烈突变</text>
-    <text x="113" y="92" font-size="10.1" fill="#466960">再将断续边缘点连成几何轮廓</text>
+    <text x="113" y="59" font-size="10.8" fill="#223e37">导数捕捉灰度的剧烈变化</text>
+    <text x="113" y="77" font-size="10.1" fill="#466960">提取孤立点、细线与边缘</text>
+    <text x="113" y="92" font-size="10.1" fill="#466960">再用 Hough 变换检测直线</text>
 
     <path d="M212,58 L232,58" fill="none" stroke="#176d67" stroke-width="1.7" marker-end="url(#ch10u-arr)"/>
 
     <rect x="236" y="14" width="500" height="88" rx="7" fill="#ffffff" stroke="#bdd0c8" stroke-width="1.4"/>
-    <text x="486" y="36" font-size="11.5" font-weight="700" fill="#176d67">10-1.1 孤立点与四方向线核（附罗盘算子*） → 10-1.2 一阶梯度与 Canny 最优边缘</text>
+    <text x="486" y="36" font-size="11.5" font-weight="700" fill="#176d67">10-1.1 导数与孤立点、方向线模板 → 10-1.2 一阶梯度与 Canny 边缘检测</text>
     <text x="486" y="56" font-size="10.6" fill="#2b4a43">Roberts / Prewitt / Sobel 梯度 → 高斯平滑 + 沿梯度方向 NMS 细化 + 双阈值滞后追踪</text>
     <line x1="252" y1="67" x2="720" y2="67" stroke="#e2ece8"/>
-    <text x="486" y="87" font-size="11" fill="#223e37"><tspan font-weight="700">10-1.3 二阶边缘</tspan>：LoG 墨西哥草帽过零点与 DoG 近似 ｜ <tspan font-weight="700">10-1.4 边缘连接</tspan>：Hough 对偶投票</text>
+    <text x="486" y="87" font-size="11" fill="#223e37"><tspan font-weight="700">10-1.3 二阶边缘</tspan>：LoG 墨西哥草帽过零点与 DoG 近似 ｜ <tspan font-weight="700">10-1.4 直线检测</tspan>：Hough 变换参数投票</text>
 
-    <!-- Bottom Branch: 10-2 Similarity -->
-    <rect x="14" y="120" width="198" height="102" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.7"/>
-    <text x="113" y="146" font-size="12.8" font-weight="700" fill="#9c4c27">第 10-2 章 · 区域分割</text>
-    <text x="113" y="166" font-size="10.8" fill="#473226">线索二：灰度与特征的相似性</text>
-    <text x="113" y="184" font-size="10.1" fill="#6f5344">依据直方图、连通性、多维聚类</text>
-    <text x="113" y="199" font-size="10.1" fill="#6f5344">或图能量直接聚合闭合前景区域</text>
+    <!-- Bottom Branch: 10-2 Region Segmentation -->
+    <rect x="14" y="118" width="198" height="92" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.7"/>
+    <text x="113" y="143" font-size="12.8" font-weight="700" fill="#9c4c27">第 10-2 章 · 区域分割</text>
+    <text x="113" y="163" font-size="10.8" fill="#473226">直接输出图像的一个区域</text>
+    <text x="113" y="181" font-size="10.1" fill="#6f5344">从灰度阈值与空间连通生长</text>
+    <text x="113" y="196" font-size="10.1" fill="#6f5344">到以像素 RGB 为特征的聚类</text>
 
-    <path d="M212,171 L232,171" fill="none" stroke="#a8592e" stroke-width="1.7" marker-end="url(#ch10u-arro)"/>
+    <path d="M212,164 L232,164" fill="none" stroke="#a8592e" stroke-width="1.7" marker-end="url(#ch10u-arro)"/>
 
-    <rect x="236" y="120" width="500" height="102" rx="7" fill="#ffffff" stroke="#e2cfc0" stroke-width="1.4"/>
-    <text x="486" y="142" font-size="11.3" font-weight="700" fill="#9c4c27">10-2.1 全局/Otsu/局部自适应阈值 → 10-2.2 负距离地形与标记分水岭 → 10-2.3 生长与分裂合并</text>
-    <text x="486" y="161" font-size="10.5" fill="#5e4537">一维直方图类间方差最大化 · 粘连颗粒颈部筑坝切分 · 空间连通种子扩张与四叉树并集检验</text>
+    <rect x="236" y="118" width="500" height="92" rx="7" fill="#ffffff" stroke="#e2cfc0" stroke-width="1.4"/>
+    <text x="486" y="141" font-size="11.4" font-weight="700" fill="#9c4c27">10-2.1 灰度阈值与 Otsu 最优切分 → 10-2.2 分水岭分割 → 10-2.3 区域生长与分裂合并</text>
+    <text x="486" y="161" font-size="10.5" fill="#5e4537">前景背景显著差异图的类间方差最大化 · 粘连目标浸没筑坝切分 · 种子扩张与四叉树并集检验</text>
     <line x1="252" y1="173" x2="720" y2="173" stroke="#eee2d8"/>
-    <text x="486" y="193" font-size="11" fill="#473226"><tspan font-weight="700" fill="#176d67">10-2.4 聚类分割</tspan>：K-means / SLIC 超像素 / MeanShift ｜ <tspan font-weight="700" fill="#27477a">10-2.5 图割分割 *</tspan>：s-t 最大流最小割与 GrabCut</text>
-    <text x="486" y="211" font-size="10.2" fill="#6b5a50">从单通道灰度延伸至多维颜色-空间特征空间与全局图论能量优化</text>
+    <text x="486" y="194" font-size="11" fill="#473226"><tspan font-weight="700" fill="#176d67">10-2.4 像素特征聚类</tspan>：把每个像素的 RGB 视作特征向量，直接运用经典 K-means 聚类实现分割</text>
   </g>
 </svg>
-<figcaption>第 10 章图像分割全貌：沿“不连续性”检出边界并连成几何轮廓（第 10-1 章），沿“相似性”直接聚合闭合连通区域（第 10-2 章）</figcaption>
+<figcaption>第 10 章图像分割全貌：第 10-1 章借导数捕捉灰度变化以检测点、线、边缘与直线；第 10-2 章直接划分出图像的各个目标区域</figcaption>
 </figure>
 
 <h2 data-block-id="b-ch10-intro-story">两条分支路线各自解决什么工程问题？</h2>
-<p data-block-id="b-ch10-intro-p1"><strong>第一分支（第 10-1 章 点、线与边缘——基于不连续性）</strong>追求“边缘定位准、线条单像素细且不断裂”：<a href="#point-line">10-1.1 节</a>先厘清一阶与二阶导数在斜坡、台阶与细线剖面上的分工，给出孤立点核、四方向细线检测核与八方向 Kirsch 罗盘算子*；<a href="#edge-detectors">10-1.2 节</a>展开 Roberts、Prewitt、Sobel 一阶梯度检测，并引出融合高斯平滑、沿梯度方向非极大值抑制（NMS）与高低双阈值滞后连接的 <strong>Canny 边缘检测算法</strong>；<a href="#log-dog">10-1.3 节</a>介绍“先高斯平滑再找二阶零交叉”的 <strong>LoG 与 DoG</strong> 体系；面对遮挡或噪声打断的零散边缘点，<a href="#hough">10-1.4 节</a>通过斜截式与极坐标法线式 <strong>Hough 变换</strong>在参数空间投票寻峰，将共线点重新连成完整直线。</p>
-<p data-block-id="b-ch10-2-intro-p1"><strong>第二分支（第 10-2 章 区域分割——基于相似性与能量优化）</strong>直接输出封闭的目标区域掩膜：光照均匀时，<a href="#thresholding">10-2.1 节</a>的 <strong>Otsu 最大类间方差法</strong>仅凭直方图自动求全局最优阈值，遇到浓重阴影文档则改用<strong>局部自适应阈值</strong>；当多颗米粒或细胞彼此挨擦粘连时，<a href="#watershed">10-2.2 节</a>利用<strong>负距离变换与标记控制分水岭</strong>在粘连颈部精准筑坝切开；<a href="#region-growing">10-2.3 节</a>结合空间连通性实现种子<strong>区域生长与四叉树分裂合并</strong>；进一步面向彩色自然图像，<a href="#clustering-segmentation">10-2.4 节</a>在多维特征空间引入 <strong>K-means、SLIC 超像素与免设类别数 $K$ 的 MeanShift</strong>，<a href="#graph-segmentation">10-2.5 节</a>则以带权 $s$-$t$ 图的<strong>最大流—最小割（Graph Cut / GrabCut*）</strong>求取兼顾颜色似然与边界平滑的全局最优抠图。</p>
+<p data-block-id="b-ch10-intro-p1"><strong>第一分支（第 10-1 章 点、线与边缘）</strong>从“导数能够检测出灰度的变化”这一基本事实出发——图像中灰度发生剧烈变化的位置恰恰对应于孤立点、线与边缘，导数正是检测这些局部模式的基础。<a href="#point-line">10-1.1 节</a>先厘清一阶与二阶导数在灰阶变化剖面上的响应特点，给出孤立点检测核与四方向细线检测核；<a href="#edge-detectors">10-1.2 节</a>展开 Roberts、Prewitt、Sobel 一阶梯度检测，并引出融合高斯平滑、沿梯度方向非极大值抑制（NMS）与高低双阈值滞后连接的 <strong>Canny 边缘检测算法</strong>；<a href="#log-dog">10-1.3 节</a>介绍“先高斯平滑再找二阶零交叉”的 <strong>LoG 与 DoG</strong> 体系；<a href="#hough">10-1.4 节</a>进一步通过斜截式与极坐标法线式 <strong>Hough 变换</strong>在参数空间投票寻峰，检测图像中的几何直线。</p>
+<p data-block-id="b-ch10-2-intro-p1"><strong>第二分支（第 10-2 章 区域分割）</strong>直接输出图像的一个区域：我们从最简单的阈值法来区分前景与背景灰度差异明显的图像开始（<a href="#thresholding">10-2.1 节</a>），通过 <strong>Otsu 最大类间方差法</strong>寻求数学意义上的最优切分；当多个目标彼此挨擦粘连时，<a href="#watershed">10-2.2 节</a>利用<strong>分水岭算法</strong>在粘连处筑坝切开；<a href="#region-growing">10-2.3 节</a>结合空间邻接关系实现种子<strong>区域生长与四叉树分裂合并</strong>；进一步到了彩色图像（<a href="#clustering-segmentation">10-2.4 节</a>），我们简单地将像素的 RGB 视作特征，就可以开始使用 <strong>K-means</strong> 这样经典的机器学习算法实现图像分割。</p>
 
 <h2 data-block-id="b-ch10-intro-goals">本章核心掌握目标</h2>
 <ul>
   <li data-block-id="b-ch10-goal-1">理解一阶与二阶导数在斜坡、台阶、孤立点与细线上的响应差异，掌握 Roberts、Prewitt、Sobel 一阶梯度算子构造及梯度幅值与法线方向计算（明确梯度方向与边缘走向互相垂直）。</li>
   <li data-block-id="b-ch10-goal-2">全面掌握 Canny 边缘检测的三条准则与完整四步流程（高斯平滑、梯度幅值与方向、沿梯度方向的非极大值抑制 NMS、高低双阈值 8-连通滞后连接）。</li>
-  <li data-block-id="b-ch10-goal-3">理解直线的斜截式对偶困境与极坐标法线式 $\rho = x\cos\theta + y\sin\theta$ Hough 投票原理，了解 LoG 零交叉边缘定位与 DoG 近似的思想。</li>
-  <li data-block-id="b-ch10-2-goal-1">掌握基础全局迭代阈值法与 Otsu 最大类间方差准则 $\sigma_B^2(T) = \omega_0\omega_1(\mu_0-\mu_1)^2$，理解强噪声、悬殊面积与非均匀光照下全局阈值失效的原因及平滑预处理、局部自适应阈值对策。</li>
-  <li data-block-id="b-ch10-2-goal-2">理解分水岭浸没水位上升时的筑坝条件、标记控制抑制过分割的原理，以及种子区域生长、四叉树分裂合并、聚类分割（K-means / SLIC / MeanShift）与 $s$-$t$ 图最小割的基本建模思想。</li>
+  <li data-block-id="b-ch10-goal-3">理解直线的斜截式对偶困境与极坐标法线式 $\rho = x\cos\theta + y\sin\theta$ Hough 变换检测直线的投票原理，了解 LoG 零交叉边缘定位与 DoG 近似的思想。</li>
+  <li data-block-id="b-ch10-2-goal-1">掌握基础全局迭代阈值法与 Otsu 最大类间方差准则 $\sigma_B^2(T) = \omega_0\omega_1(\mu_0-\mu_1)^2$，理解噪声与光照变化对阈值分割的影响及平滑预处理、局部阈值的应对思路。</li>
+  <li data-block-id="b-ch10-2-goal-2">理解分水岭浸没水位上升时的筑坝条件、种子区域生长与四叉树分裂合并规则，以及将像素 RGB 视作特征向量的 K-means 聚类分割思想。</li>
 </ul>
 
 <h2 data-block-id="b-ch10-qp-heading">要点速览</h2>
 <ul class="quick-points" data-block-id="b-ch10-qp-list">
   <li><strong>一阶梯度算子与先平滑原则</strong>：Roberts（$2\times 2$ 对角差分）、Prewitt、Sobel（中心行/列加权 $2$ 兼顾切向平滑）求偏导 $G_x, G_y$ 并合成梯度幅值 $G=\sqrt{G_x^2+G_y^2}$；一阶差分对噪点敏感，工程上常先平滑降噪再求梯度。<a class="qp-ref" href="#edge-detectors">10-1.2 节</a></li>
   <li><strong>Canny 四步流程与两大机制避坑</strong>：① 高斯平滑 $\to$ ② 求梯度幅值与方向 $\to$ ③ <strong>非极大值抑制（NMS）</strong>：必须<strong>仅沿梯度方向与前后两邻点比较</strong>（<strong>不可与整个 $3\times 3$ 邻域最大值比较</strong>，否则会沿边缘切向误断线条）$\to$ ④ <strong>双阈值滞后连接</strong>：强边缘（$\ge T_H$）无条件保留，弱边缘（$T_L \le M \lt T_H$）<strong>仅当经 8-连通路径连到强边缘时保留</strong>。<a class="qp-ref" href="#edge-detectors">10-1.2 节</a></li>
-  <li><strong>二阶 LoG / DoG 与 Hough 对偶投票</strong>：$\nabla^2(G_\sigma*f)=(\nabla^2 G_\sigma)*f$（墨西哥草帽核），常用双高斯差 <strong>DoG</strong> 高效近似，零交叉定位需检查相对邻域异号且幅值差超门限；Hough 变换改用有界极坐标法线式 $\rho=x\cos\theta+y\sin\theta$ 避免竖直线斜率无穷大，共线点在 $(\theta,\rho)$ 累加器中交汇成峰。<a class="qp-ref" href="#log-dog">10-1.3 节</a><a class="qp-ref" href="#hough">10-1.4 节</a></li>
+  <li><strong>二阶 LoG / DoG 与 Hough 直线检测</strong>：$\nabla^2(G_\sigma*f)=(\nabla^2 G_\sigma)*f$（墨西哥草帽核），常用双高斯差 <strong>DoG</strong> 高效近似，零交叉定位需检查相对邻域异号且幅值差超门限；Hough 变换改用有界极坐标法线式 $\rho=x\cos\theta+y\sin\theta$ 避免竖直线斜率无穷大，共线点在 $(\theta,\rho)$ 累加器中交汇成峰从而检出直线。<a class="qp-ref" href="#log-dog">10-1.3 节</a><a class="qp-ref" href="#hough">10-1.4 节</a></li>
   <li><strong>Otsu 阈值准则、平滑预处理与局部阈值</strong>：Otsu <strong>仅需灰度直方图即可计算</strong>，准则是<strong>最大化类间方差 $\sigma_B^2(k)$（等价于最小化类内方差）</strong>；强高斯噪声下先做空间平滑反而能使宽缓单峰直方图重新裂变为尖锐双峰（说明<strong>空间平滑并不总会使灰度直方图变得更平滑</strong>）；<strong>非均匀光照或阴影文档</strong>须改用<strong>局部自适应阈值</strong>。<a class="qp-ref" href="#thresholding">10-2.1 节</a></li>
   <li><strong>分水岭筑坝条件与区域生长/分裂合并</strong>：浸没升水位时，<strong>仅当两个不同的已有集水盆地即将相遇合并时</strong>才构筑堤坝；切分粘连圆盘常对前景内部欧氏距离取负号并配合填谷标记抑制过分割；四叉树相邻块合并必须检验<strong>并集 $R_j \cup R_k$ 整体</strong>是否满足均匀性谓词。<a class="qp-ref" href="#watershed">10-2.2 节</a><a class="qp-ref" href="#region-growing">10-2.3 节</a></li>
-  <li><strong>聚类分割与图割分割核心对比</strong>：纯颜色 K-means 需预设 $K$ 且忽略空间邻近；<strong>SLIC 超像素</strong>在 $(L^*,a^*,b^*,x,y)$ 五维空间限 $2S\times 2S$ 局部窗搜索（复杂度 $O(N)$）；<strong>MeanShift</strong> 向核密度峰值爬山而<strong>无需预设类别数 $K$</strong>；<strong>Graph Cut / GrabCut*</strong> 以 T-links 编码颜色似然、N-links 编码邻域平滑，借最大流—最小割求全局最优分割。<a class="qp-ref" href="#clustering-segmentation">10-2.4 节</a><a class="qp-ref" href="#graph-segmentation">10-2.5 节</a></li>
+  <li><strong>像素 RGB 特征与 K-means 聚类分割</strong>：将每个像素的颜色值（如 $(R,G,B)$）视作特征空间中的样本点，即可直接运用 K-means 迭代“按最近均值中心归类 $\to$ 重算各簇均值”完成区域聚类分割（需预先指定簇数 $K$）。<a class="qp-ref" href="#clustering-segmentation">10-2.4 节</a></li>
 </ul>
 `));
 
-cp('10-1','1','point-line','孤立点与线检测','灰度不连续性 · 一二阶导数剖面 · 孤立点检测与四方向线检测核',reading(H`
-<p data-block-id="ch10-1-hook">前几章的增强、复原与形态学变换，输入是一幅图像，输出通常仍是一幅图像；从第 10-1 与 10-2 章<strong>图像分割（Image Segmentation）</strong>开始，我们的输出逐渐转向对场景结构的划分——把整幅像素网格 $R$ 拆分成若干互不重叠、各自连通且内部属性一致的子区域 $R_1, R_2, \dots, R_n$，从而回答“目标在哪里、边界长什么样”。人类视觉与经典算法把图像切分开来，依靠的都是两条最根本的线索：</p>
-<ul data-block-id="ch10-1-two-cues">
-  <li><strong>基于灰度的不连续性（Discontinuity）</strong>：寻找灰度发生剧烈跳变的局部位置（孤立点、细线与边缘），再把它们连接成物体轮廓（本章 10-1.1–10-1.4 节）；</li>
-  <li><strong>基于灰度的相似性（Similarity）</strong>：按照预设的一致性准则、特征空间聚类或图能量优化，把灰度或局部特征相近的像素聚合成区域（第 10-2 章 10-2.1–10-2.5 节）。</li>
-</ul>
-
-<h2 data-block-id="b-c0d121579081490a">一维灰度剖面：一阶导数与二阶导数的分工</h2>
-<p data-block-id="b-01771837cfac42ac">沿着一条水平扫描线穿过不同目标，像素灰度随坐标起伏构成一维剖面，常见的局部结构可归纳为三种基本边缘/线条模型：瞬间跳变的<strong>台阶边缘（Step Edge）</strong>、因光学模糊而平缓过渡的<strong>斜坡边缘（Ramp Edge）</strong>，以及两侧暗中间亮（或反之）的窄脉冲<strong>屋脊线（Roof / Line）</strong>。对比一阶差分 $f'(x) = f(x+1) - f(x)$ 与二阶差分 $f''(x) = f(x+1) + f(x-1) - 2f(x)$ 在这些剖面上的表现，可以清楚看到两者的特性差异：</p>
+cp('10-1','1','point-line','孤立点与线检测','重新认识导数与零和滤波核 · 一维与二维导数地形 · 孤立点与四方向线检测核',reading(H`
+<h2 data-block-id="b-c0d121579081490a">重新认识导数与滤波</h2>
+<p data-block-id="b-01771837cfac42ac">沿着一条水平扫描线穿过图像中的不同目标，像素灰度随坐标起伏构成一维剖面。常见的局部结构可归纳为渐变过渡的<strong>斜坡边缘（Ramp）</strong>、<strong>孤立点（Isolated Point）</strong>、两侧暗中间亮的窄<strong>细线（Line）</strong>以及瞬间跳变的<strong>台阶边缘（Step）</strong>。对比一阶差分 $\Delta f(x) = f(x+1) - f(x)$ 与二阶差分 $\Delta^2 f(x) = f(x+1) + f(x-1) - 2f(x)$ 在这些剖面上的表现，可以清楚看到两者的特性差异：</p>
 <ul data-block-id="ch10-1-deriv-compare">
-  <li>在平坦灰度区，一阶导数与二阶导数恒为 $0$；</li>
-  <li>在<strong>斜坡边缘</strong>上，一阶导数在整个斜坡段都非零（形成一条较宽的响应带），用于判断边缘是否存在及其强弱；二阶导数仅在斜坡起点和终点产生一正一负的<strong>双峰脉冲</strong>，中间穿过零点（<strong>零交叉，Zero-crossing</strong>），便于精确定位边缘中心；</li>
-  <li>对于<strong>孤立点与窄细线</strong>，二阶导数两侧符号相反的差分叠加在一起，响应比一阶导数强烈得多，但同时也对高频随机噪声更加敏感。</li>
+  <li>在<strong>平坦灰度区</strong>，一阶导数与二阶导数恒为 $0$；</li>
+  <li>在<strong>斜坡与台阶边缘</strong>上，一阶导数在整个斜坡段都持续非零（形成一条较宽的响应带），用于判断边缘是否存在及其强弱；二阶导数仅在斜坡起点和终点（或台阶两侧）产生一正一负的<strong>双峰脉冲</strong>，两峰连线中间穿过零点（<strong>零交叉，Zero-crossing</strong>），便于精确定位边缘中心；</li>
+  <li>对于<strong>孤立点与窄细线</strong>，二阶导数把两侧符号相反的差分叠加在一起（例如下图孤立亮点处一阶导为 $+6/-6$，二阶导则达到 $-12$），响应比一阶导数强烈得多，但同时也对高频随机噪声更加敏感。</li>
 </ul>
+${cf('b-ch10-1-deriv-1d-fig','ch10-1-deriv-1d-profile','一维灰度扫描线剖面上一阶导数与二阶导数的响应特性对比：(a) 课本包含渐变斜坡、孤立亮点、平坦段、细线与台阶边缘的二维图像及扫描线差分数值；(b) 原剖面 f(x)、一阶差分 Δf 与二阶差分 Δ²f 的对齐波形')}
+${disclosure('延伸观察：从一维剖面到二维边缘的偏导数与拉普拉斯三维地形',H`
+<p data-block-id="b-ch10-1-2d-terrain-lead">看懂了一维扫描线上的起伏规律，再把视线放到二维图像平面 $f(x,y)$ 上：当一条边缘呈斜向（如 $30^\circ$）或弯曲圆弧时，沿横向与纵向求一阶偏导 $\frac{\partial f}{\partial x}, \frac{\partial f}{\partial y}$、二阶偏导 $\frac{\partial^2 f}{\partial x^2}, \frac{\partial^2 f}{\partial y^2}$ 以及各向同性的拉普拉斯 $\nabla^2 f = \frac{\partial^2 f}{\partial x^2} + \frac{\partial^2 f}{\partial y^2}$，各自会长成怎样的三维曲面？在下方实验中切换 $30^\circ$ 倾斜边缘与经典几何边缘观察联动三维地形：</p>
+${lab('deriv-2d-terrain-lab','二维边缘的一阶偏导、二阶偏导与拉普拉斯联动三维地形','切换 30° 倾斜边缘、圆盘边缘与方块细线亮点图案；按住任意一幅三维地形图拖拽即可联动旋转全部六个三维曲面（暖橙代表正响应峰，冷蓝代表负响应谷，虚线框标示零基准面）。')}
+`,'b-ch10-1-2d-terrain-disc')}
+<p data-block-id="b-ch10-1-rethink-filter">在动手构造具体的点、线检测模板之前，不妨退后一步，<strong>从空间滤波的视角重新审视这些导数算子</strong>。回顾一阶差分核 $\begin{bmatrix}-1 & 1\end{bmatrix}$、二阶差分核 $\begin{bmatrix}-1 & 2 & -1\end{bmatrix}$ 以及第 3-2 章的拉普拉斯核，它们有一个共同特征：<strong>核内所有系数之和严格等于 $0$</strong>（$\sum_{s,t} w(s,t) = 0$）。在零和条件下，空间滤波（无论是相关还是卷积，每个窗口位置做的都是权重与局部像素的<strong>点积</strong> $\sum w_i f_i$）呈现出一种极其直观的物理含义：</p>
+<ul>
+  <li data-block-id="b-ch10-1-rethink-b1">在任何灰度恒定的平坦区域（$f_i \equiv c$），正负系数完全抵消，点积输出恒为 $0$；</li>
+  <li data-block-id="b-ch10-1-rethink-b2">要想让点积产生<strong>高正值响应</strong>，图像局部窗口里<strong>亮的像素（大数值）必须恰好对准核里的正系数，暗的像素（小数值）必须恰好对准核里的负系数</strong>！</li>
+</ul>
+<p data-block-id="b-ch10-1-rethink-p2">换句话说，<strong>如果把零和滤波核里的正数涂成亮色、负数涂成暗色，滤波核本身就长成了一幅微缩的“目标明暗外观图”；空间滤波的本质，就是在图像中逐点匹配与核外观相似的明暗模式</strong>（如下图所示）。理解了这一点，接下来用拉普拉斯核检测孤立点、用方向核检测指定走向的细线，就变得再自然不过了：</p>
+<figure data-block-id="b-ch10-1-kernel-pattern-svg" data-block-kind="object" class="reading-figure">
+  <svg viewBox="0 0 650 148" style="width:100%;max-width:636px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="零和导数核的明暗外观与图像局部模式点积匹配示意图">
+    <g font-family="Segoe UI, Microsoft YaHei, sans-serif" text-anchor="middle">
+      <!-- 1. [-1, +1] edge matcher -->
+      <text x="104" y="24" font-size="11.5" font-weight="700" fill="#1c3039">① 一阶差分核 [−1, +1]</text>
+      <rect x="52" y="46" width="48" height="48" fill="#23312d" stroke="#6c7d76" stroke-width="1.2"/>
+      <text x="76" y="75" font-size="14" font-weight="700" fill="#f1f5f3">−1</text>
+      <rect x="100" y="46" width="48" height="48" fill="#f8faf9" stroke="#6c7d76" stroke-width="1.2"/>
+      <text x="124" y="75" font-size="14" font-weight="700" fill="#166534">+1</text>
+      <text x="100" y="116" font-size="10.8" fill="#35524a">左暗右亮 → 匹配竖直边缘</text>
+      <text x="100" y="133" font-size="10" fill="#647a72">(系数和 = −1 + 1 = 0)</text>
+
+      <line x1="206" y1="18" x2="206" y2="134" stroke="#dce4de" stroke-width="1.2"/>
+
+      <!-- 2. [-1, +2, -1] bright line profile matcher -->
+      <text x="322" y="24" font-size="11.5" font-weight="700" fill="#1c3039">② 二阶差分核 [−1, +2, −1]</text>
+      <rect x="253" y="46" width="44" height="48" fill="#23312d" stroke="#6c7d76" stroke-width="1.2"/>
+      <text x="275" y="75" font-size="13.5" font-weight="700" fill="#f1f5f3">−1</text>
+      <rect x="297" y="46" width="44" height="48" fill="#ffffff" stroke="#166534" stroke-width="1.4"/>
+      <text x="319" y="75" font-size="13.5" font-weight="700" fill="#166534">+2</text>
+      <rect x="341" y="46" width="44" height="48" fill="#23312d" stroke="#6c7d76" stroke-width="1.2"/>
+      <text x="363" y="75" font-size="13.5" font-weight="700" fill="#f1f5f3">−1</text>
+      <text x="320" y="116" font-size="10.8" fill="#35524a">两暗夹一亮 → 匹配窄亮细线</text>
+      <text x="320" y="133" font-size="10" fill="#647a72">(系数和 = −1 + 2 − 1 = 0)</text>
+
+      <line x1="432" y1="18" x2="432" y2="134" stroke="#dce4de" stroke-width="1.2"/>
+
+      <!-- 3. 3x3 isolated bright point Laplacian matcher -->
+      <text x="542" y="24" font-size="11.5" font-weight="700" fill="#1c3039">③ 3×3 拉普拉斯核（中心正）</text>
+      ${(() => {
+        const ox = 497, oy = 34, cs = 26;
+        const vals = [-1,-1,-1, -1,8,-1, -1,-1,-1];
+        let s = '';
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < 3; c++) {
+            const v = vals[r * 3 + c], x = ox + c * cs, y = oy + r * cs;
+            const bright = v > 0;
+            s += `<rect x="${x}" y="${y}" width="${cs}" height="${cs}" fill="${bright ? '#ffffff' : '#23312d'}" stroke="${bright ? '#166534' : '#6c7d76'}" stroke-width="${bright ? '1.4' : '1.0'}"/>`;
+            s += `<text x="${x + cs/2}" y="${y + cs/2 + 4.2}" font-size="11.5" font-weight="700" fill="${bright ? '#166534' : '#f1f5f3'}">${bright ? '+8' : '−1'}</text>`;
+          }
+        }
+        return s;
+      })()}
+      <text x="542" y="128" font-size="10.8" fill="#35524a">四周暗中心亮 → 匹配孤立亮点</text>
+    </g>
+  </svg>
+  <figcaption>把零和导数核按正（亮白）、负（深暗）填上背景明暗色后，每个滤波核本身就是待检测结构的微缩模板：点积滤波高响应点即图像中与核外观最匹配的模式</figcaption>
+</figure>
+
+<h2 data-block-id="b-ch10-1-noise-sens-h2">导数对噪声的敏感性</h2>
+<p data-block-id="b-ch10-1-noise-sens-p1">在正式将上述导数核用于实际图像之前，还必须警惕微分运算的一项天然代价——<strong>导数对高频噪声极其敏感，且导数阶数越高敏感性越剧烈</strong>。观察下方课本与课件中的经典实验：最左列是一条原本平滑干净的渐变斜坡边缘，由上至下依次叠加标准差为 $\sigma = 0,\; 0.1,\; 1.0,\; 10.0$ 的零均值高斯噪声：</p>
+${cf('b-ch10-1-noise-sens-fig','ch10-1-deriv-noise-sensitivity','导数对随机噪声的敏感性对比：从上到下依次向斜坡边缘叠加 σ = 0、0.1、1.0、10.0 的高斯噪声；早在 σ = 0.1（左图肉眼几乎看不出噪声）时，右列二阶导数的正负双脉冲便已被杂峰严重淹没，到 σ = 10.0 时连中列一阶导数也彻底淹没在随机噪声中')}
+<p data-block-id="b-ch10-1-noise-sens-p2">结果令人警醒：在第二行 $\sigma = 0.1$ 时，左列的灰度图像与剖面曲线在肉眼看来几乎完美无瑕，然而右列<strong>二阶导数</strong>在斜坡两端的真实双脉冲已经被剧烈跳动的随机毛刺淹没；当噪声增大到 $\sigma = 1.0$ 和 $10.0$ 时，二阶导数彻底沦为无序杂波，中列的<strong>一阶导数</strong>方波也逐步被噪声吞噬。原因很直观：随机噪声在相邻像素之间上下乱跳，一阶差分把两个独立噪声项相减使噪声方差翻倍，二阶差分 $f(x+1)+f(x-1)-2f(x)$ 则进一步将噪声幅度急剧放大（方差放大至单像素噪声的 $6$ 倍）！<strong>因此在工程实践中，对含噪图像求导检测点、线或边缘之前，通常必须先做一次平滑滤波来压制噪声。</strong>在下方实验中对标准边缘逐步调大噪声强度，亲自观察一阶导数与二阶导数波形的恶化速度：</p>
+${lab('deriv-noise-1d-lab','标准边缘加噪后的一阶导数与二阶导数变化实验','切换平滑斜坡边缘与陡峭台阶边缘，从 0 逐步调大高斯噪声标准差 σ，同步观察含噪边缘条带及灰度剖面 f(x)、一阶导数 Δf(x) 与二阶导数 Δ²f(x)（虚线为无噪理想参考波形）。')}
 
 <h2 data-block-id="b-8594bf007eb94424">孤立点检测与四方向线检测核</h2>
-<p data-block-id="b-2b3ef427dd324f93">检测<strong>孤立点</strong>直接使用第 3-2 章学过的各向同性二阶导数——拉普拉斯核（例如中心为 $-8$、周围 8 邻域全为 $1$ 的滤波核），并对响应绝对值设置门限 $|R(x,y)| \ge T$。在均匀背景中，核内系数之和为 $0$ 故输出为 $0$；唯有极小尺寸的突兀亮点或暗孔（如涡轮叶片 X 射线片中的微小气孔缺陷）会激发出远超门限的尖峰。</p>
-${cf('b-3c1b37e86597464c','C10-1-015-00','利用拉普拉斯响应与阈值检测涡轮叶片 X 射线图像中的孤立气孔缺陷')}
-<p data-block-id="b-267abf34aecb4d1a">若要检测特定朝向的单像素宽<strong>细线</strong>，则把二阶差分的思想做成各向异性滤波核：沿目标直线方向赋予正权重 $2$，在两侧平行邻居赋予负权重 $-1$（核系数总和仍为 $0$）。工程上常用水平、$+45^\circ$、垂直、$-45^\circ$ 四组 $3 \times 3$ 线检测核。例如用水平核 $[-1,-1,-1;\; 2,2,2;\; -1,-1,-1]$ 扫过一条水平亮线（中间行灰度为 $5$、上下行为 $0$），乘加响应高达 $2\times(5+5+5) = 30$；若落到值为 $5$ 的均匀块上，正负抵消响应严格为 $0$。在下方实验中点击建筑图像的水平檐线、竖直窗框与平坦墙面，逐项核对九个位置的乘加贡献：</p>
-${formula('b-ch10-line-kernels',H`W_{\text{水平}} = \begin{bmatrix} -1 & -1 & -1 \\ 2 & 2 & 2 \\ -1 & -1 & -1 \end{bmatrix},\quad W_{+45^\circ} = \begin{bmatrix} -1 & -1 & 2 \\ -1 & 2 & -1 \\ 2 & -1 & -1 \end{bmatrix},\quad W_{\text{垂直}} = \begin{bmatrix} -1 & 2 & -1 \\ -1 & 2 & -1 \\ -1 & 2 & -1 \end{bmatrix},\quad W_{-45^\circ} = \begin{bmatrix} 2 & -1 & -1 \\ -1 & 2 & -1 \\ -1 & -1 & 2 \end{bmatrix}`,'四方向 3×3 线检测核：每个核内所有系数之和均为 0，平坦区域响应恒为 0，仅在与正权重走向一致的单像素细线上产生强极值。')}
-${lab('line-response-lab','方向线核的九项乘加','在建筑图像上选取水平线、竖直线和均匀区域，切换四个方向线检测核核对响应来源。')}
-<p data-block-id="b-ch10-1-argmax-lead">如果一幅图像（例如下方集成电路芯片的引线键合模板）里同时包含横、竖、斜各种走向的细导线，怎样在一张图上同时检出所有细线并区分它们的朝向？最清爽的做法是：用上述 4 个方向核 $W_1, W_2, W_3, W_4$ 分别与原图卷积得到四幅响应图 $R_1, R_2, R_3, R_4$；对每个像素先取四者中的最大响应 $R_{\max}(x,y) = \max_{k \in \{1..4\}} R_k(x,y)$ 判断是否跨过细线门限 $T$，一旦跨过门限，就按<strong>取得最大响应的核编号 $k^* = \arg\max_k R_k(x,y)$</strong> 将该像素分配给对应的主方向并用不同颜色着色（如下图中红色代表水平 $0^\circ$、绿色代表垂直 $90^\circ$、黄色代表 $-45^\circ$、洋红色代表 $+45^\circ$）：</p>
+<p data-block-id="b-2b3ef427dd324f93">有了以上关于导数与滤波的铺垫，我们就可以从最简单的模式——<strong>孤立点</strong>开始了。检测孤立点直接使用如下所示各向同性的 $3\times 3$ 拉普拉斯核（中心为 $+8$、周围 8 邻域全为 $-1$），并对滤波响应的绝对值设置门限 $|R(x,y)| \ge T$：</p>
+<figure data-block-id="b-ch10-1-point-kernel-svg" data-block-kind="object" class="reading-figure">
+  <svg viewBox="0 0 240 138" style="width:100%;max-width:228px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="中心为+8、周围8邻域为-1的3x3孤立点检测拉普拉斯核">
+    <g font-family="Segoe UI, Microsoft YaHei, sans-serif" text-anchor="middle">
+      ${(() => {
+        const ox = 73, oy = 14, cs = 31;
+        const vals = [-1,-1,-1, -1,8,-1, -1,-1,-1];
+        let s = '';
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < 3; c++) {
+            const v = vals[r * 3 + c], x = ox + c * cs, y = oy + r * cs;
+            const isPos = v > 0;
+            s += `<rect x="${x}" y="${y}" width="${cs}" height="${cs}" fill="${isPos ? '#ffffff' : '#23312d'}" stroke="${isPos ? '#166534' : '#6c7d76'}" stroke-width="${isPos ? '1.4' : '0.95'}"/>`;
+            s += `<text x="${x + cs/2}" y="${y + cs/2 + 4.5}" font-size="13" font-weight="700" fill="${isPos ? '#166534' : '#eef3f0'}">${isPos ? '+8' : '−1'}</text>`;
+          }
+        }
+        s += `<text x="120" y="${oy + 3*cs + 20}" font-size="11.5" font-weight="700" fill="#1c3039">孤立点检测拉普拉斯核</text>`;
+        return s;
+      })()}
+    </g>
+  </svg>
+  <figcaption>各向同性 3×3 拉普拉斯点检测核（中心 +8，周围八邻域均为 −1，系数总和为 0）</figcaption>
+</figure>
+<p data-block-id="b-ch10-1-turbine-p">在均匀或平缓过渡的区域中，核内系数之和为 $0$ 故响应接近于 $0$；唯有极小尺寸的孤立缺陷（如涡轮叶片 X 射线片右上方的微小气孔）与核“中心独异、四周一致”的外观高度吻合，在拉普拉斯响应图中激发出突出的极值尖峰，再经阈值化即可准确定位：</p>
+${cf('b-3c1b37e86597464c','ch10-1-turbine-point-triple','利用拉普拉斯响应与阈值检测涡轮叶片 X 射线图像中的孤立气孔缺陷：(a) 含气孔缺陷的涡轮叶片 X 射线原图；(b) 拉普拉斯滤波响应图；(c) 按 |R(x,y)| ≥ T 阈值处理后检出的单个孤立气孔点（箭头所指处）')}
+<p data-block-id="b-267abf34aecb4d1a">同样的明暗模板匹配思想立刻可以推广到检测特定朝向的单像素宽<strong>细线</strong>：只需沿着目标直线穿过的三个格子赋予正权重 $+2$（亮），在两侧其余六个格子赋予负权重 $-1$（暗），使核内系数总和仍为 $0$。给下方水平、$+45^\circ$、垂直、$-45^\circ$ 四组 $3 \times 3$ 线检测核填上对应的亮暗底色，一眼就能看出它们各自在图像中搜寻哪一种走向的亮细线：</p>
+<figure data-block-id="b-ch10-line-kernels" data-block-kind="object" class="reading-figure">
+  <svg viewBox="0 0 656 156" style="width:100%;max-width:642px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="带亮暗背景色对照的四方向3x3细线检测核：水平、+45度、垂直与-45度">
+    <g font-family="Segoe UI, Microsoft YaHei, sans-serif" text-anchor="middle">
+      ${[
+        ['W_水平（0° 水平亮线）', [-1,-1,-1, 2,2,2, -1,-1,-1]],
+        ['W_+45°（+45° 斜亮线）', [-1,-1,2, -1,2,-1, 2,-1,-1]],
+        ['W_垂直（90° 垂直亮线）', [-1,2,-1, -1,2,-1, -1,2,-1]],
+        ['W_−45°（−45° 斜亮线）', [2,-1,-1, -1,2,-1, -1,-1,2]]
+      ].map(([lbl, g], idx) => {
+        const ox = 32 + idx * 158, oy = 18, cs = 31;
+        let s = '';
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < 3; c++) {
+            const v = g[r * 3 + c], x = ox + c * cs, y = oy + r * cs;
+            const isPos = v > 0;
+            const fill = isPos ? '#ffffff' : '#23312d';
+            const stroke = isPos ? '#166534' : '#6c7d76';
+            const sw = isPos ? '1.3' : '0.95';
+            const tcol = isPos ? '#166534' : '#eef3f0';
+            const txt = isPos ? '+2' : '−1';
+            s += `<rect x="${x}" y="${y}" width="${cs}" height="${cs}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
+            s += `<text x="${x + cs/2}" y="${y + cs/2 + 4.5}" font-size="13" font-weight="700" fill="${tcol}">${txt}</text>`;
+          }
+        }
+        s += `<text x="${ox + 1.5*cs}" y="${oy + 3*cs + 22}" font-size="11.5" font-weight="700" fill="#1c3039">${lbl}</text>`;
+        return s;
+      }).join('')}
+    </g>
+  </svg>
+  <figcaption>四方向 3×3 细线检测核（数值背后按正值亮白、负值深暗填色）：每个核内系数之和均为 0，平坦区域响应恒为 0，仅在与亮白“+2”条带走向一致的亮细线上产生强正响应</figcaption>
+</figure>
+<p data-block-id="b-ch10-1-argmax-lead">当图像（如下方集成电路芯片的引线键合模板）中同时包含不同朝向的细线时，我们还可以让这四个核互相“竞争”，在超过响应门限的像素处根据胜出的优胜核涂上不同的颜色（如下图中红色代表水平 $0^\circ$、绿色代表垂直 $90^\circ$、黄色代表 $-45^\circ$、洋红色代表 $+45^\circ$）：</p>
 ${cf('b-ch10-1-argmax-fig','ch10-1-four-dir-argmax','集成电路引线键合模板的四方向线检测与 argmax 主方向彩色编码：(a) 输入二值引线模板；(b) 对每个检出像素取 k* = argmax R_k 分配到四个方向之一并赋予红/绿/黄/洋红四色')}
 ${codeExample('b-ch10-point-line-core', {
   title: '孤立点检测与四方向细线核 argmax 主方向彩色编码',
@@ -116,8 +233,8 @@ for t = 0:95
     I(140 - t, 55 + t) = 1;                % +45° 斜线
 end
 
-% 1. 孤立点检测核（8-邻域拉普拉斯）
-L = [1 1 1; 1 -8 1; 1 1 1];
+% 1. 孤立点检测核（中心 +8 拉普拉斯）
+L = [-1 -1 -1; -1 8 -1; -1 -1 -1];
 I(20, 140) = 1;                            % 添加一个孤立测试亮点
 Rp = abs(conv2(I, L, 'same')) >= 7.5;
 
@@ -183,11 +300,11 @@ plt.tight_layout(); plt.show()`
 })}
 
 <h2 data-block-id="b-ch10-1-compass-h2">从四方向细线核到八方向罗盘算子（Kirsch Compass Operators）*</h2>
-<p data-block-id="b-ch10-1-compass-p1">刚才的四个细线核横截面都是 <code>[−1, 2, −1]</code>（二阶差分结构），专门针对<strong>两侧暗、中间亮的单像素窄线条</strong>。如果我们想把同样直观的“多方向模板分别卷积 $\to$ 取 $\max$ 得强度、取 $\arg\max$ 定朝向”思路，推广去检测<strong>明暗大片区域交界处的台阶/斜坡边缘</strong>，并把方向分辨率细化到东、南、西、北与四个斜角共 <strong>8 个罗盘方位</strong>，该怎样设计滤波核？</p>
-<p data-block-id="b-ch10-1-compass-p2">1971 年提出的 <strong>Kirsch 罗盘算子（Kirsch Compass Operators）</strong>给出了最经典的设计：以一个非对称的 $3 \times 3$ 模板为基准——朝向亮区一侧的 3 个外圈邻居全部赋正权 $+5$，背向暗区一侧的其余 5 个外圈邻居全部赋负权 $-3$，中心置 $0$（核内系数总和 $3\times 5 + 5\times(-3) = 0$，平坦区响应恒为 $0$）；随后<strong>将外圈 8 个系数沿顺时针每次旋转一格（对应每步旋转 $45^\circ$）</strong>，就依次得到指北（N）、西北（NW）、西（W）、西南（SW）、南（S）、东南（SE）、东（E）、东北（NE）全套 8 个方向边缘模板 $K_0, \dots, K_7$：</p>
+<p data-block-id="b-ch10-1-compass-p1">刚才的四个细线核横截面都是 <code>[−1, 2, −1]</code>（二阶差分结构），专门针对<strong>两侧暗、中间亮的单像素窄线条</strong>。如果我们想把同样的多模板竞争思路推广去检测<strong>明暗区域交界处的台阶或斜坡边缘</strong>，并把方向细化到东、南、西、北与四个斜角共 <strong>8 个罗盘方位</strong>，该怎样设计滤波核？</p>
+<p data-block-id="b-ch10-1-compass-p2">1971 年提出的 <strong>Kirsch 罗盘算子（Kirsch Compass Operators）</strong>将外圈系数每次顺时针旋转一格（每步 $45^\circ$），构造出如下图所示的指北（N）至东北（NE）共 8 个零和方向模板 $K_0, \dots, K_7$，对每个像素取最大响应与优胜方向：</p>
 ${formula('b-ch10-1-kirsch-eq',H`M_{\text{Kirsch}}(x,y) = \max_{k \in \{0..7\}} \bigl(K_k * f\bigr)(x,y),\qquad d^*(x,y) = \arg\max_{k \in \{0..7\}} \bigl(K_k * f\bigr)(x,y)`)}
-${cf('b-ch10-1-kirsch-fig','ch10-1-kirsch-compass','Kirsch 八方向罗盘算子与建筑图像边缘方向响应：上排为外圈系数每步旋转 45° 生成的 8 个零均值方向核（N ~ NE）；下排为建筑原图、8 核最大响应幅值 M_Kirsch 以及按 argmax 着色的八方向边缘罗盘图')}
-<p data-block-id="b-ch10-1-compass-bridge">观察上图下排右图可以看到，圆弧形穹顶沿着顺时针方向呈现出平滑过渡的八色彩虹环，直观标示出了每一段边缘的局部法向方位！不过在每个像素处老老实实做 8 次卷积毕竟开销偏大——下一节我们将看到，借助二维微积分中的<strong>梯度向量合成</strong>，其实只需做<strong>水平与垂直 2 次正交一阶差分卷积</strong>，就能一步算出边缘强度与连续 $360^\circ$ 任意角度的法线方向。</p>
+${cf('b-ch10-1-kirsch-fig','ch10-1-kirsch-compass','Kirsch 八方向罗盘算子与建筑图像边缘方向响应：(a) 外圈系数每步旋转 45° 生成的 8 个零和方向核（N ~ NE）；(b) 建筑原图与 8 核最大响应幅值 M_Kirsch；(c) 按优胜核着色的八方向边缘罗盘图')}
+<p data-block-id="b-ch10-1-compass-bridge">我们已经讨论了四方向和八方向的检测模板，这本质上是一种按离散角度<strong>近似枚举</strong>的方法。下一节我们将看到，通过将两个正交方向的导数组成<strong>梯度（Gradient）</strong>，只需两次滤波就可以实现连续任意方向的边缘检测。</p>
 `));
 
 cp('10-1','2','edge-detectors','一阶边缘检测与 Canny 算法','二维梯度向量 · 经典一阶梯度算子对比 · Canny 最优边缘检测',reading(H`
@@ -196,7 +313,9 @@ cp('10-1','2','edge-detectors','一阶边缘检测与 Canny 算法','二维梯�
 <h2 data-block-id="b-7d4a7eaeb9334d51">一阶梯度算子与边缘法向关系</h2>
 <p data-block-id="b-48933804ee624b83">在二维连续图像 $f(x,y)$ 中，描述灰度局部变化率与方向的主力工具是<strong>梯度向量（Gradient）</strong>：</p>
 ${formula('b-3fe0a68a161f4787',H`\nabla f = \begin{bmatrix} g_x \\ g_y \end{bmatrix} = \begin{bmatrix} \partial f / \partial x \\ \partial f / \partial y \end{bmatrix},\qquad M(x,y) = \sqrt{g_x^2 + g_y^2},\qquad \alpha(x,y) = \operatorname{atan2}(g_y, g_x)`)}
-<p data-block-id="ch10-1-grad-dir">这里有两个初学者最容易混淆但至关重要的几何事实：第一，梯度幅值 $M(x,y)$（工程上有时用 $|g_x| + |g_y|$ 近似以加速计算）反映边缘强弱，具有旋转不变性；第二，梯度角 $\alpha(x,y)$ 指向<strong>灰度增长最快的法线方向</strong>，它与边缘本身的切线走向<strong>互相垂直（相差 $90^\circ$）</strong>——例如一条竖直的左暗右亮边界，边缘走向是竖直的，而梯度向量水平向右（$g_x > 0, g_y = 0$）。</p>
+<p data-block-id="b-ch10-1-quiver-lead">把真实图像上每个像素算出的梯度向量 $\nabla f = [g_x, g_y]^T$ 画成小箭头铺在灰度图上，就能直接看见整个“图像梯度向量场”。在下方实验中切换柯达标准鹦鹉图等公开测试图像，拖动左侧选框放大观察喙部与轮廓处的梯度小箭头朝向：</p>
+${lab('gradient-quiver-lab','图像梯度向量场与局部边缘法向放大观察','在柯达标准鹦鹉图等图像上拖动或点击左侧选框移动 26×26 局部放大区域，切换“等长 / 缩放”箭头模式，在右侧放大图中观察梯度箭头朝向与边缘走向的几何关系。')}
+<p data-block-id="ch10-1-grad-dir">放大观察上方鹦鹉喙部与头部弧形边缘上的红色小箭头，可以直观看出两个至关重要的几何事实：第一，梯度幅值 $M(x,y)$（工程上有时用 $|g_x| + |g_y|$ 近似以加速计算）反映边缘强弱，平坦羽毛或背景内部几乎没有箭头，越是明暗反差剧烈的交界处幅值越大，且具有旋转不变性；第二，所有梯度小箭头都<strong>由暗侧穿出边界指向亮侧</strong>——也就是说，梯度角 $\alpha(x,y)$ 指向<strong>灰度增长最快的法线方向</strong>，它总是与边缘本身的切线走向<strong>互相垂直（相差 $90^\circ$）</strong>。例如一条竖直的左暗右亮边界，边缘走向是竖直的，而梯度向量水平向右（$g_x > 0, g_y = 0$）。</p>
 <p data-block-id="b-b88b96785e954cda">离散图像中近似计算 $(g_x, g_y)$ 的滤波核从简到繁可分为四组：最基础的<strong>水平/垂直简单差分</strong>直接取相邻两像素相减，完全没有跨行或跨列平均；<strong>Roberts 交叉算子</strong>采用 $2 \times 2$ 对角差分，对 $\pm 45^\circ$ 斜边灵敏但同样缺乏抗噪能力；<strong>Prewitt 算子</strong>采用 $3 \times 3$ 滤波核（一个方向做中心差分求导、正交方向以 $[1, 1, 1]^T$ 等权平均），把“求导”与“正交平滑”结合起来；<strong>Sobel 算子</strong>进一步将正交方向的平滑权重改为 $[1, 2, 1]^T$，赋予中心行/列更高权重以抑制局部噪声并改善方向响应一致性。当图像含有较强噪声或细密背景纹理（如屋顶瓦片、砖墙灰缝）时，求导前仍需先做一次高斯低通平滑，否则微小的随机起伏也会被差分放大成满屏伪边缘。</p>
 ${formula('b-ch10-grad-matrices',H`\begin{aligned}
 &\text{水平/垂直差分：} && D_x = \begin{bmatrix} -1 & 1 \end{bmatrix},\quad D_y = \begin{bmatrix} -1 \\ 1 \end{bmatrix} \\[6pt]
@@ -260,6 +379,11 @@ plt.show()`
 })}
 <p data-block-id="b-ch10-foe-lab-lead">下面在真实屋顶砖墙建筑图及其他典型场景上直接动手对比<strong>水平/垂直简单差分、Roberts、Prewitt、Sobel</strong> 四组算子在“两个正交方向滤波、合成梯度幅值与阈值二值化”四个阶段的完整输出。试着先在 $\sigma = 0$ 下观察细密砖缝与瓦片的差异，再拖动高斯预处理 $\sigma$ 滑块与二值化阈值滑块，体会“先平滑抑噪、再梯度求导阈值化”提取主体结构轮廓的效果：</p>
 ${lab('first-order-edge-lab','四种一阶梯度算子的分向响应、梯度幅值与阈值化全流程对比','切换屋顶建筑等真实图像，调节高斯预处理 σ 与二值化阈值比例 τ，并排对比水平/垂直差分、Roberts、Prewitt 与 Sobel 的四阶段结果。')}
+${quiz('horiz-diff-edge-dir',H`用水平一阶差分核 $D_x = \begin{bmatrix}-1 & 1\end{bmatrix}$（对同一行内左右相邻两列像素作差）对图像滤波并取响应幅值，它专门检测下列哪一种黑白条示意图中的边缘？`,[
+  H`<span style="display:inline-flex;align-items:center;gap:8px;vertical-align:middle"><svg width="54" height="36" viewBox="0 0 54 36" style="border:1px solid #9aa8a0;border-radius:3px;flex-shrink:0"><rect x="0" y="0" width="54" height="12" fill="#18221f"/><rect x="0" y="12" width="54" height="12" fill="#f7faf8"/><rect x="0" y="24" width="54" height="12" fill="#18221f"/></svg><span>横向黑白条（水平走向边缘）</span></span>`,
+  H`<span style="display:inline-flex;align-items:center;gap:8px;vertical-align:middle"><svg width="54" height="36" viewBox="0 0 54 36" style="border:1px solid #9aa8a0;border-radius:3px;flex-shrink:0"><rect x="0" y="0" width="18" height="36" fill="#18221f"/><rect x="18" y="0" width="18" height="36" fill="#f7faf8"/><rect x="36" y="0" width="18" height="36" fill="#18221f"/></svg><span>纵向黑白条（竖直走向边缘）</span></span>`,
+  H`<span style="display:inline-flex;align-items:center;gap:8px;vertical-align:middle"><svg width="54" height="36" viewBox="0 0 54 36" style="border:1px solid #9aa8a0;border-radius:3px;flex-shrink:0"><rect x="0" y="0" width="54" height="36" fill="#a8b3ad"/></svg><span>平坦均匀灰块（无明暗交界）</span></span>`
+],1,H`核 $\begin{bmatrix}-1 & 1\end{bmatrix}$ 沿水平方向对左右相邻两列像素作差，计算的是<strong>水平梯度分量 $g_x$</strong>。在 A 的横向黑白条中，同一行左右相邻像素灰度相同，差分为 $0$；只有在 B 的<strong>纵向黑白条（竖直走向边缘）</strong>交界处，左右两列一黑一白才产生最强响应——梯度差分方向与所检测的边缘走向互相垂直。`)}
 
 <h2 data-block-id="b-981f75e8bf264f4f">从梯度单阈值到一阶最优边缘：Canny 算法</h2>
 <p data-block-id="ch10-2-hook">从上方的屋顶图实验可以直观看到，仅靠“高斯平滑 + Sobel 梯度幅值 + 单一阈值二值化”在真实照片上仍有两处明显缺憾：第一，斜坡过渡带会让二值化后的边缘变成<strong>好几个像素宽的粗边缘带</strong>；第二，单一阈值往往顾此失彼——阈值调高了，阴影处真实的弱边缘断成碎片；阈值调低了，屋顶瓦片纹理和背景噪点又成片涌出。1986 年，John Canny 在一阶梯度框架上将“好边缘”形式化为三条数学准则：<strong>低误检率</strong>、<strong>高定位精度</strong>以及<strong>单边缘单响应（不把一条边检成粗带或双线）</strong>，由此推导出环环相扣的标准流程：</p>

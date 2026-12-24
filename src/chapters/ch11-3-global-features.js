@@ -1,10 +1,20 @@
 /* 第 11-3 章：图像全局特征 */
 'use strict';
 
-cp('11-3','1','glcm-gabor','纹理统计与多方向滤波：灰度共生矩阵与 Gabor','像素对空间共现统计 GLCM · 五大 Haralick 纹理指标 · 二维 Gabor 滤波器组与全局池化',reading(H`
-<p data-block-id="b-ch11-3-glcm-hook">回忆 <a href="#histogram">3-1.2 节</a>学过的灰度直方图：如果把一张黑白相间的国际象棋盘所有黑格集中挪到左半边、所有白格集中挪到右半边，它的灰度直方图（一半黑、一半白）<strong>分毫不差</strong>，但人眼一眼就能看出细密棋盘纹与大色块的巨大差别！原因在于普通直方图只统计单个像素一阶概率，彻底丢掉了<strong>“谁挨着谁”的空间邻接信息</strong>。怎样把相邻像素的灰度搭配规律定量刻画出来？Haralick 在 1973 年给出了最经典的答案——<strong>灰度共生矩阵（Gray-Level Co-occurrence Matrix, GLCM）</strong>。</p>
+cp('11-3','1','glcm-gabor','颜色与纹理统计：颜色聚合向量、灰度共生矩阵与 Gabor','颜色矩与颜色聚合向量（CCV） · 像素对共现统计 GLCM · 二维 Gabor 滤波器组',reading(H`
+<p data-block-id="b-ch11-3-glcm-hook">当我们要做以图搜图、材质识别或场景分类时，第 11-2 章的局部关键点每张图检出个数各不相同，无法直接拼成一条固定长度的向量送入常规分类器；此时就需要将整幅图像浓缩为定长向量的<strong>全局特征（Global Features）</strong>。最直观的全局特征莫过于色彩与纹理统计，但其中暗藏着一个初学者极易忽略的盲区——<strong>普通直方图完全丢掉了像素的空间排布信息</strong>。本节从最轻量的全局颜色矩起步，逐步引入注入空间连通度与邻接共现信息的<strong>颜色聚合向量（CCV）</strong>、<strong>灰度共生矩阵（GLCM）</strong>以及多尺度多方向 <strong>Gabor 滤波器组</strong>。</p>
 
-<h2 data-block-id="b-ch11-3-glcm-h2">1. 灰度共生矩阵（GLCM）：统计“迈出一步碰到谁”</h2>
+<h2 data-block-id="b-ch11-3-color-h2">1. 全局颜色统计特征：颜色矩与颜色聚合向量（CCV）</h2>
+<p data-block-id="b-ch11-3-cm-p1">如果需要用最少的数字概括一幅彩色图像的整体色调风格，甚至不必存储上百维的颜色直方图——Stricker 与 Orengo（1995）指出，在 RGB、HSV 或 CIELAB 空间的每个颜色通道 $c$ 上直接计算<strong>一阶矩（均值 $\mu_c$）、二阶中心矩开方（标准差 $\sigma_c$）与三阶中心矩开三次方（偏度 $s_c$）</strong>，就能高度浓缩全局颜色分布的主要形态：</p>
+${formula('b-ch11-3-cm-eq',H`\mu_c = \frac{1}{N}\sum_{i=1}^{N} I_{c,i},\qquad \sigma_c = \left[\frac{1}{N}\sum_{i=1}^{N}(I_{c,i}-\mu_c)^2\right]^{1/2},\qquad s_c = \left[\frac{1}{N}\sum_{i=1}^{N}(I_{c,i}-\mu_c)^3\right]^{1/3}`)}
+<p data-block-id="b-ch11-3-ccv-p1">三个通道合计仅需 $3 \times 3 = 9$ 个浮点数（均值刻画整体明暗与主色调，标准差刻画色彩反差跨度，偏度刻画分布是不对称地偏向亮部还是暗部）。无论是颜色矩还是普通颜色直方图，都天然具备<strong>平移、旋转与近似尺度不变性</strong>，但代价是彻底无视空间结构：观察下方图 (a) 中的一整块蓝色背包与图 (b) 中等像素数的满屏细碎蓝点，两幅图的普通颜色直方图<strong>分毫不差</strong>！</p>
+${cf('b-ch11-3-ccv-fig','ch11-3-ccv-comparison','普通颜色直方图的空间盲区与颜色聚合向量（CCV）对比：(a) 连片大色块图像；(b) 颜色总像素数完全相同的零散碎块图像；(c) 普通直方图无法区分二者，而 CCV 按连通分量面积阈值 τ 拆分为聚合像素 α_j 与非聚合像素 β_j 后一目了然')}
+<p data-block-id="b-ch11-3-ccv-p2">为弥补这一缺陷，Pass 等人（1996）提出<strong>颜色聚合向量（Color Coherence Vector, CCV）</strong>：先对图像做适度平滑并将色彩量化为 $J$ 种离散颜色桶；对第 $j$ 种颜色，利用第 9.4 节的连通分量标记找出该颜色的所有连通区域，设定面积门限 $\tau$（常取全图总像素数的 $1\%$ 左右）——凡所属连通块面积 $\ge \tau$ 的像素计入<strong>聚合像素数 $\alpha_j$（Coherent，成片大色块）</strong>，面积 $< \tau$ 的计入<strong>非聚合像素数 $\beta_j$（Incoherent，零星散点）</strong>。于是原来单一的直方图柱高 $h_j = \alpha_j + \beta_j$ 被拆解为二元对：
+$$\mathrm{CCV} = \bigl\langle (\alpha_1, \beta_1),\; (\alpha_2, \beta_2),\; \dots,\; (\alpha_J, \beta_J) \bigr\rangle$$
+如上图 (c) 所示，图 A 的蓝色全部落在 $\alpha_{\text{蓝}}=480, \beta_{\text{蓝}}=0$，图 B 则全部落在 $\alpha_{\text{蓝}}=0, \beta_{\text{蓝}}=480$，既保留了直方图简洁稳健的统计形式，又巧妙编码了同色区域的空间连片度。</p>
+
+<h2 data-block-id="b-ch11-3-glcm-h2">2. 灰度共生矩阵（GLCM）：统计“迈出一步碰到谁”</h2>
+<p data-block-id="b-ch11-3-glcm-lead2">CCV 只统计“同一种颜色自己连不连成片”；如果进一步考察<strong>不同灰度的像素在精细纹理中“谁挨着谁”</strong>（例如细密黑白棋盘纹与左右对半黑白块），Haralick 在 1973 年提出了最经典的二阶空间统计工具——<strong>灰度共生矩阵（Gray-Level Co-occurrence Matrix, GLCM）</strong>。</p>
 <p data-block-id="b-ch11-3-glcm-def">设定一个固定的空间位移步长 $(\Delta x, \Delta y)$（例如水平向右一步 $\Delta x = 1, \Delta y = 0$，即检查每一对左右紧挨的像素）。<strong>灰度共生矩阵的第 $(i, j)$ 个元素 $C(i, j)$，就定义为整幅图像中“起点像素灰度等于 $i$，且迈出 $(\Delta x, \Delta y)$ 后落点像素灰度恰好等于 $j$”的像素对总次数</strong>；再除以总有效配对数 $N_{\mathrm{pairs}}$，即得联合概率矩阵 $P(i, j) = C(i, j) / N_{\mathrm{pairs}}$。</p>
 <p data-block-id="b-ch11-3-glcm-ex">拿一个只有 $L = 4$ 个灰度级（<code>0, 1, 2, 3</code>）的 $4\times 4$ 小图像手算一遍水平向右一步 $(\Delta x=1, \Delta y=0)$ 的 GLCM，规则瞬间一清二楚：</p>
 ${formula('b-ch11-3-glcm-mini',H`I = \begin{bmatrix} 0 & 0 & 1 & 1 \\ 0 & 0 & 1 & 1 \\ 0 & 2 & 2 & 2 \\ 2 & 2 & 3 & 3 \end{bmatrix} \;\xrightarrow{(\Delta x=1,\,\Delta y=0)}\; C_{(1,0)} = \begin{array}{c|cccc} i\backslash j & 0 & 1 & 2 & 3 \\ \hline 0 & \mathbf{2} & \mathbf{2} & \mathbf{1} & 0 \\ 1 & 0 & \mathbf{2} & 0 & 0 \\ 2 & 0 & 0 & \mathbf{3} & \mathbf{1} \\ 3 & 0 & 0 & 0 & \mathbf{1} \end{array}`)}
@@ -23,7 +33,7 @@ ${table('b-ch11-3-haralick-tbl', ['统计量名称', '数学定义', '矩阵分�
 ])}
 ${cf('b-ch11-3-glcm-gabor-fig','ch11-3-glcm-gabor-real','上排：平滑天空、规则砖墙与杂乱草地三类真实纹理的 8×8 GLCM 分布及统计量实测；下排：二维 Gabor 滤波核的空间构造本质与建筑横竖纹理定向提取')}
 
-<h2 data-block-id="b-ch11-3-gabor-h2">2. Gabor 滤波特征：能同时挑“粗细”和“朝向”的局部正弦探针</h2>
+<h2 data-block-id="b-ch11-3-gabor-h2">3. Gabor 滤波特征：能同时挑“粗细”和“朝向”的局部正弦探针</h2>
 <p data-block-id="b-ch11-3-gabor-p1">除了统计像素对，人类视觉皮层（V1 区简单细胞）识别木材年轮、指纹脊线、织物经纬线时走的其实是另一条滤波路线：<strong>大脑里准备了一整套具有不同条纹粗细（频率）和不同倾斜角度的感受野探测器</strong>，哪一族探测器被强烈激活，说明图像里就含有对应粗细与走向的纹理！以全息术发明者、1971 年诺贝尔物理学奖得主 Dennis Gabor 命名的<strong>二维 Gabor 滤波器</strong>，正是这一机制最优雅的数学模型。</p>
 <p data-block-id="b-ch11-3-gabor-plain">用最朴实的话讲透它的构造（见上图 e）：在第 4 章傅里叶变换中，纯粹的二维正弦平面波铺满整张无限大画布，知道频率却不知道纹理出现在哪个局部位置；我们只需<strong>拿一个二维高斯钟形窗口去乘（调制）这个倾斜的正弦平面波</strong>，把正弦波约束在局部小邻域内，就得到了二维 Gabor 滤波核（实部余弦核）：</p>
 ${formula('b-ch11-3-gabor-eq',H`g(x,y;\,\lambda,\theta,\psi,\sigma,\gamma) = \exp\!\left(-\frac{x'^2 + \gamma^2 y'^2}{2\sigma^2}\right)\cos\!\left(2\pi\frac{x'}{\lambda} + \psi\right),\qquad \begin{cases} x' = x\cos\theta + y\sin\theta \\ y' = -x\sin\theta + y\cos\theta \end{cases}`)}

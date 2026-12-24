@@ -38,13 +38,7 @@ ${table('b-ch11-4-matcher-tbl', ['匹配策略', '核心机制', '计算复杂�
   ['<strong>双向 BF（交叉验证）</strong>', '行最小与列最小互为唯一最近邻', '$O(NMd)$', '零超参数自动消除“多抢一”冲突；大数据量下仍受制于全表距离'],
   ['<strong>FLANN 近似最近邻</strong>', '预建随机 KD 树森林 / 层次聚类 / LSH', '建树后查询远快于 $O(NMd)$', '大尺度特征库提速一至两个数量级；极少数边界点为近似次优解']
 ])}
-
-${disclosure('扩展阅读：特征匹配之后的最后一道几何铁闸——为什么图像拼接总要接一步 RANSAC？',H`
-<p data-block-id="b-ch11-4-ransac-p1">哪怕同时闯过了双向验证和 Lowe 比率检验，留下的候选匹配对里偶尔仍会混入几个局部花纹碰巧神似、但物理位置完全驴唇不对马嘴的<strong>离群外点（Outliers）</strong>。如果直接把全部保留点对丢进普通最小二乘法（OLS）去拟合两幅图之间的平面透视单应矩阵 $H$（或仿射变换），由于最小二乘最小化的是残差<strong>平方</strong>和，哪怕只有 $1 \sim 2$ 个离群大错配点，也会产生巨大的平方惩罚把整张拼接平面彻底拽歪！</p>
-<p data-block-id="b-ch11-4-ransac-p2">Fischler 与 Bolles（1981）提出的<strong>随机抽样一致算法（RANSAC, RANdom SAmple Consensus）</strong>用“少数点提案、全体点投票”彻底解决了含外点拟合难题：① 每次只随机抽取拟合几何模型所需的<strong>最小样本数 $s$</strong>（例如拟合二维直线只需 $s=2$ 个点，拟合平面透视单应矩阵 $H$ 只需 $s=4$ 对匹配点）；② 用这 $s$ 对点算出一个候选变换模型，拿全体匹配点去检验投影误差——凡是误差小于门限的点都投一票赞成，记作该模型的<strong>一致内点集（Inliers）</strong>；③ 重复随机抽样 $K$ 轮，<strong>得票最多的那个模型就赢下全局</strong>，最后仅用它名下的纯净内点集重做一次最小二乘精修！设外点比例为 $e$，单轮抽到的 $s$ 个点全都是干净内点的概率为 $(1-e)^s$；若希望在 $K$ 轮内以至少 $p$（如 $p = 99\%$）的把握抽中至少一次全内点组合，所需理论迭代轮数仅为：</p>
-${formula('b-ch11-4-ransac-k',H`1 - \bigl[1 - (1 - e)^s\bigr]^K \ge p \quad\Longrightarrow\quad K \ge \frac{\ln(1 - p)}{\ln\bigl(1 - (1 - e)^s\bigr)}`)}
-<p data-block-id="b-ch11-4-ransac-p3">举个直观算例：即便匹配点里有一半都是错配外点（$e = 0.5$），拟合单应矩阵（$s = 4$）要达到 $p = 99\%$ 的成功率，代入上式也只需抽样 $K = \lceil \ln(0.01)/\ln(1 - 0.5^4)\rceil = \lceil -4.605 / -0.0645\rceil = \mathbf{72}$ 次——在现代计算机上不到 $1$ 毫秒即可干净利落地揪出全部错配外点！</p>
-`,'b-ch11-4-ransac-disclosure')}
+<p data-block-id="b-ch11-4-ransac-bridge">即便联用了双向交叉验证与 Lowe 比率检验，由于单看局部小邻域花纹难免偶发巧合，保留下来的匹配集合中通常仍会混有少量空间位置完全错位的离群点——我们将在本章第 <a href="#ransac-fitting">11-4.3 节</a>利用全局几何约束与 RANSAC 算法将其彻底清除。</p>
 
 ${codeExample('b-ch11-4-matching-code', {
   kind: 'library',
@@ -163,10 +157,10 @@ ${exercise('ch11-4-distmat-ex', {
 })}
 `));
 
-cp('11-4','2','meanshift-tracking','目标的匹配：二分图分配与均值漂移','果蝇运动追踪与 0-1 整数规划 · 二分图全局最优匹配与匈牙利算法 · 直方图反向投影与 MeanShift 目标追踪',reading(H`
-<p data-block-id="b-ch11-4-ms-hook">上一节的 BF、Lowe 比率和 FLANN 处理的都是离散关键点集合之间的逐点配对；而在生物行为学实验、交通监控或体育转播分析等连续视频任务中，我们更常面对的是<strong>对象级的“目标匹配（Target Matching）”</strong>——<strong>在前后相邻两帧画面之间，把同一个运动个体（如培养皿里爬行的果蝇、道路上的车辆或奔跑的运动员）准确对应起来，形成连贯的运动轨迹。</strong>根据是否已经在每一帧单独检出了候选目标，计算机视觉发展出了两条互补的经典路线：<strong>“先检测后二分图全局分配”</strong>与<strong>“免逐帧检测的 MeanShift 区域分布爬山”</strong>。</p>
+cp('11-4','2','bipartite-matching','多目标一对一分配：二分图匹配与匈牙利算法','一对一指派约束与贪心抢占陷阱 · 0-1 整数线性规划 · 加权二分图与匈牙利算法',reading(H`
+<p data-block-id="b-ch11-4-ms-hook">上一节的双向暴力匹配只保留“彼此互为第一选择”的孤立点对，宁可淘汰大量次近配对也不统筹全局；而在许多多对多对象匹配场景（例如在前后两幅显微或监控画面之间，把已分割出的 $N$ 个同类目标个体不重不漏地一一对应起来），每个目标在另一幅图中都有唯一的真实归属，此时必须在<strong>严格的一对一不争抢约束</strong>下寻求<strong>全局总匹配代价最小</strong>的最优解。</p>
 
-<h2 data-block-id="b-ch11-4-bipartite-h2">1. 先检测后关联：从果蝇运动追踪到二分图匈牙利算法</h2>
+<h2 data-block-id="b-ch11-4-bipartite-h2">1. 为什么不能按顺序贪心就近配对？果蝇交叉算例</h2>
 <p data-block-id="b-ch11-4-fly-p1">让我们从一个经典的真实科研问题切入——<strong>果蝇运动行为学追踪</strong>：在浅色圆形培养皿中同时放进 $N$ 只果蝇，利用第 10-2.1 节的阈值分割与第 11-1.3 节的连通区域质心提取，我们很容易在第 $t$ 帧测出 $N$ 个果蝇坐标 $\{\mathbf{p}_1^{(t)}, \dots, \mathbf{p}_N^{(t)}\}$，又在下一帧 $t+1$ 测出新的 $N$ 个坐标 $\{\mathbf{q}_1^{(t+1)}, \dots, \mathbf{q}_N^{(t+1)}\}$。难题来了：<strong>所有果蝇的黑点外观几乎一模一样，没法靠 SIFT 纹理区分身份；当两只果蝇擦肩而过时，怎样判断第 $t$ 帧的哪只果蝇变成了第 $t+1$ 帧的哪一个点？</strong></p>
 <p data-block-id="b-ch11-4-fly-greedy">最容易想到的土办法是<strong>“按顺序先到先得”的贪心最近邻</strong>，但看一眼下图 (a) 的 $3$ 只果蝇擦肩交叉算例就会发现它有多脆弱：第 $t$ 帧果蝇 $A_1$ 离下一帧的 $B_2$ 稍近一点（距离 $1.0 \lt 1.4$），如果让 $A_1$ 先挑并抢走 $B_2$，旁边的 $A_2$ 就被迫跨越整个皿面去配遥远的 $B_1$（距离高达 $3.2$，总位移 $1.0 + 3.2 + 1.3 = \mathbf{5.5}$），直接造成两只果蝇的<strong>身份互换错配（ID Switch）</strong>！反观全局统筹配对 $(A_1\!\to\!B_1,\; A_2\!\to\!B_2,\; A_3\!\to\!B_3)$，虽然 $A_1$ 退一步选了距离 $1.4$ 的 $B_1$，却换来三只果蝇总位移骤降到 $1.4 + 1.2 + 1.3 = \mathbf{3.9}$ 的平滑真实轨迹！</p>
 ${cf('b-ch11-4-bipartite-fig','ch11-4-bipartite-hungarian','从果蝇跨帧追踪到二分图全局最优匹配：(a) 两只果蝇接近交叉时，贪心就近抢占导致另一只被迫远距离错配，而全局最小代价和准确还原真实轨迹；(b) 帧间代价矩阵 C 与满足行列和均为 1 的 0-1 分配矩阵 X*；(c) 二分图匈牙利算法求解最小权完美匹配')}
@@ -233,304 +227,147 @@ print(f'匈牙利最优配对: {list(zip(row_ind+1, col_ind+1))}, 总代价 = {o
   }
 })}
 
-<h2 data-block-id="b-ch11-4-ms-steps">2. 免逐帧检测的区域分布目标匹配：直方图反向投影与 MeanShift 追踪</h2>
-<p data-block-id="b-ch11-4-ms-steps-lead">二分图匹配的前提是“每一帧都已经先把目标个体的中心检出来了”。但如果我们要在视频里持续追踪一个<strong>没有现成检测器、且不断发生非刚体形变或运动模糊的单目标</strong>（例如宇航员随身体摆动的胸章、球场上转身奔跑的球员），在每一帧全图穷举滑动搜索框去比对直方图未免太慢。此时，我们在 <a href="#clustering-segmentation">第 10-2.4 节</a> 学过的 <strong>MeanShift（均值漂移）</strong>可以直接用于跨帧目标定位。第 10-2.4 节已经讲清了 MeanShift“向局部窗口样本重心迭代爬山直至登顶密度峰值”的聚类原理；在这里，我们只需专注于<strong>如何把下一帧图像变成一张“目标相似度地形图”，让搜索框顺坡滑进目标新位置</strong>（对照下图 a→b→c 仅需三步）：</p>
+${reviewHeading('b-ch11-4-2-review')}
+${quiz('bipartite-vs-greedy-quiz',H`在多目标一对一全局匹配（例如将两幅画面中检出的 $N$ 个外观相同的果蝇个体一一配对）中，为什么要建模为二分图线性指派问题并用匈牙利算法求解，而不直接按编号顺序采用贪心最近邻配对？`,['因为贪心最近邻无法计算两个二维坐标之间的欧氏距离','因为在两个目标距离靠近或轨迹交叉时，先配对的目标可能抢走另一目标的真实对应点，迫使后者远距离错配引发身份切换；匈牙利算法可在 O(N³) 时间内求出一对一约束下全局总代价最小的精确最优解','因为匈牙利算法不需要任何代价矩阵就能随机生成配对关系'],1,H`贪心局部最优不等于全局最优：当两目标擦肩而过时，“先下手为强”的局部最小距离往往导致后续目标无路可走而发生连锁错配；二分图匈牙利算法在满足行和=1、列和=1 的一对一约束下严格最小化全局总匹配代价 $\sum_{i,j} C_{ij} X_{ij}$。`)}
+`));
 
-<figure data-block-id="b-ch11-4-ms-fig" class="reading-figure"><img data-asset="ch11-4-meanshift-tracking" alt="基于颜色直方图反向投影的 MeanShift 均值漂移跨帧目标匹配与跟踪"><figcaption>基于区域颜色直方图反向投影的 MeanShift 目标匹配与追踪：(a) 第 t 帧框选目标统计色调-饱和度特征分布；(b) 第 t+1 帧直方图反向投影似然图与从旧中心出发 7 步爬上密度峰值的轨迹；(c) 收敛锁定新位置（底图源自 <a href="https://commons.wikimedia.org/wiki/File:Eileen_Collins_-_GPN-2000-001177.jpg" target="_blank" rel="noopener">Wikimedia Commons / NASA 公有领域宇航员 Eileen Collins 实拍影像</a>）</figcaption></figure>
+cp('11-4','3','ransac-fitting','含外点鲁棒模型拟合：RANSAC','离群外点对最小二乘的破坏 · 随机最小样本提案与内点投票 · 理论最少抽样次数推导',reading(H`
+<p data-block-id="b-ch11-4-ransac-hook">经过 <a href="#descriptor-matching">11-4.1 节</a>的双向交叉验证和 Lowe 比率检验后，大多数模棱两可的错配已被淘汰，但局部小窗口纹理总有偶发撞衫的时候——留下来的匹配点集里往往仍混杂着 $10\% \sim 50\%$ 空间位置完全错误的<strong>离群外点（Outliers）</strong>。如果我们接下来要利用这批点对去拟合一个全局几何模型（例如二维直线，或第 12 章用于全景拼接的平面透视变换），怎样才能不被这些“害群之马”带偏？</p>
 
-<ol data-block-id="b-ch11-4-ms-ol">
-  <li><strong>建立目标框颜色特征模板</strong>：在初始第 $t$ 帧框选目标窗口（上图 a 青框），转到对阴影明暗变化不敏感的 <strong>HSV 颜色空间</strong>，统计目标框在色调（Hue，或 Hue–Saturation 二维）上的归一化直方图 $\{q_u\}_{u=1..B}$（除以背景同颜色占比还能进一步抑制大面积同色背景干扰）。</li>
-  <li><strong>下一帧直方图反向投影（Histogram Backprojection）——生成相似度密度地图</strong>：进入第 $t+1$ 帧，对每个像素坐标 $\mathbf{x}_i = (x_i, y_i)$，查出它当前颜色落在第几个直方图柱 $u(\mathbf{x}_i)$，直接将该像素灰度赋值为目标模板中这一柱的似然权重 $w_i = q_{u(\mathbf{x}_i)}$（或 Bhattacharyya 导出的比值权重 $\sqrt{q_u / p_u}$）。这张越亮代表“越像目标颜色”的权重图就是<strong>反向投影图</strong>（上图 b 热力图）。</li>
-  <li><strong>从旧框中心出发迭代加权质心直至收敛</strong>：因为相邻两帧间隔仅几十分之一秒，第 $t$ 帧的旧窗口 $N(\mathbf{x})$ 仍能盖住第 $t+1$ 帧目标亮斑的一角。直接以反向投影权重 $w_i$ 计算窗口内亮斑的<strong>加权质心 $\mathbf{m}(\mathbf{x})$</strong> 与均值漂移向量 $\Delta\mathbf{x}$：
-  ${formula('b-ch11-4-meanshift-eq',H`\mathbf{m}(\mathbf{x}) = \frac{\sum_{\mathbf{x}_i \in N(\mathbf{x})} K(\mathbf{x}_i - \mathbf{x})\,w_i\,\mathbf{x}_i}{\sum_{\mathbf{x}_i \in N(\mathbf{x})} K(\mathbf{x}_i - \mathbf{x})\,w_i},\qquad \Delta\mathbf{x} = \mathbf{m}(\mathbf{x}) - \mathbf{x}`)}
-  令搜索框中心跳向加权质心 $\mathbf{x} \leftarrow \mathbf{m}(\mathbf{x})$，通常仅需迭代 $4 \sim 8$ 步满足 $\|\Delta\mathbf{x}\| \lt \varepsilon$ 即可稳稳爬上目标新中心（上图 c 橙框），完全免除了全图暴力滑窗！</li>
+<h2 data-block-id="b-ch11-4-ols-trap">1. 普通最小二乘法（OLS）的外点脆弱性</h2>
+<p data-block-id="b-ch11-4-ols-p1">不妨以大家最熟悉的<strong>二维直线拟合 $y = ax + b$</strong> 为例：经典的<strong>普通最小二乘法（Ordinary Least Squares, OLS）</strong>通过最小化所有样本点的<strong>平方残差之和</strong> $\sum_{i=1}^{M} (y_i - a x_i - b)^2$ 来求解参数。当误差仅来源于围绕真实直线的零均值微弱高斯噪声（即全体点都是<strong>内点 Inliers</strong>）时，最小二乘是统计最优的无偏估计；然而一旦数据中混入哪怕一两颗偏离主线很远的<strong>强离群外点</strong>，残差一经<strong>平方</strong>放大就会产生几十乃至上百倍的惩罚项——为了迁就这颗错得离谱的外点，OLS 会把整条拟合直线硬生生拽歪！</p>
+
+<h2 data-block-id="b-ch11-4-ransac-steps-h2">2. RANSAC：“极少样本提案、全体数据投票”的鲁棒拟合框架</h2>
+<p data-block-id="b-ch11-4-ransac-intro">1981 年 Fischler 与 Bolles 提出的<strong>随机抽样一致算法（RANSAC, RANdom SAmple Consensus）</strong>彻底颠覆了“一上来就把所有点混进一锅炖”的思路，改用<strong>“少数点提案、全体点投票”</strong>的四步迭代机制揪出外点：</p>
+<ol data-block-id="b-ch11-4-ransac-ol">
+  <li><strong>随机抽取最小样本子集</strong>：从全体 $M$ 个观测点中随机均匀抽取唯一确定该几何模型所需的<strong>最少样本个数 $k$</strong>（例如确定一条二维直线只需 $k = 2$ 个点；确定一个圆只需 $k = 3$ 个不共线点；第 12 章确定两个平面间的透视单应矩阵只需 $k = 4$ 对匹配点）；</li>
+  <li><strong>拟合候选模型</strong>：仅由这 $k$ 个种子点精确解出一条候选模型参数；</li>
+  <li><strong>容差带内点投票（Consensus Voting）</strong>：用全体 $M$ 个点检验该候选模型——凡是到模型几何距离不超过预设容差门限 $\delta$ 的点，都判定为支持该模型的<strong>一致内点（Inliers）</strong>并投出一票赞成，记录本轮得票总数（内点集大小）；</li>
+  <li><strong>循环择优与纯净内点精修</strong>：重复上述随机抽样 $N$ 轮，保留历史<strong>得票最高</strong>的冠军模型及其对应的最大内点集合，最后剔除所有外点、仅在该纯净内点集合上执行一次最小二乘重拟合以消除微弱高斯抖动。</li>
 </ol>
-<p data-block-id="b-ch11-4-camshift-note"><strong>自适应尺度延拓（CamShift）与局限</strong>：为解决目标靠近镜头时固定搜索框框不住的问题，Bradski（1998）提出的 <strong>CamShift</strong> 在每帧 MeanShift 收敛后，顺带计算窗口内反向投影亮斑的<strong>零阶矩（估算面积）与二阶中心矩（估算等效椭圆长短轴与方向角）</strong>动态调整跟踪框尺寸与倾角。不过，无论是二分图位置就近分配还是 MeanShift 局部窗口爬山，一旦遇到<strong>目标高速位移超出窗口重叠范围</strong>或<strong>经过障碍物背后完全被遮挡几帧</strong>，仅靠当前帧观测就会瞬间迷失方向——这正是下一节引入<strong>卡尔曼滤波与粒子滤波</strong>运动状态估计的根本动力！</p>
+<p data-block-id="b-ch11-4-ransac-reason">它的物理直觉非常痛快：<strong>正确的内点彼此遵循同一个真实几何规律，一旦某轮运气好抽到的 $k$ 个种子全是内点，全场的其余内点都会蜂拥而至给它投票；而错误的离群外点各自天马行空、互不买账，一旦种子里混进一颗外点，算出的歪斜模型根本得不到几个点的附和，当场就会在票选里落败！</strong>在下方实验中点击画布添加远端离群点，直观对比普通最小二乘直线的倾斜失真与 RANSAC 逐轮随机抽样投票的过程：</p>
+${lab('ransac-line-lab','普通最小二乘（OLS）与 RANSAC 随机抽样投票拟合对比','点击画布任意空白处可亲手添加离群外点观察红色 OLS 直线的偏移；点击“随机抽样 1 次”或“连抽 15 次”，观察本轮随机抽出的 2 颗种子点、±δ 容差带内点投票及绿色冠军模型锁定过程。')}
 
-${codeExample('b-ch11-4-meanshift-code', {
-  title: '颜色直方图反向投影与 MeanShift 加权质心迭代匹配核心实现',
+<h2 data-block-id="b-ch11-4-ransac-math-h2">3. 究竟要随机抽多少次才放心？理论抽样轮数公式</h2>
+<p data-block-id="b-ch11-4-ransac-math-p1">初学者难免担心：如果数据里有一半都是错配外点，全靠随机盲抽，会不会抽几万次都撞不上一次“全内点种子”？用初等概率算一笔账就能打消顾虑。设数据集中<strong>外点所占比例为 $\varepsilon \in [0, 1)$</strong>（则内点比例为 $1 - \varepsilon$），每轮确定模型最少抽取 $k$ 个点：</p>
+<ul data-block-id="b-ch11-4-ransac-prob">
+  <li>单轮抽出的 $k$ 个点<strong>全部都是纯净内点</strong>的概率为 $(1 - \varepsilon)^k$；</li>
+  <li>相应地，单轮抽样<strong>失败</strong>（至少混入 1 颗外点）的概率为 $1 - (1 - \varepsilon)^k$；</li>
+  <li>独立重复抽样 $N$ 轮，<strong>连续 $N$ 轮全都失败</strong>的概率为 $\bigl[1 - (1 - \varepsilon)^k\bigr]^N$。</li>
+</ul>
+<p data-block-id="b-ch11-4-ransac-math-p2">如果我们要求“在 $N$ 轮抽样中<strong>至少有 1 轮成功抽到全内点子集</strong>”的置信概率不低于 $p$（工程通常取 $p = 0.99$，即 $99\%$ 把握），两边取自然对数（注意 $\ln(1 - (1-\varepsilon)^k) < 0$，除过去时不等号方向翻转）即得著名的 <strong>RANSAC 最少迭代次数公式</strong>：</p>
+${formula('b-ch11-4-ransac-n-eq',H`1 - \bigl[1 - (1 - \varepsilon)^k\bigr]^N \ge p \quad\Longrightarrow\quad N \ge \frac{\ln(1 - p)}{\ln\bigl[1 - (1 - \varepsilon)^k\bigr]}`)}
+<p data-block-id="b-ch11-4-ransac-tbl-lead">下表列出了在置信度 $p = 99\%$ 下，不同几何模型的最小样本数 $k$ 在不同外点比例 $\varepsilon$ 下所需的抽样轮数 $N$：可以看到，即便整整一半数据都是错配外点（$\varepsilon = 50\%$），拟合一条直线（$k=2$）仅需抽 <strong>$17$ 次</strong>，拟合第 12 章全景拼接的平面单应矩阵（$k=4$）也仅需抽 <strong>$72$ 次</strong>（耗时不足 1 毫秒）！这也揭示了为什么第 1步<strong>绝不能贪多每次抽 10 个点去算候选模型</strong>——$k$ 每增大一点，全内点命中率 $(1-\varepsilon)^k$ 就会按指数级衰减，所需轮数 $N$ 随之急剧暴增。</p>
+${table('b-ch11-4-ransac-tbl', ['几何模型与应用场景', '最小样本数 k', 'ε = 20% 时轮数 N', 'ε = 50% 时轮数 N', 'ε = 70% 时轮数 N'], [
+  ['<strong>二维直线拟合</strong>（边缘线段提取）', '$k = 2$', '$5$ 次', '$17$ 次', '$49$ 次'],
+  ['<strong>二维仿射变换</strong>（刚体/平面近似配准）', '$k = 3$', '$7$ 次', '$35$ 次', '$169$ 次'],
+  ['<strong>平面透视单应矩阵 H</strong>（全景图像拼接）', '$k = 4$', '$9$ 次', '$72$ 次', '$566$ 次'],
+  ['<strong>双视图基础矩阵 F</strong>（立体视觉八点法）', '$k = 8$', '$26$ 次', '$1\,177$ 次', '$70\,188$ 次']
+])}
+${codeExample('b-ch11-4-ransac-code', {
+  title: '含强离群外点的 RANSAC 鲁棒直线拟合与普通最小二乘法对比',
   matlab: {
-    filename: 'meanshift_backproj_demo.m',
-    env: '需要 MATLAB Image Processing Toolbox（Computer Vision Toolbox 另提供封装好的 vision.HistogramBasedTracker）。',
-    key: H`% 1. 统计第 t 帧目标框 Hue 色调归一化直方图 q (16 柱)，反向投影到第 t+1 帧得权重图 W
-q = histcounts(H1_roi, linspace(0, 1, 17), 'Normalization', 'probability');
-bin2 = min(16, floor(H2 * 16) + 1);
-W = q(bin2) .* (S2 > 0.2);                        % 反向投影似然权重图
-% 2. 在搜索窗内反复计算加权质心 (sum(x.*w)/sum(w), sum(y.*w)/sum(w)) 并移动窗口中心`,
-    full: H`clear; clc; close all;
-% 合成两帧带纹理背景的彩色目标平移序列（也可替换为视频前后两帧）
-[X, Y] = meshgrid(1:200, 1:160);
-bg = uint8(60 + 25 * sin(X/9) .* cos(Y/9));
-F1 = cat(3, bg, bg, bg); F2 = F1;
-% 第 t 帧目标中心在 (75, 70)，第 t+1 帧移动至 (102, 88)
-m1 = hypot(X - 75, Y - 70) <= 18;
-m2 = hypot(X - 102, Y - 88) <= 18;
-F1 = imoverlay_rgb(F1, m1, [230, 85, 45]);
-F2 = imoverlay_rgb(F2, m2, [230, 85, 45]);
-
-hsv1 = rgb2hsv(F1); hsv2 = rgb2hsv(F2);
-H1 = hsv1(:,:,1); S1 = hsv1(:,:,2);
-H2 = hsv2(:,:,1); S2 = hsv2(:,:,2);
-
-% 提取初始框 [52..98, 47..93] 的 16 柱色调模板并向第 2 帧反向投影
-roiH = H1(47:93, 52:98); roiS = S1(47:93, 52:98);
-edges = linspace(0, 1, 17);
-q = histcounts(roiH(roiS > 0.25), edges, 'Normalization', 'probability');
-bin2 = min(16, floor(H2 * 16) + 1);
-W = q(bin2) .* (S2 > 0.25);
-
-% MeanShift 迭代爬山（搜索半宽 r = 32）
-cx = 75; cy = 70; r = 32;
-traj = [cx, cy];
-for it = 1:15
-    x0 = max(1, round(cx-r)); x1 = min(200, round(cx+r));
-    y0 = max(1, round(cy-r)); y1 = min(160, round(cy+r));
-    [xw, yw] = meshgrid(x0:x1, y0:y1);
-    w = W(y0:y1, x0:x1);
-    nx = sum(xw(:) .* w(:)) / (sum(w(:)) + eps);
-    ny = sum(yw(:) .* w(:)) / (sum(w(:)) + eps);
-    traj(end+1, :) = [nx, ny]; %#ok<SAGROW>
-    if hypot(nx - cx, ny - cy) < 0.2, break; end
-    cx = nx; cy = ny;
+    filename: 'ransac_vs_ols_line.m',
+    env: '纯基础 MATLAB 即可直接运行（Computer Vision Toolbox 另内置 fitPolynomialRANSAC 与 estgeotform2d）。',
+    key: H`N = ceil(log(1 - 0.99) / log(1 - (1 - eps_out)^2)); % 99% 置信度理论抽样轮数 (直线 k=2)
+for t = 1:N
+    idx = randperm(M, 2);                           % 1. 随机抽取 k=2 个最小样本点
+    n_vec = [-(Y(idx(2))-Y(idx(1))); X(idx(2))-X(idx(1))]; n_vec = n_vec / norm(n_vec);
+    inliers = abs((X - X(idx(1)))*n_vec(1) + (Y - Y(idx(1)))*n_vec(2)) < delta; % 2. 容差投票
+    if sum(inliers) > bestCount, bestCount = sum(inliers); bestMask = inliers; end
 end
-fprintf('MeanShift 经 %d 步收敛至 (%.1f, %.1f) [真值 (102, 88)]\\n', size(traj,1)-1, cx, cy);
+p_ransac = polyfit(X(bestMask), Y(bestMask), 1);    % 3. 仅在冠军内点集上做最小二乘精修`,
+    full: H`clear; clc; close all;
+rng(42);
+% 构造 60 个真实直线 y = 0.6x + 1.5 的带噪内点 + 35 个强离群外点 (外点率约 37%)
+x_in = linspace(0, 10, 60)';
+y_in = 0.6 * x_in + 1.5 + 0.18 * randn(60, 1);
+x_out = 10 * rand(35, 1);
+y_out = -3 + 12 * rand(35, 1);
+X = [x_in; x_out]; Y = [y_in; y_out];
+M = numel(X);
 
-function out = imoverlay_rgb(im, mask, col)
-    out = im;
-    for c = 1:3
-        ch = out(:,:,c); ch(mask) = col(c); out(:,:,c) = ch;
+% 1. 普通最小二乘法 (OLS)：直接对全部点拟合，被离群点严重拽偏
+p_ols = polyfit(X, Y, 1);
+
+% 2. RANSAC 随机抽样一致拟合
+delta = 0.40; p_conf = 0.99; eps_est = 0.45;
+N = ceil(log(1 - p_conf) / log(1 - (1 - eps_est)^2));
+bestCount = 0; bestMask = false(M, 1);
+for t = 1:N
+    idx = randperm(M, 2);
+    dx = X(idx(2)) - X(idx(1)); dy = Y(idx(2)) - Y(idx(1));
+    L = hypot(dx, dy); if L < 1e-6, continue; end
+    dist = abs(-dy * (X - X(idx(1))) + dx * (Y - Y(idx(1)))) / L;
+    inliers = dist <= delta;
+    if sum(inliers) > bestCount
+        bestCount = sum(inliers); bestMask = inliers;
     end
-end`
+end
+p_ransac = polyfit(X(bestMask), Y(bestMask), 1);
+
+xx = linspace(0, 10, 100);
+figure('Color', 'w'); hold on; grid on;
+plot(X(~bestMask), Y(~bestMask), 'rx', 'MarkerSize', 7, 'DisplayName', '判定的外点');
+plot(X(bestMask),  Y(bestMask),  'bo', 'MarkerSize', 5, 'DisplayName', 'RANSAC 一致内点');
+plot(xx, polyval(p_ols, xx),    'r--', 'LineWidth', 1.8, 'DisplayName', '普通最小二乘 (OLS)');
+plot(xx, polyval(p_ransac, xx), 'g-',  'LineWidth', 2.4, 'DisplayName', sprintf('RANSAC (%d 轮抽样)', N));
+legend('Location', 'northwest'); title('含强外点下的 OLS 与 RANSAC 直线拟合对比');`
   },
   python: {
-    filename: 'meanshift_backproj_demo.py',
-    env: '依赖 numpy, scikit-image, matplotlib（若安装 opencv-python 亦可直接调用 cv2.calcBackProject 与 cv2.meanShift）：pip install numpy scikit-image matplotlib',
-    key: H`# 1. 直方图反向投影：按目标框颜色直方图 q_hist 查表生成下一帧似然权重图 backproj
-backproj = q_hist[hue_bin_next] * (sat_next > 0.2)
-# 2. MeanShift 局部窗口加权质心迭代更新（免全图穷举滑窗）
-for _ in range(10):
-    in_win = (np.abs(xx - cx) <= R) & (np.abs(yy - cy) <= R)
-    w = backproj[in_win]
-    cx, cy = np.sum(xx[in_win] * w) / w.sum(), np.sum(yy[in_win] * w) / w.sum()`,
+    filename: 'ransac_vs_ols_line.py',
+    env: '依赖 numpy, matplotlib（scikit-image 亦内置 skimage.measure.ransac）：pip install numpy matplotlib',
+    key: H`N = int(np.ceil(np.log(1 - 0.99) / np.log(1 - (1 - eps_out)**2))) # 99% 置信度所需轮数
+for _ in range(N):
+    p1, p2 = pts[rng.choice(len(pts), size=2, replace=False)]     # 1. 随机抽 k=2 个种子点
+    normal = np.array([-(p2[1]-p1[1]), p2[0]-p1[0]]); normal /= np.linalg.norm(normal) + 1e-12
+    inliers = np.abs((pts - p1) @ normal) <= delta                # 2. 全体样本容差带投票
+    if inliers.sum() > best_inliers.sum(): best_inliers = inliers
+slope, intercept = np.polyfit(pts[best_inliers, 0], pts[best_inliers, 1], 1) # 3. 纯净内点重拟合`,
     full: H`import numpy as np
-from skimage import data, color
 import matplotlib.pyplot as plt
-from matplotlib.patches import Rectangle
 
 plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
 plt.rcParams['axes.unicode_minus'] = False
 
-astro = data.astronaut()
-# 取前后平移的两帧局部视野（胸前蓝色徽章在帧间向右下移动约 (+30, +24) 像素）
-F1 = astro[302:467, 248:443]
-F2 = astro[278:443, 218:413]
+rng = np.random.default_rng(42)
+x_in = np.linspace(0, 10, 60)
+y_in = 0.6 * x_in + 1.5 + rng.normal(0, 0.18, 60)
+x_out = rng.uniform(0, 10, 35)
+y_out = rng.uniform(-3, 9, 35)
+pts = np.column_stack([np.concatenate([x_in, x_out]), np.concatenate([y_in, y_out])])
 
-hsv1, hsv2 = color.rgb2hsv(F1), color.rgb2hsv(F2)
-cx, cy, hw, hh = 68.0, 64.0, 24, 24                # 第 t 帧初始目标框中心与半宽高
+# 1. 普通最小二乘法 (OLS)
+a_ols, b_ols = np.polyfit(pts[:, 0], pts[:, 1], 1)
 
-# 用前景/背景颜色比值构建 16×16 (Hue, Sat) 反向投影查找表
-hb1 = np.clip((hsv1[:, :, 0] * 16).astype(int), 0, 15)
-sb1 = np.clip((hsv1[:, :, 1] * 16).astype(int), 0, 15)
-bg_h = np.ones((16, 16)) * 2.0
-np.add.at(bg_h, (hb1, sb1), 1.0)
+# 2. RANSAC 鲁棒拟合
+delta, p_conf, eps_est = 0.40, 0.99, 0.45
+N = int(np.ceil(np.log(1 - p_conf) / np.log(1 - (1 - eps_est) ** 2)))
+best_inliers = np.zeros(len(pts), dtype=bool)
+for _ in range(N):
+    p1, p2 = pts[rng.choice(len(pts), size=2, replace=False)]
+    v = p2 - p1
+    L = np.linalg.norm(v)
+    if L < 1e-6:
+        continue
+    normal = np.array([-v[1], v[0]]) / L
+    inliers = np.abs((pts - p1) @ normal) <= delta
+    if inliers.sum() > best_inliers.sum():
+        best_inliers = inliers
 
-fg_h = np.zeros((16, 16))
-y0, y1, x0, x1 = int(cy - hh), int(cy + hh), int(cx - hw), int(cx + hw)
-np.add.at(fg_h, (hb1[y0:y1, x0:x1], sb1[y0:y1, x0:x1]), 1.0)
-lut = fg_h / bg_h
-lut /= lut.max() + 1e-8
+a_ran, b_ran = np.polyfit(pts[best_inliers, 0], pts[best_inliers, 1], 1)
+print(f'真实斜率截距: (0.60, 1.50) | OLS: ({a_ols:.2f}, {b_ols:.2f}) | RANSAC ({N}轮): ({a_ran:.2f}, {b_ran:.2f})')
 
-hb2 = np.clip((hsv2[:, :, 0] * 16).astype(int), 0, 15)
-sb2 = np.clip((hsv2[:, :, 1] * 16).astype(int), 0, 15)
-backproj = lut[hb2, sb2] * (hsv2[:, :, 1] > 0.18)
-
-# MeanShift 加权质心迭代
-yy, xx = np.mgrid[0:F2.shape[0], 0:F2.shape[1]]
-R = 40
-traj = [(cx, cy)]
-for _ in range(12):
-    m = (np.abs(xx - cx) <= R) & (np.abs(yy - cy) <= R)
-    w = backproj[m]
-    nx, ny = float((xx[m] * w).sum() / w.sum()), float((yy[m] * w).sum() / w.sum())
-    traj.append((nx, ny))
-    if np.hypot(nx - cx, ny - cy) < 0.4:
-        cx, cy = nx, ny
-        break
-    cx, cy = nx, ny
-
-print(f'迭代 {len(traj)-1} 步收敛: {traj[0]} -> ({cx:.1f}, {cy:.1f})')
-fig, axes = plt.subplots(1, 2, figsize=(8.2, 3.6))
-axes[0].imshow(backproj, cmap='hot')
-axes[0].plot([p[0] for p in traj], [p[1] for p in traj], 'c-o', ms=4)
-axes[0].set_title('反向投影图与质心爬山轨迹'); axes[0].axis('off')
-axes[1].imshow(F2)
-axes[1].add_patch(Rectangle((cx - hw, cy - hh), 2*hw, 2*hh, fill=False, ec='#ff7b47', lw=2.3))
-axes[1].set_title('MeanShift 收敛新目标框'); axes[1].axis('off')
+xx = np.linspace(0, 10, 100)
+plt.figure(figsize=(8.0, 4.4))
+plt.scatter(pts[~best_inliers, 0], pts[~best_inliers, 1], c='#dc2626', marker='x', label='剔除的离群外点')
+plt.scatter(pts[best_inliers, 0],  pts[best_inliers, 1],  c='#2563eb', s=22, label='RANSAC 一致内点')
+plt.plot(xx, a_ols * xx + b_ols, 'r--', lw=1.8, label='普通最小二乘法 (OLS)')
+plt.plot(xx, a_ran * xx + b_ran, '#16a34a', lw=2.4, label=f'RANSAC 拟合 (N={N} 轮)')
+plt.legend(); plt.grid(alpha=0.3); plt.title('含强外点下的 OLS 与 RANSAC 直线拟合对比')
 plt.tight_layout(); plt.show()`
   }
 })}
-${reviewHeading('b-ch11-4-2-review')}
-${quiz('bipartite-vs-greedy-quiz',H`在多目标跨帧运动追踪（例如培养皿中 $N$ 只外观相同的果蝇追踪）中，为什么要将两帧检测点之间的关联建模为二分图线性指派问题并用匈牙利算法求解，而不直接按编号顺序采用贪心最近邻配对？`,['因为贪心最近邻无法计算两个二维坐标之间的欧氏距离','因为在两只目标轨迹靠近或交叉时，先配对的目标可能抢走另一目标的真实对应点，迫使后者远距离错配引发身份切换；匈牙利算法可在 O(N³) 时间内求出一对一约束下全局总代价最小的精确最优解','因为匈牙利算法不需要任何帧间距离矩阵就能随机生成运动轨迹'],1,H`贪心局部最优不等于全局最优：当两目标擦肩而过时，“先下手为强”的局部最小距离往往导致后续目标无路可走而发生连锁错配；二分图匈牙利算法在满足行和=1、列和=1 的一对一约束下严格最小化全局总匹配代价 $\sum_{i,j} C_{ij} X_{ij}$。`)}
-${quiz('meanshift-principle-quiz',H`在基于颜色直方图反向投影的 MeanShift 视频目标跟踪中，当进入下一帧图像后，MeanShift 是通过什么方式把搜索框移动到目标新位置的？`,['在当前搜索框内以反向投影似然值为权重计算加权质心，将窗口中心反复漂移至该加权质心直至收敛','在整幅新图像的所有像素坐标上逐一滑动窗口，穷举比较直方图欧氏距离最小值','在窗口内检测 SIFT 角点并求解两帧之间的透视单应矩阵 H'],0,H`MeanShift 跟踪的核心优势正是<strong>免除全图暴力滑窗搜索</strong>：利用直方图反向投影得到每个像素属于目标颜色的权重 $w_i$ 后，每次仅在当前局部窗口内计算一阶加权质心并将中心移过去，沿着局部相似度密度梯度在数步之内爬上目标新中心。`)}
-`));
-
-cp('11-4','3','motion-filtering-tracking','运动状态估计与滤波追踪：卡尔曼滤波与粒子滤波 *','线性高斯状态预测与方差融合 · 卡尔曼增益与遮挡滑行 · DeepSORT 追踪闭环 · 非线性多峰粒子滤波',reading(H`
-<p data-block-id="b-ch11-4-3-hook">无论上一节是用二分图匹配前后帧的检测点，还是用 MeanShift 在局部窗口爬山，它们都只盯着“上一帧停在哪儿、这一帧观测在哪儿”，完全没有利用物体运动的<strong>物理惯性（速度与方向）</strong>。试想：画面里一辆汽车匀速向右行驶，途中被路边的广告牌或迎面错车的卡车完全挡住了 $3$ 帧——人眼绝不会跟丢，因为我们脑海里会自动估算“按刚才的车速，过 $3$ 帧它应该从广告牌右边露头了”！把<strong>“物理运动规律的先验预测”</strong>与<strong>“带有噪声甚至偶尔缺失的视觉观测”</strong>在概率框架下动态融合起来，正是本节两座里程碑算法——<strong>卡尔曼滤波（Kalman Filter）</strong>与<strong>粒子滤波（Particle Filter）</strong>的拿手好戏。</p>
-
-<h2 data-block-id="b-ch11-4-kf-h2">1. 卡尔曼滤波（Kalman Filter）：按不确定度方差最优折中的“预测—更新”闭环</h2>
-<p data-block-id="b-ch11-4-kf-p1">1960 年鲁道夫·卡尔曼（Rudolf Kálmán）提出的<strong>卡尔曼滤波</strong>曾护送阿波罗飞船精准登月，如今更是每一套自动驾驶与多目标跟踪系统的标配。很多初学者一看见卡尔曼滤波的五个矩阵公式就发怵，其实脱掉矩阵外壳，它的核心思想朴实得一句话就能讲透：<strong>给运动目标建立一个包含“位置 + 速度”的状态向量 $\mathbf{x}_t = [x_t,\, y_t,\, v_x,\, v_y]^T$（连同衡量当前有多没把握的协方差矩阵 $P_t$），在每一帧重复跳一支“先按惯性猜一步、再拿观测拉一把”的双人舞</strong>：</p>
-<ol data-block-id="b-ch11-4-kf-steps">
-  <li><strong>预测步（Predict，只靠物理惯性往前推）</strong>：根据上一帧的状态估计 $\mathbf{x}_{t-1}$，按匀速（或匀加速）运动矩阵 $F$ 推算这一帧目标<em>应该</em>出现在哪里；因为运动过程本身可能有突发加减速扰动（过程噪声协方差 $Q$），预测完后不确定度椭圆 $P_{t|t-1}$ 会稍微变大一圈：
-  ${formula('b-ch11-4-kf-pred',H`\hat{\mathbf{x}}_{t|t-1} = F\,\mathbf{x}_{t-1},\qquad P_{t|t-1} = F\,P_{t-1}\,F^T + Q`)}
-  <strong>遇到遮挡怎么办？</strong>如果第 $t$ 帧目标恰好钻进了遮挡物背后、检测器没找到观测值 $\mathbf{z}_t$，算法只需<strong>跳过后面的更新步，直接把惯性预测 $\hat{\mathbf{x}}_{t|t-1}$ 当作当前帧位置</strong>继续往前滑行（见下图 a 灰色遮挡区），等目标一露头立刻无缝重新接上！</li>
-  <li><strong>更新步（Update，按方差权重融合视觉检测 $\mathbf{z}_t$）</strong>：当检测器测出当前帧目标坐标 $\mathbf{z}_t$（带观测噪声协方差 $R$，观测矩阵 $H$ 从四维状态里取出二维位置 $H\mathbf{x} = [x, y]^T$）时，算出核心桥梁——<strong>卡尔曼增益（Kalman Gain）$K_t$</strong>，对预测值做加权纠偏并收紧不确定度椭圆：
-  ${formula('b-ch11-4-kf-upd',H`K_t = P_{t|t-1}H^T\bigl(H P_{t|t-1} H^T + R\bigr)^{-1},\qquad \mathbf{x}_t = \hat{\mathbf{x}}_{t|t-1} + K_t\bigl(\mathbf{z}_t - H\hat{\mathbf{x}}_{t|t-1}\bigr),\qquad P_t = (I - K_t H)P_{t|t-1}`)}</li>
-</ol>
-<p data-block-id="b-ch11-4-kf-1d">先别被矩阵求逆吓住！退回一维标量位置（$H=1$，设惯性预测方差为 $\sigma_{\mathrm{pred}}^2$、检测器测量方差为 $\sigma_{\mathrm{obs}}^2$），卡尔曼增益瞬间化简成连小学生都能看懂的<strong>方差反比权重</strong>：</p>
-${formula('b-ch11-4-kf-scalar',H`K_t = \frac{\sigma_{\mathrm{pred}}^2}{\sigma_{\mathrm{pred}}^2 + \sigma_{\mathrm{obs}}^2} \in (0, 1),\qquad x_t = (1 - K_t)\,\hat{x}_{\mathrm{pred}} + K_t\,z_t`)}
-<p data-block-id="b-ch11-4-kf-deepsort">看清这个分式就彻底懂了卡尔曼滤波的灵魂：① 如果这帧图像模糊、检测器抖动极大（$\sigma_{\mathrm{obs}}^2 \gg \sigma_{\mathrm{pred}}^2$），则 $K_t \to 0$，滤波器<strong>更相信物理惯性预测</strong>，自动滤除观测毛刺；② 如果目标刚从遮挡区出来、预测积攒的不确定度很大（$\sigma_{\mathrm{pred}}^2 \gg \sigma_{\mathrm{obs}}^2$），则 $K_t \to 1$，滤波器<strong>迅速倒向新测到的视觉位置</strong>！更妙的是，在线性高斯假设下，融合后的新方差 $\sigma_t^2 = \frac{\sigma_{\mathrm{pred}}^2 \sigma_{\mathrm{obs}}^2}{\sigma_{\mathrm{pred}}^2 + \sigma_{\mathrm{obs}}^2}$ <strong>严格小于单独预测或单独观测中的任何一个</strong>！现代工业界最主流的多目标跟踪框架 <strong>SORT 与 DeepSORT</strong>（Wojke 等，2017），正是将本节的<strong>卡尔曼滤波预测框</strong>与上一节的<strong>匈牙利二分图匹配</strong>珠联璧合：每帧先用卡尔曼滤波预测所有在追轨迹的新位置，综合预测位置马氏距离与深度外观特征距离构建代价矩阵 $C_{ij}$，经匈牙利算法一对一配对成功后，再用配上的检测框执行卡尔曼更新！</p>
-
-${cf('b-ch11-4-kf-pf-fig','ch11-4-kalman-particle','卡尔曼滤波与粒子滤波运动追踪对比：(a) 卡尔曼滤波融合速度惯性预测与带噪检测，在连续 3 帧遮挡期平稳预测滑行并重新捕获目标；(b) 粒子滤波通过“随机传播 → 观测似然赋权（可同时保留两个候选峰）→ 优胜劣汰重采样”应对非线性机动与相似物干扰')}
-
-<h2 data-block-id="b-ch11-4-pf-h2">2. 粒子滤波（Particle Filter）：用蒙特卡洛“粒子群”化解非线性与多峰歧义</h2>
-<p data-block-id="b-ch11-4-pf-p1">卡尔曼滤波虽然又快又准，却建立在两条硬性前提之上：<strong>运动与观测模型必须是线性的</strong>，且所有不确定度都服从<strong>单峰高斯分布</strong>（只能画出一个中心椭圆）。然而在真实视觉追踪中，飞舞的蝴蝶或急转弯的球员随时发生剧烈非线性机动；更棘手的是，当目标经过一个颜色外观极其相似的干扰物（或半透明树枝）附近时，“目标此刻究竟在左边这一团还是右边那一团”的真实概率分布会裂变成<strong>两个山峰（双峰非高斯分布）</strong>——如果强行用一个单峰高斯均值去代表它，均值恰恰会落在两个山峰中间空无一物的死地上导致跟丢！</p>
-<p data-block-id="b-ch11-4-pf-p2">Isard 与 Blake（1998）引入计算机视觉的<strong>粒子滤波（Particle Filter，又称序贯蒙特卡洛方法 / Condensation 算法）</strong>给出了极具想象力的解法：<strong>既然单峰高斯公式写不出奇形怪状的概率分布，干脆不要解析公式了——直接在画面上撒出几百个带权重的随机候选框（称为“粒子” $\{(\mathbf{x}_t^{(i)}, w_t^{(i)})\}_{i=1}^{N_p}$），用粒子密集的地方代表高概率、稀疏的地方代表低概率！</strong>每一帧只需像自然界进化一样循环三步（对照上图 b）：</p>
-<ol data-block-id="b-ch11-4-pf-steps">
-  <li><strong>状态传播（Predict，惯性漂移 + 随机扩散）</strong>：把上一帧的每一个粒子 $\mathbf{x}_{t-1}^{(i)}$ 代入运动模型（可以是任意复杂的非线性方程）往前推一步，并叠加一点随机高斯扰动，让粒子云在预测位置附近撒开一张搜索网；</li>
-  <li><strong>观测似然赋权（Weighting，谁长得像目标谁分高）</strong>：在当前帧图像上逐一检查每个粒子所在的候选框与目标模板有多像（例如直接计算该框 HSV 颜色直方图与目标直方图的 Bhattacharyya 相似度，越像指数得分越高），更新粒子权重 $w_t^{(i)} \propto p(\mathbf{z}_t \mid \mathbf{x}_t^{(i)})$ 并归一化使 $\sum_{i=1}^{N_p} w_t^{(i)} = 1$。注意在上图 b 中间一栏，遇到相似干扰物时粒子云可以<strong>同时在真目标和干扰物上维持两团高权重粒子</strong>，绝不轻易把鸡蛋全押在一个篮子里；</li>
-  <li><strong>重采样（Resampling，“优胜劣汰”防退化）</strong>：如果一直不清理，几帧之后绝大多数背景粒子的权重都会跌到接近 $0$ 白白浪费算力。因此按权重概率 $w_t^{(i)}$ 重新抽取 $N_p$ 个等权新粒子（权重为 $1/N_p$）——<strong>得分高的优质粒子被复制出好几份子代，得分极低的背景粒子直接被淘汰出局</strong>！等下一帧真目标按自身轨迹继续运动、与静止干扰物分道扬镳时，停在干扰物上的那一小簇粒子自然失分消亡，粒子群重新稳稳收拢到真目标身上。</li>
-</ol>
-
-${table('b-ch11-4-kf-pf-tbl', ['对比维度', '卡尔曼滤波（Kalman Filter）', '粒子滤波（Particle Filter）'], [
-  ['<strong>状态分布表示</strong>', '参数化<strong>单峰高斯分布</strong>（仅维护均值向量 $\\mathbf{x}_t$ 与协方差矩阵 $P_t$）', '非参数化<strong>蒙特卡洛加权粒子群</strong> $\\{(\\mathbf{x}_t^{(i)}, w_t^{(i)})\\}_{i=1}^{N_p}$，可表达<strong>任意多峰非高斯分布</strong>'],
-  ['<strong>运动与观测模型</strong>', '标准版要求<strong>线性模型 + 高斯白噪声</strong>（温和非线性可用扩展 EKF / 无迹 UKF）', '支持<strong>任意高度非线性动力学与非高斯似然函数</strong>（如直方图相似度）'],
-  ['<strong>单帧计算开销</strong>', '极低（仅 $4\\times 4$ 或 $6\\times 6$ 小矩阵乘法，单帧微秒级，可同时追上百个目标）', '较高（与粒子数 $N_p = 200 \\sim 1000$ 成正比，每个粒子均需评估候选框特征）'],
-  ['<strong>典型视觉场景</strong>', '多目标框实时平滑与遮挡预测（如自动驾驶车辆/行人追踪 SORT、DeepSORT）', '复杂杂波背景、相似物交错遮挡或剧烈机动下的鲁棒单目标追踪']
-])}
-
-${codeExample('b-ch11-4-kf-pf-code', {
-  title: '二维匀速卡尔曼滤波（含遮挡滑行）与蒙特卡洛粒子滤波追踪演示',
-  matlab: {
-    filename: 'kalman_and_particle_demo.m',
-    env: '纯基础 MATLAB 即可直接运行（Computer Vision Toolbox 另提供封装类 vision.KalmanFilter 与 trackingPF）。',
-    key: H`% 卡尔曼滤波每帧两步闭环：1. 惯性预测 x = F*x, P = F*P*F' + Q；2. 若未遮挡则算增益 K 融合观测 z
-x_pred = F * x;  P_pred = F * P * F' + Q;
-if ~isnan(z(1))                              % 若当前帧有检测观测（未被遮挡）
-    K = P_pred * H' / (H * P_pred * H' + R); % 卡尔曼增益
-    x = x_pred + K * (z - H * x_pred);       % 状态纠偏更新
-    P = (eye(4) - K * H) * P_pred;
-end`,
-    full: H`clear; clc; close all;
-rng(7);
-T = 22; dt = 1.0;
-F = [1 0 dt 0; 0 1 0 dt; 0 0 1 0; 0 0 0 1];  % 二维匀速状态转移矩阵 [x; y; vx; vy]
-H = [1 0 0 0; 0 1 0 0];                      % 仅观测二维位置 [x; y]
-Q = diag([0.05, 0.05, 0.04, 0.04]);          % 过程噪声协方差
-R = 1.2^2 * eye(2);                          % 检测器观测噪声协方差
-
-% 生成真实弧线轨迹与带 3 帧遮挡的带噪观测
-t_vec = 1:T;
-gt = [2 + 1.5 * t_vec; 2 + 3.2 * sin(0.16 * t_vec) + 0.35 * t_vec];
-obs = gt + 1.2 * randn(2, T);
-obs(:, 11:13) = NaN;                         % 模拟第 11~13 帧目标被完全遮挡
-
-x = [obs(:,1); 1.5; 0.8]; P = eye(4) * 2;
-est = zeros(2, T);
-for k = 1:T
-    xp = F * x; Pp = F * P * F' + Q;         % 1. 预测步
-    if ~isnan(obs(1, k))                     % 2. 更新步（遮挡帧自动跳过更新，纯靠惯性滑行）
-        K = Pp * H' / (H * Pp * H' + R);
-        x = xp + K * (obs(:, k) - H * xp);
-        P = (eye(4) - K * H) * Pp;
-    else
-        x = xp; P = Pp;
-    end
-    est(:, k) = x(1:2);
-end
-
-figure('Color', 'w'); hold on; grid on;
-plot(gt(1,:),  gt(2,:),  'k--', 'LineWidth', 1.8, 'DisplayName', '真实轨迹');
-plot(obs(1,:), obs(2,:), 'rx',  'MarkerSize', 8, 'LineWidth', 1.5, 'DisplayName', '带噪检测 (11~13帧遮挡缺失)');
-plot(est(1,:), est(2,:), 'b-o', 'LineWidth', 2.0, 'MarkerSize', 4.5, 'DisplayName', '卡尔曼滤波估计轨迹');
-legend('Location', 'northwest'); xlabel('x'); ylabel('y');
-title('二维匀速卡尔曼滤波轨迹平滑与遮挡抗丢演示');`
-  },
-  python: {
-    filename: 'kalman_and_particle_demo.py',
-    env: '依赖 numpy, matplotlib：pip install numpy matplotlib',
-    key: H`# --- 卡尔曼滤波：预测 + 遮挡判断更新 ---
-xp, Pp = F @ x, F @ P @ F.T + Q
-if obs is not None:                                  # 有观测时按卡尔曼增益融合，遮挡时直接取 xp
-    K = Pp @ H.T @ np.linalg.inv(H @ Pp @ H.T + R)
-    x, P = xp + K @ (obs - H @ xp), (np.eye(4) - K @ H) @ Pp
-# --- 粒子滤波：传播 -> 似然赋权 -> 按权重概率重采样 ---
-particles += velocity + rng.normal(0, sigma_mot, particles.shape)
-weights = np.exp(-0.5 * np.sum((particles - obs)**2, axis=1) / sigma_obs**2); weights /= weights.sum()
-particles = particles[rng.choice(Np, size=Np, p=weights)]`,
-    full: H`import numpy as np
-import matplotlib.pyplot as plt
-
-plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
-plt.rcParams['axes.unicode_minus'] = False
-
-rng = np.random.default_rng(7)
-T, dt = 24, 1.0
-t_arr = np.arange(T)
-gt = np.column_stack([2.0 + 1.5 * t_arr, 2.0 + 3.2 * np.sin(0.16 * t_arr) + 0.35 * t_arr])
-obs = gt + rng.normal(0, 1.15, gt.shape)
-occluded = {11, 12, 13}                              # 第 11~13 帧目标被遮挡，无检测框
-
-# 1. 二维匀速卡尔曼滤波 [x, y, vx, vy]
-F = np.array([[1, 0, dt, 0], [0, 1, 0, dt], [0, 0, 1, 0], [0, 0, 0, 1]], float)
-H = np.array([[1, 0, 0, 0], [0, 1, 0, 0]], float)
-Q = np.diag([0.05, 0.05, 0.05, 0.05])
-R = (1.15 ** 2) * np.eye(2)
-x = np.array([obs[0, 0], obs[0, 1], 1.5, 0.8])
-P = np.eye(4) * 2.0
-kf_est = []
-for k in range(T):
-    xp, Pp = F @ x, F @ P @ F.T + Q
-    if k not in occluded:
-        K = Pp @ H.T @ np.linalg.inv(H @ Pp @ H.T + R)
-        x = xp + K @ (obs[k] - H @ xp)
-        P = (np.eye(4) - K @ H) @ Pp
-    else:
-        x, P = xp, Pp                                # 遮挡帧依靠惯性速度状态平滑预测
-    kf_est.append(x[:2].copy())
-kf_est = np.array(kf_est)
-
-# 2. 粒子滤波（Np = 300 个带位置与速度的粒子 [x, y, vx, vy]）
-Np = 300
-particles = np.column_stack([
-    obs[0, 0] + rng.normal(0, 1.0, Np), obs[0, 1] + rng.normal(0, 1.0, Np),
-    1.5 + rng.normal(0, 0.4, Np),       0.8 + rng.normal(0, 0.4, Np),
-])
-pf_est = []
-for k in range(T):
-    if k > 0:
-        particles[:, :2] += particles[:, 2:] * dt + rng.normal(0, 0.35, (Np, 2))
-        particles[:, 2:] += rng.normal(0, 0.18, (Np, 2))
-    if k not in occluded:
-        d2 = np.sum((particles[:, :2] - obs[k]) ** 2, axis=1)
-        w = np.exp(-0.5 * d2 / (1.3 ** 2)) + 1e-12
-        w /= w.sum()
-        pf_est.append(np.average(particles[:, :2], axis=0, weights=w))
-        idx = rng.choice(Np, size=Np, p=w)           # 优胜劣汰重采样
-        particles = particles[idx]
-    else:
-        pf_est.append(particles[:, :2].mean(axis=0))
-pf_est = np.array(pf_est)
-
-vis_idx = [k for k in range(T) if k not in occluded]
-plt.figure(figsize=(8.6, 4.2))
-plt.plot(gt[:, 0], gt[:, 1], 'k--', lw=1.8, label='真实运动轨迹')
-plt.scatter(obs[vis_idx, 0], obs[vis_idx, 1], c='#d84b37', marker='x', s=55, label='带噪观测 (11~13帧遮挡)')
-plt.plot(kf_est[:, 0], kf_est[:, 1], 'o-', color='#176d67', lw=2.0, ms=4, label='卡尔曼滤波轨迹')
-plt.plot(pf_est[:, 0], pf_est[:, 1], 's-', color='#365c96', lw=1.6, ms=3.5, alpha=0.85, label='粒子滤波期望轨迹')
-plt.axvspan(gt[10, 0] + 0.6, gt[13, 0] + 0.6, color='gray', alpha=0.15, label='遮挡无观测区间')
-plt.legend(); plt.title('卡尔曼滤波与粒子滤波在带噪与遮挡场景下的运动追踪'); plt.tight_layout(); plt.show()`
-  }
-})}
 ${reviewHeading('b-ch11-4-3-review')}
-${quiz('kalman-vs-particle-quiz',H`对比视觉追踪中的卡尔曼滤波（Kalman Filter）与粒子滤波（Particle Filter），下列说法错误的是：`,['当目标被障碍物短暂完全遮挡导致当前帧缺失检测观测时，卡尔曼滤波仍可利用状态向量中的速度分量执行预测步，维持轨迹惯性滑行','在一维高斯情形下，若检测器观测噪声方差远大于运动预测方差，卡尔曼增益 K_t 会趋近于 0，滤波器更信任运动惯性预测','标准卡尔曼滤波能够同时维护多个互不相连的高概率峰值，因此比粒子滤波更擅长处理两个外观相同的目标交错遮挡时的多峰非高斯分布'],2,H`标准卡尔曼滤波假设后验状态始终服从<strong>单峰高斯分布</strong>（仅由单个均值和协方差椭圆刻画），无法同时表达“既可能在位置 A 又可能在位置 B”的双峰/多峰分布；而粒子滤波用大量离散加权粒子采样近似后验密度，天然能够维持多峰非高斯分布直至歧义消除。`)}
+${quiz('ransac-sample-size-quiz',H`在使用 RANSAC 拟合二维直线模型时，确定一条直线最少只需 $k = 2$ 个点。如果有人认为“每次随机抽 $k = 6$ 个点用最小二乘算候选直线会更稳”，在数据集含有 $50\%$ 离群外点（$\varepsilon = 0.5$）的情况下，这种做法会导致什么后果？`,['单轮抽到的 6 个点全都是干净内点的概率从 0.25 暴跌至 1/64，既极易在候选模型里混入外点把直线带偏，又使达到 99% 置信度所需的抽样轮数从 17 次暴增至近 300 次','每次抽点越多，达到 99% 置信度所需的抽样轮数 N 反而越少','RANSAC 的理论最少抽样轮数只与外点比例 ε 有关，与每轮抽取的样本个数 k 无关'],0,H`RANSAC 第一步精髓正是<strong>只抽取唯一确定模型所需的最小样本数 $k$</strong>：每多抽一个点，全内点命中概率 $(1-\varepsilon)^k$ 就再乘一个 $(1-\varepsilon)$ 按指数级缩水（$\varepsilon=0.5$ 时 $0.5^2 = 1/4$，而 $0.5^6 = 1/64$），不仅大幅增加了达到置信度 $p$ 所需的抽样次数 $N$，而且只要多抽的点里混入一颗外点就会污染该轮候选模型。内点的统计平均降噪应当留到最后一步在全体冠军内点集上完成！`)}
 `));

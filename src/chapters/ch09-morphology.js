@@ -654,43 +654,157 @@ cp('9','5','skeleton','凸包、细化粗化与骨架 *','四向形态学凸包�
 <p data-block-id="b-ch9-5-hull-algo">在离散像素网格上，课本给出了一种基于 <a href="#hit-or-miss">9.3 节</a>击中—击不中变换的简单形态学凸包算法：准备如下图所示的左、上、右、下四个朝向的 $3\times 3$ 三值结构元 $B^1, B^2, B^3, B^4$（每个模板仅要求一侧连续 3 格为前景 <code>1</code>、中心原点为背景 <code>0</code>，其余 5 格均为忽略元 <code>×</code>）。对每个方向 $i = 1, 2, 3, 4$ 独立令初值 $X_0^i = A$，反复把命中位置并入集合直至收敛为 $D^i$，再将四个方向的收敛结果取并集：</p>
 ${formula('b-ch9-5-hull-eq',H`X_k^i = \bigl(X_{k-1}^i \circledast B^i\bigr) \cup X_{k-1}^i\quad (i=1,2,3,4;\; k=1,2,\dots),\qquad C_{\mathrm{raw}}(A) = \bigcup_{i=1}^{4} D^i`)}
 <figure data-block-id="b-ch9-5-hull-4se-svg" data-block-kind="object" class="reading-figure">
-  <svg viewBox="0 0 520 112" style="width:100%;max-width:500px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="形态学凸包算法使用的四个方向3x3结构元B1至B4">
+  <svg viewBox="0 0 560 198" style="width:100%;max-width:544px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="形态学凸包四个方向结构元B1至B4及其原点填充后的双行对照图">
+    <defs>
+      <marker id="hull-se-arr" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+        <path d="M1 1L9 5L1 9Z" fill="#267b70"/>
+      </marker>
+    </defs>
     <g font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11.5" text-anchor="middle">
+      <text x="27" y="44" font-size="11" font-weight="700" fill="#486159">匹配前</text>
+      <text x="27" y="59" font-size="10" fill="#647a72">(模板 Bⁱ)</text>
+      <text x="27" y="136" font-size="11" font-weight="700" fill="#1b6b4a">填充后</text>
+      <text x="27" y="151" font-size="10" fill="#2d7a59">(原点填绿)</text>
       ${[
         ['B¹（左列为 1）', [1,-1,-1, 1,0,-1, 1,-1,-1]],
         ['B²（上行为 1）', [1,1,1, -1,0,-1, -1,-1,-1]],
         ['B³（右列为 1）', [-1,-1,1, -1,0,1, -1,-1,1]],
         ['B⁴（下行为 1）', [-1,-1,-1, -1,0,-1, 1,1,1]]
       ].map(([lbl, g], idx) => {
-        const ox = 34 + idx * 122, oy = 14, cs = 22;
+        const ox = 62 + idx * 124, oy1 = 14, oy2 = 106, cs = 21;
         let cells = '';
         for (let r = 0; r < 3; r++) {
           for (let c = 0; c < 3; c++) {
-            const v = g[r * 3 + c], x = ox + c * cs, y = oy + r * cs;
-            const fill = v === 1 ? '#bed6d0' : '#ffffff';
-            cells += `<rect x="${x}" y="${y}" width="${cs}" height="${cs}" fill="${fill}" stroke="#7f9189" stroke-width="0.95"/>`;
-            if (v === -1) cells += `<text x="${x + cs/2}" y="${y + cs/2 + 4}" fill="#5b6d65" font-size="12">×</text>`;
+            const v = g[r * 3 + c], x = ox + c * cs;
+            // Row 1: before filling
+            const y1 = oy1 + r * cs;
+            const fill1 = v === 1 ? '#a7d7c5' : '#ffffff';
+            cells += `<rect x="${x}" y="${y1}" width="${cs}" height="${cs}" fill="${fill1}" stroke="#7f9189" stroke-width="0.95"/>`;
+            if (v === -1) cells += `<text x="${x + cs/2}" y="${y1 + cs/2 + 4}" fill="#5b6d65" font-size="11.5">×</text>`;
+            // Row 2: after filling (origin cell turns bright green!)
+            const y2 = oy2 + r * cs;
+            const isOrig = (r === 1 && c === 1);
+            const fill2 = isOrig ? '#40b883' : (v === 1 ? '#a7d7c5' : '#ffffff');
+            const stroke2 = isOrig ? '#166534' : '#7f9189';
+            const sw2 = isOrig ? '1.35' : '0.95';
+            cells += `<rect x="${x}" y="${y2}" width="${cs}" height="${cs}" fill="${fill2}" stroke="${stroke2}" stroke-width="${sw2}"/>`;
+            if (v === -1) cells += `<text x="${x + cs/2}" y="${y2 + cs/2 + 4}" fill="#5b6d65" font-size="11.5">×</text>`;
           }
         }
-        cells += `<circle cx="${ox + 1.5*cs}" cy="${oy + 1.5*cs}" r="2.7" fill="#182825"/>`;
-        cells += `<text x="${ox + 1.5*cs}" y="${oy + 3*cs + 19}" font-weight="700" fill="#1c3039">${lbl}</text>`;
+        const cx = ox + 1.5 * cs;
+        cells += `<circle cx="${cx}" cy="${oy1 + 1.5*cs}" r="2.6" fill="#182825"/>`;
+        cells += `<line x1="${cx}" y1="${oy1 + 3*cs + 5}" x2="${cx}" y2="${oy2 - 6}" stroke="#267b70" stroke-width="1.6" marker-end="url(#hull-se-arr)"/>`;
+        cells += `<circle cx="${cx}" cy="${oy2 + 1.5*cs}" r="2.6" fill="#ffffff"/>`;
+        cells += `<text x="${cx}" y="${oy2 + 3*cs + 18}" font-weight="700" fill="#1c3039">${lbl}</text>`;
         return cells;
       }).join('')}
     </g>
   </svg>
-  <figcaption>形态学凸包使用的四个方向结构元 B¹～B⁴（涂色格为前景 1，中心带圆点的空白格为原点背景 0，× 为忽略元）</figcaption>
+  <figcaption>形态学凸包的四个方向结构元 B¹～B⁴（上排）及其命中后将中心原点填为前景的结果（下排深绿圆点格）：每当看到三格连成一排的前景，就在正中空白原点处向外长出一格尖顶</figcaption>
+</figure>
+<p data-block-id="b-ch9-5-clay-pinch-p">可以把下排每个结构元的动作，联想到捏<strong>软橡皮泥</strong>时的手感：用两根手指贴在橡皮泥表面<strong>相对着向中间挤捏（“撮拢”）、同时顺势往上提</strong>，平缓或凹陷的泥面中央就会鼓起一个尖尖的“小帽子”。这里每个结构元的运算正是同样的效果——只要看到<strong>三个连成一排的前景像素</strong>（且正中间前方的原点还是空白），就在中间向外“撮”出一个尖尖的像素；一轮接一轮反复下去，凹陷的区域便被一层层逐步填平了：</p>
+<figure data-block-id="b-ch9-5-clay-pinch-svg" data-block-kind="object" class="reading-figure">
+  <svg viewBox="0 0 656 184" style="width:100%;max-width:642px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="双指挤捏橡皮泥鼓起小尖帽与凸包结构元在凹口逐层填补的类比示意图">
+    <defs>
+      <marker id="pinch-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+        <path d="M1 1L9 5L1 9Z" fill="#b45309"/>
+      </marker>
+      <marker id="pinch-garr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+        <path d="M1 1L9 5L1 9Z" fill="#166534"/>
+      </marker>
+    </defs>
+    <g font-family="Segoe UI, Microsoft YaHei, sans-serif">
+      <!-- Left Panel: Clay pinching -->
+      <text x="162" y="23" text-anchor="middle" font-size="12" font-weight="700" fill="#1c3039">(a) 双指相对着“撮”橡皮泥：靠拢上抬鼓起小尖帽</text>
+      <!-- Original flat/concave clay dashed surface -->
+      <path d="M 42,126 Q 162,134 282,126" fill="none" stroke="#7f9189" stroke-width="1.4" stroke-dasharray="4,3"/>
+      <text x="68" y="119" font-size="10" fill="#647a72">挤捏前泥面</text>
+      <!-- Pinched clay body with pointed cap -->
+      <path d="M 42,126 L 114,126 Q 138,124 148,96 L 162,64 L 176,96 Q 186,124 210,126 L 282,126 L 282,154 Q 162,158 42,154 Z" fill="#a7d7c5" stroke="#1f6f54" stroke-width="1.8" stroke-linejoin="round"/>
+      <!-- Highlighted little cap peak -->
+      <path d="M 139,112 Q 150,96 162,64 Q 174,96 185,112 Z" fill="#40b883" opacity="0.88"/>
+      <!-- Left & right stylized fingertips pressing inward & upward -->
+      <g transform="translate(106,104) rotate(-26)">
+        <rect x="-32" y="-11" width="44" height="22" rx="11" fill="#fde2c8" stroke="#c2783c" stroke-width="1.5"/>
+        <path d="M 2,-7 A 8,8 0 0 1 2,7" fill="none" stroke="#d99b66" stroke-width="1.1"/>
+      </g>
+      <g transform="translate(218,104) rotate(26)">
+        <rect x="-12" y="-11" width="44" height="22" rx="11" fill="#fde2c8" stroke="#c2783c" stroke-width="1.5"/>
+        <path d="M -2,-7 A 8,8 0 0 0 -2,7" fill="none" stroke="#d99b66" stroke-width="1.1"/>
+      </g>
+      <!-- Force arrows: inward + upward -->
+      <path d="M 94,124 Q 118,116 138,94" fill="none" stroke="#b45309" stroke-width="2.1" marker-end="url(#pinch-arr)"/>
+      <path d="M 230,124 Q 206,116 186,94" fill="none" stroke="#b45309" stroke-width="2.1" marker-end="url(#pinch-arr)"/>
+      <text x="162" y="53" text-anchor="middle" font-size="11" font-weight="700" fill="#166534">鼓出“小尖帽”</text>
+      <text x="162" y="171" text-anchor="middle" font-size="10.5" fill="#7c4a15">两指一边向中间靠拢、一边向上抬</text>
+
+      <line x1="326" y1="18" x2="326" y2="168" stroke="#dce4de" stroke-width="1.2"/>
+
+      <!-- Right Panel: Pixel grid concave valley filling by pinching 3-in-a-row -->
+      <text x="490" y="23" text-anchor="middle" font-size="12" font-weight="700" fill="#1c3039">(b) 像素凹湾：见三连排前景即撮出一格尖尖，逐轮填平</text>
+      ${(() => {
+        const ox = 413, oy = 38, cs = 22;
+        // 7 cols x 5 rows U-shaped concave bay:
+        // Original foreground (1): cols 0,1 rows 1..4; cols 5,6 rows 1..4; bottom row 4 cols 2,3,4
+        // Round 1 pinched tips (2): (3,3) from bottom 3-in-a-row [4,2..4], (2,2) from left col [1..3,1], (2,4) from right col [1..3,5]
+        // Round 2+ subsequent fills (3): (3,2), (3,4), (2,3), (1,2), (1,3), (1,4)
+        const grid = [
+          [0, 0, 0, 0, 0, 0, 0],
+          [1, 1, 3, 3, 3, 1, 1],
+          [1, 1, 3, 3, 3, 1, 1],
+          [1, 1, 3, 2, 3, 1, 1],
+          [1, 1, 4, 4, 4, 1, 1]
+        ];
+        let s = '';
+        for (let r = 0; r < 5; r++) {
+          for (let c = 0; c < 7; c++) {
+            const v = grid[r][c], x = ox + c * cs, y = oy + r * cs;
+            let fill = '#ffffff', stroke = '#9aaea5', sw = '0.9', dash = '';
+            if (v === 1) { fill = '#c3ddd4'; }
+            else if (v === 4) { fill = '#8bcbb7'; stroke = '#1f6f54'; sw = '1.35'; }
+            else if (v === 2) { fill = '#40b883'; stroke = '#166534'; sw = '1.5'; }
+            else if (v === 3) { fill = '#e6f7ef'; stroke = '#52b788'; sw = '1.0'; dash = ' stroke-dasharray="2.5,2"'; }
+            s += `<rect x="${x}" y="${y}" width="${cs}" height="${cs}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${dash}/>`;
+            if (v === 2) {
+              s += `<text x="${x + cs/2}" y="${y + cs/2 + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff">+1</text>`;
+            }
+          }
+        }
+        // Pinch arrows from bottom 3-in-a-row (row 4, cols 2,3,4) into (row 3, col 3)
+        const yBase = oy + 4.5 * cs, xL = ox + 2.5 * cs, xM = ox + 3.5 * cs, xR = ox + 4.5 * cs, yTip = oy + 3.72 * cs;
+        s += `<path d="M ${xL},${yBase - 4} Q ${xL + 8},${yTip + 4} ${xM - 6},${yTip}" fill="none" stroke="#166534" stroke-width="1.6" marker-end="url(#pinch-garr)"/>`;
+        s += `<path d="M ${xR},${yBase - 4} Q ${xR - 8},${yTip + 4} ${xM + 6},${yTip}" fill="none" stroke="#166534" stroke-width="1.6" marker-end="url(#pinch-garr)"/>`;
+        // Callout annotations on right
+        s += `<text x="${ox - 8}" y="${oy + 4.5 * cs + 4}" text-anchor="end" font-size="10.5" font-weight="700" fill="#1f6f54">三格连排 →</text>`;
+        s += `<text x="${ox + 7 * cs + 8}" y="${oy + 3.5 * cs + 3}" text-anchor="start" font-size="10.5" font-weight="700" fill="#166534">← 撮出尖尖 (+1)</text>`;
+        s += `<text x="${ox + 7 * cs + 8}" y="${oy + 2.0 * cs + 3}" text-anchor="start" font-size="10" fill="#2d7a59">← 后续轮次填平</text>`;
+        return s;
+      })()}
+      <text x="490" y="171" text-anchor="middle" font-size="10.5" fill="#35584c">由 B⁴ 撮出首格尖顶 (+1)，配合左、右模板逐轮将整个凹口填满</text>
+    </g>
+  </svg>
+  <figcaption>结构元填凹的物理直觉：就像双指相对挤捏软橡皮泥会鼓起“小尖帽”一样，每看到三个连成一排的前景格，结构元就在正中向外撮出一格新前景，层层推进直至填平凹湾</figcaption>
 </figure>
 <p data-block-id="b-ch9-5-hull-lab-lead">先在下方交互实验中切换 $B^1 \sim B^4$ 四个方向模板，动手观察各个方向如何逐步填补凹湾以及四方向合并后的结果：</p>
 ${lab('convex-hull-lab','形态学四向迭代凸包与边界框限制实验','切换 B¹～B⁴ 四个方向模板逐步观察击中—击不中填凹过程，对照未裁剪并集 ⋃ Dⁱ 与附加外接框限制后的形态学凸包及欧氏凸包多边形（点击左图格子也可自由增删前景像素测试）。')}
 <p data-block-id="b-ch9-5-hull-bbox">观察上方实验的中图 ② 可以发现一个有趣的现象：由于四个模板只沿水平、竖直及 $45^\circ$ 对角线方向补齐凹陷，直接将四个方向合并出的 $C_{\mathrm{raw}}(A) = \bigcup_{i=1}^4 D^i$ 往往会沿 $45^\circ$ 斜角向外多长出一截（图中红色虚线框外侧的浅红格），超出了原图形在横、纵坐标上的最大范围！为了消除这部分过度生长，工程上只需附加一步<strong>外接边界框裁剪限制</strong>（右图 ③）：规定生长出的像素不得越出原集合 $A$ 的最小外接矩形 $[x_{\min}, x_{\max}] \times [y_{\min}, y_{\max}]$，即可获得紧贴蓝色欧氏凸包多边形的离散凸包近似。</p>
 
-<h2 data-block-id="b-ch9-5-thin-thick-h2">2. 细化与粗化（Thinning and Thickening）</h2>
+<h2 data-block-id="b-ch9-5-thin-thick-h2">2. 细化（Thinning）</h2>
 <p data-block-id="b-88e57e6d231e44ac">在手写字符识别、指纹脊线分析与印制电路板走线检测中，常需要像剥洋葱一样从粗笔画四周逐层削去边界像素，将其浓缩为单像素宽的连通细线，这一运算称为<strong>细化（Thinning）</strong>。集合 $A$ 被三值结构元 $B$ 细化记作 $A \otimes B$，直接借助击中—击不中变换定义为“从 $A$ 中减去被模板 $B$ 命中的边界像素”：</p>
 ${formula('b-ch9-5-thin-eq',H`A \otimes B = A - (A \circledast B) = A \cap (A \circledast B)^c`)}
 <p data-block-id="b-ch9-5-thin-seq">实用细化算法使用一组共 8 个依次旋转 $45^\circ$ 的边界判定模板 $\{B\} = \{B^1, B^2, \dots, B^8\}$（如下图所示：分别检查北、西北、西、西南、南、东南、东、东北侧紧邻背景而反侧紧靠前景的边缘点，中心原点必为前景），按顺序循环扫描 $A \otimes \{B\} = \bigl((\dots((A \otimes B^1)\otimes B^2)\dots)\otimes B^8\bigr)$——只要某个边界像素被剥除后<strong>既不切断局部连通性、也不缩短已有单像素细线的端点</strong>，就将其安全删去，一轮轮重复 8 个模板直至整幅图像不再变化（收敛后通常再消去多余对角桥接点转为 m-连通单像素线）：</p>
 <figure data-block-id="b-ch9-5-thin-se-svg" data-block-kind="object" class="reading-figure">
-  <svg viewBox="0 0 696 106" style="width:100%;max-width:686px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="形态学顺序细化使用的8个旋转3x3三值结构元B1至B8">
+  <svg viewBox="0 0 734 188" style="width:100%;max-width:724px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="形态学顺序细化使用的8个旋转3x3三值结构元B1至B8及剥除原点后的双行对照图">
+    <defs>
+      <marker id="thin-se-arr" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+        <path d="M1 1L9 5L1 9Z" fill="#be185d"/>
+      </marker>
+    </defs>
     <g font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11" text-anchor="middle">
+      <text x="27" y="42" font-size="10.5" font-weight="700" fill="#486159">匹配前</text>
+      <text x="27" y="56" font-size="9.5" fill="#647a72">(模板 Bⁱ)</text>
+      <text x="27" y="128" font-size="10.5" font-weight="700" fill="#be185d">细化后</text>
+      <text x="27" y="142" font-size="9.5" fill="#9f1239">(原点变白)</text>
       ${[
         ['B¹', [0,0,0, -1,1,-1, 1,1,1]],
         ['B²', [-1,0,0, 1,1,0, 1,1,-1]],
@@ -701,36 +815,56 @@ ${formula('b-ch9-5-thin-eq',H`A \otimes B = A - (A \circledast B) = A \cap (A \c
         ['B⁷', [0,-1,1, 0,1,1, 0,-1,1]],
         ['B⁸', [0,0,-1, 0,1,1, -1,1,1]]
       ].map(([lbl, g], idx) => {
-        const ox = 16 + idx * 84, oy = 14, cs = 21;
+        const ox = 56 + idx * 84, oy1 = 14, oy2 = 100, cs = 20;
         let cells = '';
         for (let r = 0; r < 3; r++) {
           for (let c = 0; c < 3; c++) {
-            const v = g[r * 3 + c], x = ox + c * cs, y = oy + r * cs;
-            const fill = v === 1 ? '#bed6d0' : '#ffffff';
-            cells += `<rect x="${x}" y="${y}" width="${cs}" height="${cs}" fill="${fill}" stroke="#7f9189" stroke-width="0.9"/>`;
-            if (v === -1) cells += `<text x="${x + cs/2}" y="${y + cs/2 + 3.8}" fill="#5b6d65" font-size="11.5">×</text>`;
+            const v = g[r * 3 + c], x = ox + c * cs;
+            const y1 = oy1 + r * cs;
+            const fill1 = v === 1 ? '#a7d7c5' : '#ffffff';
+            cells += `<rect x="${x}" y="${y1}" width="${cs}" height="${cs}" fill="${fill1}" stroke="#7f9189" stroke-width="0.9"/>`;
+            if (v === -1) cells += `<text x="${x + cs/2}" y="${y1 + cs/2 + 3.8}" fill="#5b6d65" font-size="11">×</text>`;
+            const y2 = oy2 + r * cs;
+            const isOrig = (r === 1 && c === 1);
+            const fill2 = isOrig ? '#ffffff' : (v === 1 ? '#a7d7c5' : '#ffffff');
+            cells += `<rect x="${x}" y="${y2}" width="${cs}" height="${cs}" fill="${fill2}" stroke="#7f9189" stroke-width="0.9"/>`;
+            if (isOrig) {
+              cells += `<rect x="${x + 2}" y="${y2 + 2}" width="${cs - 4}" height="${cs - 4}" fill="none" stroke="#e11d48" stroke-width="1.1" stroke-dasharray="2.2,1.6"/>`;
+            } else if (v === -1) {
+              cells += `<text x="${x + cs/2}" y="${y2 + cs/2 + 3.8}" fill="#5b6d65" font-size="11">×</text>`;
+            }
           }
         }
-        cells += `<circle cx="${ox + 1.5*cs}" cy="${oy + 1.5*cs}" r="2.6" fill="#182825"/>`;
-        cells += `<text x="${ox + 1.5*cs}" y="${oy + 3*cs + 17}" font-weight="700" fill="#1c3039">${lbl}</text>`;
+        const cx = ox + 1.5 * cs;
+        cells += `<circle cx="${cx}" cy="${oy1 + 1.5*cs}" r="2.5" fill="#182825"/>`;
+        cells += `<line x1="${cx}" y1="${oy1 + 3*cs + 4}" x2="${cx}" y2="${oy2 - 5}" stroke="#be185d" stroke-width="1.4" marker-end="url(#thin-se-arr)"/>`;
+        cells += `<circle cx="${cx}" cy="${oy2 + 1.5*cs}" r="2.3" fill="#ffffff" stroke="#be185d" stroke-width="1.1"/>`;
+        cells += `<text x="${cx}" y="${oy2 + 3*cs + 16}" font-weight="700" fill="#1c3039">${lbl}</text>`;
         return cells;
       }).join('')}
     </g>
   </svg>
-  <figcaption>顺序拓扑保持细化的 8 个旋转结构元 B¹～B⁸（涂色格为前景 1，空白格为背景 0，× 为忽略元，黑点为原点）</figcaption>
+  <figcaption>顺序拓扑保持细化的 8 个旋转结构元 B¹～B⁸（上排）及运算后的局部效果（下排：命中的中心前景绿格被剥除变白，其余邻域像素保持不变）</figcaption>
 </figure>
+<p data-block-id="b-ch9-5-thin-lab-lead">在下方实验中逐步推进或连续播放细化轮数 $k$，观察“数字图像处理”粗笔画文字如何由外向内逐层剥除边界像素，最终收敛为处处连通的单像素字骨：</p>
+${lab('text-thinning-lab','“数字图像处理”二值文字的顺序细化演化','逐步推进或连续播放轮数 k，对照原文字图像与每轮循环扫描 B¹～B⁸ 剥除边界后的细化过程（亮粉红标出本轮刚剥去的边缘像素）。')}
+
+<h2 data-block-id="b-ch9-5-thick-h2">3. 粗化（Thickening）</h2>
 <p data-block-id="b-ch9-5-thickening-p1">与细化互为<strong>形态学对偶</strong>的算子是<strong>粗化（Thickening）</strong>，记作 $A \odot B$：细化是把命中的前景边界点剥掉，粗化则是把命中的紧邻背景点并入前景：</p>
 ${formula('b-ch9-5-thick-eq',H`A \odot B = A \cup (A \circledast B),\qquad A \odot \{B\} = \bigl((\dots((A \odot B^1)\odot B^2)\dots)\odot B^8\bigr)`)}
-<p data-block-id="b-ch9-5-thickening-dual">粗化所用的结构元序列与上方 $B^1 \sim B^8$ 形式一致，只需把模板中的前景 <code>1</code> 与背景 <code>0</code> 对调。不过在实际编程中，单独编写一套粗化循环既繁琐又容易产生孤立毛刺；利用前景与背景的对偶性，<strong>标准做法是先取原图的背景补集 $C = A^c$，直接调用现成的细化算法对背景 $C$ 进行细化，最后再取一次补集得到 $C^c$</strong>（必要时剔除因背景细化断线留下的孤立单点）。这样一来，各个前景目标会均匀向外扩张粗化，直到撞上背景细化留下的单像素等距分界网为止，既填满了各自领地又绝不会粘连合并成一团。</p>
+<p data-block-id="b-ch9-5-thickening-dual">粗化所用的结构元序列与上方 $B^1 \sim B^8$ 形式一致，只需把模板中的前景 <code>1</code> 与背景 <code>0</code> 对调。不过在实际编程中，单独编写一套粗化循环既繁琐又容易产生孤立毛刺；利用前景与背景的对偶性，<strong>标准做法是先取原图的背景补集 $C = A^c$，直接调用现成的细化算法对背景 $C$ 进行细化，最后再取一次补集得到 $C^c$</strong>（必要时剔除因背景细化断线留下的孤立单点）。这样一来，各个前景目标会均匀向外扩张粗化，直到撞上背景细化留下的单像素等距分界网为止，既填满了各自领地又绝不会粘连合并成一团。在下方实验中观察同一幅文字在对偶粗化下的逐轮扩张过程：</p>
+${lab('text-thickening-lab','“数字图像处理”二值文字的对偶粗化演化','逐步推进或连续播放轮数 k，观察对背景补集做细化再取反的对偶粗化效果：各笔画均匀向外扩张，并在撞上相邻笔画间的单像素黑色等距分界网时自动止步。')}
 
-<h2 data-block-id="b-cbebb4d9fe4243da">3. 形态学骨架（Skeleton）及其与细化的区别</h2>
+<h2 data-block-id="b-cbebb4d9fe4243da">4. 形态学骨架（Skeleton）及其与细化的区别</h2>
 <p data-block-id="ch9-4-grassfire"><strong>骨架（Skeleton / Medial Axis）</strong>从几何内切圆与波前传播的角度刻画形状中轴：可以用<strong>草原火模型（Grassfire Model）</strong>来比喻——假设在目标的全部外边界同时点火，火线以恒定速度向内部均匀蔓延，两条或多条火线迎面相遇并熄灭的轨迹就是骨架（相比之下，细化更像是边界着火燃烧一段时间后“尚未烧完的中心细余烬”，而骨架则是“多股火线迎头相撞的脊线”）；几何上，骨架也等价于目标内部所有<strong>最大内切圆（Maximal Inscribed Disks）</strong>圆心的集合，每个圆心同时记录着内切圆半径：</p>
 ${cf('b-a6dee514a54140b5','C9-105-02','用最大内切圆圆心轨迹解释目标骨架（中轴）的几何含义')}
 <p data-block-id="b-8ebf058563fb409a">在离散网格上，Lantuéjoul 给出了用逐层腐蚀与开运算构造<strong>形态学骨架子集 $S_k(A)$</strong> 的公式（其中 $A \ominus kB$ 表示用结构元 $B$ 连续腐蚀 $k$ 次，$K$ 是目标被彻底腐蚀为空集前的最后一层深度）：</p>
 ${formula('b-e1bbf4b119e64a3a',H`S_k(A) = (A \ominus kB) - \bigl[(A \ominus kB) \circ B\bigr],\qquad S(A) = \bigcup_{k=0}^{K} S_k(A)`)}
 <p data-block-id="b-425f95dc65f04ad6">式中的减法非常精妙：$A \ominus kB$ 是剥去 $k$ 层后的剩余核，而对它做一次开运算 $(A \ominus kB) \circ B$ 会抹掉这一层上“再窄一点就会消失”的脊线尖端；两者相减，恰好提取出<strong>尺度（厚度等级）为 $k$ 的骨架层 $S_k(A)$</strong>。更妙的是，只要分开保存每一层 $S_k(A)$ 及其尺度标签 $k$，把每一层各自用 $B$ 膨胀 $k$ 次再取并集，就能<strong>一像素不差地完全重建原形状 $A$</strong>：</p>
 ${formula('ch9-4-recon-formula',H`A = \bigcup_{k=0}^{K} (S_k(A) \oplus kB)`)}
-<p data-block-id="ch9-4-lab-lead">这也点明了<strong>形态学骨架与细化的核心区别</strong>：细化专注保证拓扑连通地削出单像素中心线，但完全丢掉了原目标“哪里粗、哪里细”的尺寸信息，无法还原原形状；而形态学骨架的分层表示 $\{S_k(A)\}$ 完整保留了局部厚度信息、支持无损逆向重建（但若丢掉层号直接合并为单张二值图 $S(A)$，在离散网格上未必处处保证连通）。在下方实验中逐层查看 $S_k(A)$ 并验证多尺度无损形状重建：</p>
+<p data-block-id="ch9-4-lab-lead">这也点明了<strong>形态学骨架与细化的核心区别</strong>：细化专注保证拓扑连通地削出单像素中心线，但完全丢掉了原目标“哪里粗、哪里细”的尺寸信息，无法还原原形状；而形态学骨架的分层表示 $\{S_k(A)\}$ 完整保留了局部厚度信息、支持无损逆向重建（但若丢掉层号直接合并为单张二值图 $S(A)$，在离散网格上未必处处保证连通）。在下方实验中观察“数字图像处理”残余腐蚀核逐层收缩并析出骨架 $S_k(A)$ 的动态过程，可与上方第 2 小节的细化结果直接对照：</p>
+${lab('text-skeleton-lab','“数字图像处理”二值文字的形态学骨架化演化','逐步推进或连续播放层数 k，左图展示逐层向内腐蚀缩小的残余核 A ⊖ kB，右图同步展示已累积提取的骨架 ⋃ Sⱼ(A)（暖黄高亮本层刚析出的脊线）。')}
+<p data-block-id="b-ch9-5-skel-recon-lead">看清文字骨架逐层析出的过程后，还可以在下方单目标分层实验中检视各层 $S_k(A)$，验证按对应尺度膨胀并取并集的无损形状重建：</p>
 ${lab('skeleton-layer-lab','骨架层与原形状重建','逐层查看 Sₖ，再把每层按对应尺度膨胀并取并集，验证多尺度骨架的无损形状重建。')}
 ${codeExample('b-second-thin-core', {
   kind: 'library',
@@ -824,25 +958,15 @@ ${lab('geodesic-erosion-lab','测地腐蚀与腐蚀形态学重建逐步推演',
 <p data-block-id="b-ch9-6-auto-hole-p1">回到 9.4 节末尾测试题留下的问题：如果事先不知道画面里有多少个孔洞、各自藏在哪里，怎样不点任何洞内种子就一次性全自动填平所有孔洞？在设计算法之前，不妨先观察下方两组二值图形，思考一个最基础的问题：<strong>究竟什么才算“孔洞”？</strong></p>
 ${cf('b-ch9-6-hole-ambiguity-fig','ch9-ppt-hole-ambiguity','究竟什么才算孔洞？(a) 全部位于画幅内部的无歧义孔洞；(b) 当黑色区域与图像外边界接壤时（中间贯通上、下边界的斜缝与右下角贴边开口环），单凭视野内的画面便会产生孔洞歧义')}
 <p data-block-id="b-ch9-6-hole-def">对比上图 (a) 与 (b) 可以发现：(a) 中的单孔、双孔、孔内含岛与嵌套孔全部悬在画幅内部，四周被白墙严密合拢，毫无疑问都是孔洞；而在 (b) 中，<strong>中间那道贯通上、下边界的斜向黑缝，以及右下角与底边和右边接壤的黑色暗腔</strong>，立刻让人陷入犹豫——人眼或许会猜它们在画框外原本是两个巨大的闭合斜椭圆环，但仅凭当前视野内的像素，谁也无法断定它们在画框外究竟是封口的圆环，还是本来就敞口的两道平行斜线与半圆弯钩！也就是说，<strong>只要某个“看起来像孔洞”的黑色区域与图像边界接壤了，就会存在孔洞的歧义。</strong>为此，形态学给出严格无歧义的定义：<strong>孔洞（Hole）是被前景连通边界完全包围、且与图像四条外边界均不连通的背景区域</strong>（凡与边界接壤或相通的黑色区域，一律归入外部背景而不予填充）。</p>
-<p data-block-id="b-ch9-6-auto-hole-p2"><strong>这也解释了为什么全自动孔洞填充的第一步必须涉及边界像素</strong>：既然区分“外部背景”与“真正孔洞”的唯一准则就是看它是否与图像边界接壤连通，与其去内部盲目找孔洞，不如反过来从<strong>图像四条外边框上的所有背景像素</strong>出发找出全部外部背景！具体做法是构造与原图 $I$ 同尺寸的边框标记图像 $F$——仅在<strong>上、下、左、右四条外边框</strong>上保留背景像素（$F = 1 - I$），其余内部位置一律置 <code>0</code>；随后以原图补集 $I^c$ 为掩膜围栏、4-连通十字核为 $B$，执行膨胀形态学重建 $R_{I^c}^D(F)$，最后对重建出的外部可达背景<strong>整体取一次补集</strong>：</p>
-${formula('b-ch9-6-auto-hole-eq',H`F(x,y) = \begin{cases} 1 - I(x,y), & (x,y)\text{ 位于图像四条外边框上}\\ 0, & \text{其他内部位置} \end{cases},\qquad H = \bigl[R_{I^c}^D(F)\bigr]^c`)}
-<p data-block-id="b-ch9-6-auto-hole-p3">可以把 $R_{I^c}^D(F)$ 形象地看作<strong>从画框四条边同时往黑色背景里灌入红色墨水</strong>：</p>
-<ul>
-  <li data-block-id="b-ch9-6-flood-1">因为四条外边框同时注水，即便画面中央有贯通上、下边界的斜向白壁把外部背景彻底隔成左、右两室，两侧的外部背景（连同中间上下开口的斜缝本身）照样能从边框进水漫满；</li>
-  <li data-block-id="b-ch9-6-flood-2">右下角与图像边界接壤的开口半环在底边和右边留有缺口，红水会顺着缺口灌入其中，按无歧义定义归为外部背景而不会被误填；</li>
-  <li data-block-id="b-ch9-6-flood-3">唯独所有与边界彻底隔绝的<strong>封闭内部孔洞</strong>（无论是单孔、双孔还是含白色内岛的嵌套孔）滴水不进，始终保持黑色 <code>0</code>；最后对红水区域取补集 $H = [R_{I^c}^D(F)]^c$，凡是没沾到红水的位置（原白色墙壁 + 所有封闭内孔）一步全部变为白色前景 <code>1</code>，所有沾到红水的外部背景变为黑色 <code>0</code>！</li>
-</ul>
-<p data-block-id="b-ch9-6-lab-lead">在下方实验中观察红水从四条外边框漫过复杂前景墙壁、并在取补集后填平全部封闭孔洞的过程（也可切换为“仅从左上角单点注水”反例，观察贯通斜壁如何阻断单侧水流）：</p>
+<p data-block-id="b-ch9-6-auto-hole-p2">既然孔洞不能与四条外边界相连，不妨顺着这个定义直接想一步：<strong>如果我们从图像的四条外边界开始，在黑色区域内向里蔓延，不就可以把所有“不是孔洞的黑色”全部找出来吗？</strong>凡是能从外边界一路蔓延到的黑色区域都属于外部背景，而那些被白色墙壁严密围住、怎么也蔓延不到的黑色区域，自然就是真正的孔洞了！先在下方实验中直观观察这一从四条外边界向内蔓延的过程：</p>
 ${lab('geodesic-hole-fill-lab','全自动孔洞填充：四周边框测地漫灌与取补集演示','播放或拖动测地膨胀传播过程，观察红色外部水流如何从四周边框漫满全部可达外部背景（包括中间上下开口的斜通道与右下贴边半环）、绕开所有封闭内孔，并在取补集后一次性填平单孔、双孔与嵌套孔。')}
-${disclosure('其他形态学重建与应用',H`
-<p data-block-id="b-ch9-6-border-open-p1">同一套膨胀形态学重建框架，只需更换起始标记图像 $F$ 的构造方式，就能直接解决另外两项常见的形态学任务：</p>
+<p data-block-id="b-ch9-6-auto-hole-p3">理解了上面的直觉，把它写成测地膨胀算法就顺理成章了：</p>
 <ul>
-  <li data-block-id="b-ch9-6-clearborder"><strong>清除接触图像边界的残缺目标（Border Clearing）</strong>：在对颗粒或细胞做面积统计前，需要剔除被视野四周边框截断的半截目标。只需把边框标记图改为提取四条边界上的<strong>前景像素</strong>（边框处 $F = I$，内部置 <code>0</code>），以原图 $I$ 本身为掩膜做膨胀形态学重建 $R_I^D(F)$，就能单独抽出所有挨着边框的连通目标；再用原图作差 $I - R_I^D(F)$，画面中央所有完整目标便毫发无损地保留下来（MATLAB 中对应 <code>imclearborder</code>，Python <code>skimage.segmentation</code> 中对应 <code>clear_border</code>）。</li>
-  <li data-block-id="b-ch9-6-openrecon"><strong>保形重建开运算（Opening by Reconstruction）</strong>：常规开运算 $(I \ominus nB)\oplus nB$ 在第一步腐蚀滤除细碎杂物后，第二步无约束的普通膨胀往往会把大目标原本锐利的尖角削成钝圆；若第一步仍以腐蚀 $F = I \ominus nB$ 筛出大目标的“幸存内核种子”，<strong>第二步改以原图 $I$ 为掩膜执行膨胀形态学重建 $R_I^D(I \ominus nB)$</strong>，幸存种子便会顺着原图掩膜一路长回<strong>一像素不差的原始尖角轮廓</strong>，而已被腐蚀彻底抹空的小碎屑则因没有种子而永久消失（对应 MATLAB <code>imreconstruct(marker, mask)</code> 与 Python <code>skimage.morphology.reconstruction</code>）。</li>
+  <li data-block-id="b-ch9-6-flood-1"><strong>构造边框标记图像 $F$ 与背景掩膜 $I^c$</strong>：生成一幅与原图 $I$ 同尺寸的标记图像 $F$，仅在<strong>上、下、左、右四条外边框</strong>上保留黑色背景像素（边框处令 $F = 1 - I$），其余内部位置全部置 <code>0</code>；再取原图的补集 $I^c$ 作为允许蔓延的掩膜区域（原图中的白色前景墙壁在 $I^c$ 中变为 <code>0</code>，天然充当阻挡蔓延的围栏）。</li>
+  <li data-block-id="b-ch9-6-flood-2"><strong>执行膨胀形态学重建 $R_{I^c}^D(F)$ 找出全部“非孔洞黑色背景”</strong>：选用 4-连通十字结构元 $B$ 从四条外边框同时向内做测地膨胀直至收敛（即上方实验中的红色漫灌区）——即便画面中央有贯通上、下边界的斜壁把背景隔成左右两半，两侧背景连同上下敞口的斜缝、右下角贴边开口半环都能从边框进水漫满，唯独所有封闭内孔滴水不进、保持为 <code>0</code>。</li>
+  <li data-block-id="b-ch9-6-flood-3"><strong>整体取补集一步完成填孔</strong>：对重建结果取补集 $H = \bigl[R_{I^c}^D(F)\bigr]^c$，所有被漫灌到的外部背景翻转为黑色 <code>0</code>，而所有未被触及的位置（原白色前景墙壁 + 全部封闭孔洞）一次性变为白色前景 <code>1</code>：</li>
 </ul>
-<p data-block-id="b-ch9-6-recon-apps-lead">在下方演示中切换这两项重建应用，观察测地膨胀如何从标记种子 $F$ 出发在原图掩膜 $I$ 内部逐步蔓延并完成目标清理或无损保形恢复：</p>
-${lab('morph-recon-apps-lab','形态学重建应用演示：清除贴边目标与保形重建开运算','切换“清除接触边界的残缺目标”与“保形重建开运算”，播放或拖动测地膨胀步数 k，直观对照种子蔓延过程及重建开运算相对于常规开运算的无损保角优势。')}
-`,'b-ch9-6-other-recon-disc')}
+${formula('b-ch9-6-auto-hole-eq',H`F(x,y) = \begin{cases} 1 - I(x,y), & (x,y)\text{ 位于图像四条外边框上}\\ 0, & \text{其他内部位置} \end{cases},\qquad H = \bigl[R_{I^c}^D(F)\bigr]^c`)}
 `));
 
 cp('9','7','gray-morphology','灰度形态学与背景校正','三维灰度地形削峰填谷 · 白顶帽与黑底帽背景校正 · 形态学粒度测定',reading(H`

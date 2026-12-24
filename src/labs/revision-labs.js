@@ -1365,7 +1365,7 @@ window.registerRevisionLabs=A=>{
   render();
  };
 
- // 9. 6.5 暗通道先验单幅图像去雾与导向滤波去光晕实验
+ // 9. 6.5 暗通道先验单幅图像去雾与导向滤波去光晕对比（3×2 双路线同屏排布）
  initializers['dehaze-dcp-lab']=async host=>{
   const r=mount(host,
    `<div class="controls" style="flex-wrap:wrap;gap:10px;align-items:flex-end">${
@@ -1375,25 +1375,24 @@ window.registerRevisionLabs=A=>{
      ['ch6-hazy-buildings-sky','晨雾中的城市建筑与明亮天空（实拍）']
     ],'ch6-hazy-slopes')
    }${
-    select('dcp-refine','透射率处理',[
-     ['guided','导向滤波保边细化（消除块状白边光晕）'],
-     ['raw','直接使用粗估透射率（可见窗口块效应与边缘光晕）']
-    ],'guided')
-   }${
     range('dcp-win','暗通道窗口尺寸',3,31,2,15)
    }${
     range('dcp-omega','去雾强度 ω',0.50,1.00,0.05,0.95)
    }${
     range('dcp-t0','透射率下限 t₀',0.05,0.35,0.05,0.10)
    }</div>`+
-   `<div class="image-quad">${
+   `<div class="image-pair">${
     figure('dcp-in','① 含雾输入图像 I(x)')
    }${
     figure('dcp-dark','② 含雾暗通道图 I_dark(x)')
    }${
-    figure('dcp-trans','③ 估计透射率 t(x)（亮=近处透射高）')
+    figure('dcp-trans-raw','③ 粗估透射率 t̃(x)（方形窗口块效应）')
    }${
-    figure('dcp-out','④ 去雾复原图像 J(x)')
+    figure('dcp-trans-guided','④ 导向滤波细化透射率 t(x)（贴合景物边缘）')
+   }${
+    figure('dcp-out-raw','⑤ 粗透射率直接去雾（边缘出现白边光晕）')
+   }${
+    figure('dcp-out-guided','⑥ 导向滤波细化去雾（消除块状白边光晕）')
    }</div>`+
    `<div class="source-credit" id="dcp-credit"></div>`+
    `<div class="result-strip" id="dcp-info"></div>`
@@ -1493,7 +1492,7 @@ window.registerRevisionLabs=A=>{
     if(!ok)return;
    }
    const w=hazyIm.w,h=hazyIm.h,N=w*h,src=hazyIm.rgb;
-   const win=num(r,'dcp-win'),omega=num(r,'dcp-omega'),t0=num(r,'dcp-t0'),useGuided=value(r,'dcp-refine')==='guided';
+   const win=num(r,'dcp-win'),omega=num(r,'dcp-omega'),t0=num(r,'dcp-t0');
 
    // 1. Per-pixel min channel & luminance guide in [0, 1]
    const minCh=new Float64Array(N),guide=new Float64Array(N);
@@ -1515,7 +1514,7 @@ window.registerRevisionLabs=A=>{
    }
    const Ar=Math.max(0.05,src[bestI*4]/255),Ag=Math.max(0.05,src[bestI*4+1]/255),Ab=Math.max(0.05,src[bestI*4+2]/255);
 
-   // 3. Coarse transmission t_raw & optional Guided Filter refinement
+   // 3. Both coarse transmission t_raw and Guided Filter refined transmission t_guided
    const normMin=new Float64Array(N);
    for(let i=0;i<N;i++){
     normMin[i]=Math.min((src[i*4]/255)/Ar,(src[i*4+1]/255)/Ag,(src[i*4+2]/255)/Ab);
@@ -1523,36 +1522,43 @@ window.registerRevisionLabs=A=>{
    const erodedNorm=minFilter2D(normMin,w,h,win);
    const tRaw=new Float64Array(N);
    for(let i=0;i<N;i++)tRaw[i]=Math.max(0,Math.min(1,1-omega*erodedNorm[i]));
-   const tFinal=useGuided?guidedFilter2D(guide,tRaw,w,h,Math.max(win,18),1e-3):tRaw;
+   const tGuided=guidedFilter2D(guide,tRaw,w,h,Math.max(win,18),1e-3);
 
-   // 4. Recover scene radiance J(x)
-   const outRgb=new Uint8ClampedArray(N*4),darkVis=new Float64Array(N),tVis=new Float64Array(N);
+   // 4. Recover scene radiance J(x) for both coarse and guided transmission maps
+   const outRaw=new Uint8ClampedArray(N*4),outGuided=new Uint8ClampedArray(N*4);
+   const darkVis=new Float64Array(N),tRawVis=new Float64Array(N),tGuidedVis=new Float64Array(N);
    let tSum=0;
    for(let i=0;i<N;i++){
     darkVis[i]=dark[i]*255;
-    tVis[i]=tFinal[i]*255;
-    tSum+=tFinal[i];
-    const denom=Math.max(tFinal[i],t0);
-    const jr=((src[i*4]/255-Ar)/denom+Ar)*255;
-    const jg=((src[i*4+1]/255-Ag)/denom+Ag)*255;
-    const jb=((src[i*4+2]/255-Ab)/denom+Ab)*255;
-    outRgb[i*4]=Math.max(0,Math.min(255,Math.round(jr)));
-    outRgb[i*4+1]=Math.max(0,Math.min(255,Math.round(jg)));
-    outRgb[i*4+2]=Math.max(0,Math.min(255,Math.round(jb)));
-    outRgb[i*4+3]=255;
+    tRawVis[i]=tRaw[i]*255;
+    tGuidedVis[i]=tGuided[i]*255;
+    tSum+=tGuided[i];
+    const r0=src[i*4]/255,g0=src[i*4+1]/255,b0=src[i*4+2]/255;
+
+    const dRaw=Math.max(tRaw[i],t0);
+    outRaw[i*4]=Math.max(0,Math.min(255,Math.round(((r0-Ar)/dRaw+Ar)*255)));
+    outRaw[i*4+1]=Math.max(0,Math.min(255,Math.round(((g0-Ag)/dRaw+Ag)*255)));
+    outRaw[i*4+2]=Math.max(0,Math.min(255,Math.round(((b0-Ab)/dRaw+Ab)*255)));
+    outRaw[i*4+3]=255;
+
+    const dGui=Math.max(tGuided[i],t0);
+    outGuided[i*4]=Math.max(0,Math.min(255,Math.round(((r0-Ar)/dGui+Ar)*255)));
+    outGuided[i*4+1]=Math.max(0,Math.min(255,Math.round(((g0-Ag)/dGui+Ag)*255)));
+    outGuided[i*4+2]=Math.max(0,Math.min(255,Math.round(((b0-Ab)/dGui+Ab)*255)));
+    outGuided[i*4+3]=255;
    }
 
    paint(g(r,'dcp-in'),src,w,h,null,true);
    paint(g(r,'dcp-dark'),darkVis,w,h);
-   paint(g(r,'dcp-trans'),tVis,w,h);
-   paint(g(r,'dcp-out'),outRgb,w,h,null,true);
+   paint(g(r,'dcp-trans-raw'),tRawVis,w,h);
+   paint(g(r,'dcp-trans-guided'),tGuidedVis,w,h);
+   paint(g(r,'dcp-out-raw'),outRaw,w,h,null,true);
+   paint(g(r,'dcp-out-guided'),outGuided,w,h,null,true);
 
    g(r,'dcp-info').textContent=
-    `估计全局大气光 A = RGB(${Math.round(Ar*255)}, ${Math.round(Ag*255)}, ${Math.round(Ab*255)})｜平均透射率 t̄ = ${(tSum/N).toFixed(2)}｜`+
-    (useGuided
-     ?`已启用导向滤波保边细化（窗口 ${win}×${win}，ω = ${omega.toFixed(2)}，t₀ = ${t0.toFixed(2)}）：透射率跳变边界紧贴景物真实边缘，无块状白边光晕。`
-     :`当前直接使用 ${win}×${win} 粗估透射率：可见 ③ 中呈现明显马赛克方块，并在 ④ 的景深跳变边缘（如建筑屋檐与树冠轮廓外侧）产生一圈白边光晕（Halo）。`);
-   finish(r,[curKey,useGuided?1:0,win,Math.round(omega*100),Math.round(t0*100)]);
+    `估计全局大气光 A = RGB(${Math.round(Ar*255)}, ${Math.round(Ag*255)}, ${Math.round(Ab*255)})｜细化后平均透射率 t̄ = ${(tSum/N).toFixed(2)}｜`+
+    `当前窗口 ${win}×${win}，ω = ${omega.toFixed(2)}，t₀ = ${t0.toFixed(2)}：左列 ③⑤ 可见粗透射率的方形块效应与景深跳变边缘处的白边光晕，右列 ④⑥ 经导向滤波保边细化后透射率紧贴真实轮廓、光晕消失。`;
+   finish(r,[curKey,win,Math.round(omega*100),Math.round(t0*100)]);
   }
   onControls(r,update);
   await update();

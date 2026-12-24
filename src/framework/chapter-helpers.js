@@ -42,7 +42,9 @@ const COURSE_TREE = [
       { id: '11-3', title: '图像全局特征' },
       { id: '11-4', title: '特征匹配' }
     ]
-  }
+  },
+  { id: '12', title: '相机模型与立体视觉基础' },
+  { id: '13', title: '视频与运动分析' }
 ];
 
 const COURSE_CHAPTERS = [];
