@@ -2453,11 +2453,11 @@
     "file": "ch10-2-unbalanced-spot-otsu.png",
     "mime": "image/png",
     "format": "png",
-    "label": "利用高梯度边缘掩膜化解前景与背景极度不平衡（课本微小亮目标案例）：全图直接 Otsu 把大背景一分为二，取梯度前 0.3% 边缘邻域像素统计直方图恢复均衡双峰并准确检出目标",
-    "width": 1573,
-    "height": 944,
-    "bytes": 905898,
-    "sha256": "126bd78120bcd8ad448b60e574a7299d973ab049874e8b788dd5e21394ebf968"
+    "label": "利用高梯度边缘掩膜化解前景与背景极度不平衡（课本微小亮目标案例）：全图直方图中亮点小峰（见局部放大视野）被大背景淹没导致直接 Otsu 失败，取梯度前 0.3% 边缘邻域像素统计直方图恢复均衡双峰并准确检出目标",
+    "width": 1584,
+    "height": 956,
+    "bytes": 933816,
+    "sha256": "8008478440d9a2f528d10886adffe7cb1002affed55f720b46149c3ce6219dd9"
   },
   {
     "id": "ch10-2-unbalanced-yeast-otsu",
@@ -2470,5 +2470,31 @@
     "height": 957,
     "bytes": 209734,
     "sha256": "6a7d627f405f626079204272b0f6426d1834b8c515d788e6ac397462094bce17"
+  },
+  {
+    "id": "ch10-2-local-mean-principle",
+    "kind": "image",
+    "file": "ch10-2-local-mean-principle.png",
+    "mime": "image/png",
+    "format": "png",
+    "label": "局部平均前后的两类像素灰度对比：(a) 非均匀光照原图中平坦纸面背景与字迹像素；(b) 求局部平均后，平坦纸面均值几乎不变，而字迹处因周边白纸像素融入导致局部均值明显提升",
+    "width": 1499,
+    "height": 467,
+    "bytes": 308237,
+    "sha256": "9e640e2137f5a9f9a9b744cc3c80fa2f297c3bdc7c5a16b21df5a01f2fc92f13"
+  },
+  {
+    "id": "ch10-1-mh-zebra",
+    "kind": "image",
+    "file": "ch10-1-mh-zebra.png",
+    "mime": "image/png",
+    "format": "png",
+    "label": "饮水斑马灰度图像（兼具脸颊细密窄条纹与颈背粗宽条纹，用于对比不同高斯平滑尺度 σ 下的 Marr-Hildreth 零交叉边缘筛选效果）",
+    "width": 711,
+    "height": 711,
+    "bytes": 74778,
+    "sha256": "9865c600d39d091eb3842d9d14be42f943c8bf2fe1d0305c155b02858ae00303",
+    "source_url": "https://www.cse.psu.edu/~rtc12/CSE486/lecture11.pdf",
+    "source_name": "Penn State CSE486 Lecture 11 (R. Collins)"
   }
 ]

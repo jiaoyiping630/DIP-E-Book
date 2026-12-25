@@ -179,19 +179,26 @@ initializers['dog-approx-log-lab']=section=>{
  onControls(r,update);update();
 };
 initializers['log-dog-lab']=async section=>{
- const r=mount(section,`<div class="controls">${range('iq-log-sigma','高斯平滑尺度 σ（像素）',.8,4,.2,1.6)}${range('iq-log-th','跨零差值门限（占峰值比例）',0,.35,.01,.08)}</div><div class="image-triple">${figure('iq-log-input','建筑灰度原图')}${figure('iq-log-response','平滑后拉普拉斯响应（中灰=0，白正黑负）')}${figure('iq-log-strong','门限筛选后的零交叉边缘')}</div>${info('iq-log-info')}`),im=await imageData('C10-1-046-00',220);
- let cachedSig=-1,cachedLog=null,peak=1;
+ const r=mount(section,`<div class="controls">${select('iq-log-src','测试图像',[['ch10-1-mh-zebra','饮水斑马（细密颊纹与粗宽颈纹）'],['C10-1-046-00','建筑外墙（屋瓦细纹与主体轮廓）']],'ch10-1-mh-zebra')}${range('iq-log-sigma','高斯平滑尺度 σ（像素）',.8,8,.2,2)}${range('iq-log-th','跨零差值门限（占峰值比例）',0,.35,.01,.06)}</div><div class="image-triple">${figure('iq-log-input','输入灰度原图')}${figure('iq-log-response','平滑后拉普拉斯响应（中灰=0，白正黑负）')}${figure('iq-log-strong','门限筛选后的零交叉边缘')}</div>${info('iq-log-info')}<p class="note" id="iq-log-credit"></p>`);
+ const imgs={'ch10-1-mh-zebra':await imageData('ch10-1-mh-zebra',248),'C10-1-046-00':await imageData('C10-1-046-00',248)};
+ let cachedKey='',cachedLog=null,peak=1;
  function update(){
-  const sig=num(r,'iq-log-sigma'),thRatio=num(r,'iq-log-th');
-  if(sig!==cachedSig){cachedSig=sig;cachedLog=Q.logDog(im.gray,im.w,im.h,sig,1.2).log;peak=cachedLog.reduce((m,v)=>Math.max(m,Math.abs(v)),0)||1;}
+  const srcKey=value(r,'iq-log-src'),im=imgs[srcKey],sig=num(r,'iq-log-sigma'),thRatio=num(r,'iq-log-th'),key=srcKey+':'+sig;
+  if(key!==cachedKey){cachedKey=key;cachedLog=Q.logDog(im.gray,im.w,im.h,sig,1.2).log;peak=cachedLog.reduce((m,v)=>Math.max(m,Math.abs(v)),0)||1;}
   const threshold=peak*thRatio,cross=Q.crossings(cachedLog,im.w,im.h,threshold);
   const edges=thRatio===0?cross.all:cross.strong;
   const count=edges.reduce((s,v)=>s+v,0);
   paint(g(r,'iq-log-input'),im.gray,im.w,im.h);
   paint(g(r,'iq-log-response'),Float64Array.from(cachedLog,v=>128+127*v/peak),im.w,im.h);
   paint(g(r,'iq-log-strong'),binary(edges),im.w,im.h);
-  text(r,'iq-log-info',`σ = ${sig.toFixed(1)} 像素，跨零差值门限 T = ${(thRatio*100).toFixed(0)}% × 峰值（${fmt(threshold,3)}）｜检出零交叉边缘像素 ${count} 个。${thRatio===0?'当前门限为 0，平坦天空中的微弱噪声抖动引发满屏虚假闭环；试着将门限调至 6%~12% 即可滤除。':'增大 σ 可合并屋瓦细密纹理、保留建筑主体轮廓；减小门限则放出更多弱边缘。'}`);
-  done(r,{sigma:sig,thRatio,count});
+  const meta=window.BOOK_ASSETS&&window.BOOK_ASSETS[srcKey],creditEl=g(r,'iq-log-credit');
+  if(meta&&meta.source_url)creditEl.innerHTML=`图像来源：<a href="${meta.source_url}" target="_blank" rel="noopener">${meta.source_name||meta.source_url}</a>`;
+  else creditEl.textContent='';
+  const scaleHint=srcKey==='ch10-1-mh-zebra'
+   ?(sig<=2.2?'当前 σ 较小，斑马脸颊处细密的窄条纹与颈背宽条纹均被清晰保留。':sig>=4.8?'当前 σ 较大，脸颊细密窄条纹已在平滑阶段抹平隐去，仅保留颈背宽条纹与头部宏观轮廓。':'当前 σ 处于中等尺度，脸颊最细碎的纹理开始融合，较显著的条纹与主体轮廓得以保留。')
+   :(sig<=2.2?'当前 σ 较小，屋顶细密瓦片线条与墙体结构一并检出。':sig>=4.8?'当前 σ 较大，屋瓦细密纹理被平滑滤除，仅保留建筑主体宏观边缘。':'增大 σ 可逐步滤除屋瓦细密线条、仅保留显著的建筑宏观边缘。');
+  text(r,'iq-log-info',`σ = ${sig.toFixed(1)} 像素，跨零差值门限 T = ${(thRatio*100).toFixed(0)}% × 峰值（${fmt(threshold,3)}）｜检出零交叉边缘像素 ${count} 个。${thRatio===0?'当前门限为 0，背景微弱起伏引发大量闭合伪环；适当调高门限（如 5%~10%）可滤除微弱伪环。':scaleHint}`);
+  done(r,{source:srcKey,sigma:sig,thRatio,count});
  }
  onControls(r,update);update();
 };

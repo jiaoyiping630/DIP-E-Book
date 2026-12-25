@@ -453,12 +453,12 @@ ${lab('first-order-edge-lab','完整的一阶边缘检测四步流程实验','�
 <h3 data-block-id="b-ch10-1-nms-h3">（1）非极大值抑制（Non-Maximum Suppression, NMS）</h3>
 <p data-block-id="b-ch10-1-nms-p1">先解决较粗的强边缘问题。将局部强边缘放大观察（如下图 a 所示），真实图像的明暗过渡往往横跨好几个像素，导致梯度模值 $|\nabla f|$ 在边缘附近形成一条<strong>很宽的亮响应条带</strong>，直接卡阈值必然留下多像素宽的粗边。但同时观察该处的梯度向量场 $\nabla f$ 可以再次发现一个关键规律：<strong>在这条宽响应带内部，各个像素的梯度方向基本一致，全都顺着横跨边缘的同一条法线方向</strong>。既然真正的边缘中心就位于梯度变化最剧烈的山脊最高峰处，我们只需<strong>沿着梯度法线方向与前后相邻像素比大小，只保留局部最大值（图中红色箭头），而将法线两侧山坡上的非极大值像素（青色箭头）全部置 $0$ 抑制掉</strong>。再看下图 (b) 所示的亮线（屋脊边缘）：亮脊两侧斜坡分别对应“由暗变亮”与“由亮变暗”两条边界，两侧梯度箭头相差 $180^\circ$ 并各自保留一列峰值（红色箭头）；这两个相反方向落在同一条法线上，沿法线比大小时视为同一个比较方向。</p>
 ${cf('b-ch10-1-nms-strip-fig','ch10-1-nms-wide-strip','局部边缘的宽响应条带、法线梯度场与峰值保留（红色箭头为保留的局部极大值，青色箭头为被抑制像素）：(a) 斜坡强边缘宽亮带内梯度方向基本一致，沿法线只保留单列最强峰顶；(b) 屋脊边缘（亮线）两侧梯度方向相差 180° 但共处同一法线，相反方向视为同一比较方向')}
-<p data-block-id="b-ch10-1-nms-p2">实际中，图像边缘走向千差万别，计算出的梯度方向也是各异的；为了方便在离散 $3\times 3$ 邻域中与相邻像素比较，<strong>我们将所有方向划分为 4 组不同的对称区间</strong>——即<strong>水平（$0^\circ / 180^\circ$）、垂直（$\pm 90^\circ$）、$+45^\circ$ 对角、$-45^\circ$ 对角</strong>四个法线扇区（每个区间包含相差 $180^\circ$ 的对顶两瓣各 $\pm 22.5^\circ$ 范围，如下图所示）。以中心像素 $g_5$ 为例：若其梯度方向落入水平区间，只需沿水平法线考察左右邻居 $g_4$ 与 $g_6$——仅当 $M(g_5) \ge M(g_4)$ 且 $M(g_5) \ge M(g_6)$ 时保留 $g_N(x,y) = M(g_5)$，否则直接令 $g_N(x,y) \leftarrow 0$：</p>
+<p data-block-id="b-ch10-1-nms-p2">实际中，图像边缘走向千差万别，计算出的梯度方向也是各异的；为了方便在离散 $3\times 3$ 邻域中与相邻像素比较，<strong>我们将所有方向划分为 4 组不同的对称区间</strong>——即<strong>水平（$0^\circ / 180^\circ$）、垂直（$\pm 90^\circ$）、$+45^\circ$ 对角、$-45^\circ$ 对角</strong>四个梯度方向扇区（如下图所示）。以中心像素 $g_5$ 为例：若其梯度方向落入水平区间，只需沿水平梯度方向考察左右邻居 $g_4$ 与 $g_6$——仅当 $M(g_5) \ge M(g_4)$ 且 $M(g_5) \ge M(g_6)$ 时保留 $g_N(x,y) = M(g_5)$，否则直接令 $g_N(x,y) \leftarrow 0$。这样一来，该方向上只有达到顶峰的那个像素的梯度会被保留，就不会再产生很宽的响应带了。</p>
 <figure data-block-id="b-ch10-1-nms-svg" data-block-kind="object" class="reading-figure">
-  <svg viewBox="0 0 640 190" style="width:100%;max-width:626px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="非极大值抑制（NMS）的四方向梯度扇区量化与 3x3 邻域峰值保留示意图">
+  <svg viewBox="0 0 640 190" style="width:100%;max-width:626px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="非极大值抑制（NMS）的四个梯度方向量化扇区与 3x3 邻域峰值保留示意图">
     <g font-family="Segoe UI, Microsoft YaHei, sans-serif">
-      <!-- Left: 4 quantized normal sectors wheel -->
-      <text x="152" y="24" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1c3039">① 梯度法向四个对称量化扇区（±22.5°）</text>
+      <!-- Left: 4 quantized gradient direction sectors wheel -->
+      <text x="152" y="24" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1c3039">① 梯度方向的四个对称量化扇区（±22.5°）</text>
       <g transform="translate(152, 108)">
         <!-- Horizontal sector (-22.5..22.5 & 157.5..202.5) -->
         <path d="M0,0 L63,-26 A68,68 0 0,1 63,26 Z" fill="#dbeafe" stroke="#3b82f6" stroke-width="1"/>
@@ -472,16 +472,16 @@ ${cf('b-ch10-1-nms-strip-fig','ch10-1-nms-wide-strip','局部边缘的宽响应�
         <path d="M0,0 L-26,-63 A68,68 0 0,1 26,-63 Z" fill="#ede9fe" stroke="#7c3aed" stroke-width="1"/>
         <path d="M0,0 L26,63 A68,68 0 0,1 -26,63 Z" fill="#ede9fe" stroke="#7c3aed" stroke-width="1"/>
         <circle cx="0" cy="0" r="3" fill="#0f172a"/>
-        <text x="88" y="4" text-anchor="middle" font-size="10.2" font-weight="700" fill="#1d4ed8">水平法向</text>
-        <text x="0" y="-73" text-anchor="middle" font-size="10.2" font-weight="700" fill="#5b21b6">垂直法向</text>
-        <text x="74" y="-52" text-anchor="start" font-size="9.8" font-weight="600" fill="#b45309">对角法向</text>
-        <text x="74" y="58" text-anchor="start" font-size="9.8" font-weight="600" fill="#15803d">反对角法向</text>
+        <text x="88" y="4" text-anchor="middle" font-size="10.2" font-weight="700" fill="#1d4ed8">水平方向</text>
+        <text x="0" y="-73" text-anchor="middle" font-size="10.2" font-weight="700" fill="#5b21b6">垂直方向</text>
+        <text x="74" y="-52" text-anchor="start" font-size="9.8" font-weight="600" fill="#b45309">对角方向</text>
+        <text x="74" y="58" text-anchor="start" font-size="9.8" font-weight="600" fill="#15803d">反对角方向</text>
       </g>
 
       <line x1="312" y1="18" x2="312" y2="172" stroke="#dce4de" stroke-width="1.2"/>
 
-      <!-- Right: 3x3 window horizontal normal example -->
-      <text x="476" y="24" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1c3039">② 3×3 邻域沿梯度法向比大小示例</text>
+      <!-- Right: 3x3 window horizontal gradient direction example -->
+      <text x="476" y="24" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1c3039">② 3×3 邻域沿梯度方向比大小示例</text>
       ${(() => {
         const ox = 366, oy = 44, cs = 34;
         const names = ['g₁','g₂','g₃','g₄','g₅','g₆','g₇','g₈','g₉'];
@@ -505,16 +505,21 @@ ${cf('b-ch10-1-nms-strip-fig','ch10-1-nms-wide-strip','局部边缘的宽响应�
       <text x="484" y="134" font-size="10.8" font-weight="700" fill="#b91c1c">→ 否则属山坡侧面，置 g₅ ← 0</text>
     </g>
   </svg>
-  <figcaption>非极大值抑制（NMS）原理：将梯度角量化至四个对称法线扇区之一，仅当中心像素模值不小于沿法向两侧邻居时保留，从而把宽梯度山脊削成单像素脊线</figcaption>
+  <figcaption>非极大值抑制（NMS）原理：将梯度方向划分为四个对称量化扇区，仅当中心像素模值不小于沿梯度方向两侧邻居时保留，从而把宽梯度山脊削成单像素脊线</figcaption>
 </figure>
 <p data-block-id="b-ch10-1-nms-lab-lead">在下方柯达鹦鹉图像的实验中固定相同的平滑与二值化默认门限，点击第二行全图任意边缘位置，在第一行局部视野中直接对比梯度模值、未加 NMS 的直接二值化与加入 NMS 后的单像素细化结果：</p>
-${lab('canny-nms-macaw-lab','非极大值抑制（NMS）的局部与全图细化效果对照','第一行展示 24×24 局部视野下的梯度模值、默认参数直接二值化与加入 NMS 后的二值化对比；在第二行全图任意位置点击或拖动，即可切换观察不同轮廓处的单像素细化效果。')}
+${lab('canny-nms-macaw-lab','通过非极大值抑制收紧粗边缘响应','第一行展示 24×24 局部视野下的梯度模值、默认参数直接二值化与加入 NMS 后的二值化对比；在第二行全图任意位置点击或拖动，即可切换观察不同轮廓处的单像素细化效果。')}
 
 <h3 data-block-id="b-ch10-1-hyst-h3">（2）双阈值滞后连接（Hysteresis Thresholding）</h3>
-<p data-block-id="b-ch10-1-hyst-p1">经过 NMS 细化得到的单像素脊线图 $g_N(x,y)$ 中，较小的响应值可能源于两种截然不同的情况：一种确实<strong>并非边缘</strong>，只是平坦背景或细微纹理的随机波动；另一种<strong>确实是真实边缘</strong>，只是因为局部光照较暗或视角倾斜导致对比度偏弱。如果只用单一阈值去切，调高了会截断阴影里的真实弱边缘，调低了又会放进孤立的背景伪边缘。</p>
+<p data-block-id="b-ch10-1-hyst-p1">非极大值抑制（NMS）只解决了粗边缘中的冗余像素，但并没有办法挽救因视角倾斜、光照变化等原因导致的真实存在但梯度响应较弱的边缘。在经过 NMS 细化得到的单像素脊线图 $g_N(x,y)$ 中，较小的响应值可能源于两种截然不同的情况：一种确实<strong>并非边缘</strong>，只是平坦背景或细微纹理的随机波动；另一种<strong>确实是真实边缘</strong>，只是局部对比度偏弱。如果只用单一阈值去切，调高了会截断真实弱边缘，调低了又会放进孤立的背景伪边缘。但注意到，一条真实存在的边缘线尽管因为某些原因导致其中一部分达不到较高阈值，<strong>若我们确信其中一部分较强的信号确实构成了边缘，就可以利用边缘的空间连续性，顺着连通关系识别并纳入那些较弱的边缘段</strong>。</p>
 <p data-block-id="b-ch10-1-hyst-p2">为此，Canny 引入<strong>高阈值 $T_H$ 与低阈值 $T_L$（通常取 $T_H : T_L \approx 2:1 \sim 3:1$）</strong>构成<strong>滞后阈值处理（Hysteresis Thresholding）</strong>，将单像素脊线划分为三个区间（如下图所示）：</p>
 <figure data-block-id="b-ch10-1-hyst-svg" data-block-kind="object" class="reading-figure">
   <svg viewBox="0 0 640 168" style="width:100%;max-width:626px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="Canny双阈值滞后连接的一维剖面示意图：高阈值以上强边缘直接保留，低阈值以下直接舍弃，中间待定弱边缘按是否与强边缘连通决定去留">
+    <defs>
+      <clipPath id="hyst-above-th">
+        <rect x="56" y="16" width="374" height="38"/>
+      </clipPath>
+    </defs>
     <g font-family="Segoe UI, Microsoft YaHei, sans-serif">
       <!-- Axes -->
       <line x1="56" y1="138" x2="430" y2="138" stroke="#334155" stroke-width="1.5"/>
@@ -528,9 +533,9 @@ ${lab('canny-nms-macaw-lab','非极大值抑制（NMS）的局部与全图细化
       <line x1="56" y1="98" x2="424" y2="98" stroke="#d97706" stroke-width="1.3" stroke-dasharray="5,3"/>
       <text x="50" y="102" text-anchor="end" font-size="10.5" font-weight="700" fill="#b45309">低阈值 T_L</text>
 
-      <!-- Connected curve (Strong peak -> Weak shoulder rescued!) -->
+      <!-- Connected curve: exact same Bezier path drawn in green, then clipped above T_H (y <= 54) in red so red overlays green 100% -->
       <path d="M 74,132 C 95,130 105,30 132,30 C 158,30 172,76 204,76 C 232,76 244,130 266,132" fill="none" stroke="#16a34a" stroke-width="2.6"/>
-      <path d="M 105,54 C 113,34 121,30 132,30 C 145,30 154,42 162,54" fill="none" stroke="#dc2626" stroke-width="3.0"/>
+      <path d="M 74,132 C 95,130 105,30 132,30 C 158,30 172,76 204,76 C 232,76 244,130 266,132" fill="none" stroke="#dc2626" stroke-width="3.2" clip-path="url(#hyst-above-th)"/>
       <text x="133" y="21" text-anchor="middle" font-size="10.3" font-weight="700" fill="#dc2626">强边缘锚点（保留）</text>
       <text x="206" y="68" text-anchor="middle" font-size="10.2" font-weight="700" fill="#15803d">与强边缘连通 → 救回保留</text>
 
@@ -550,8 +555,8 @@ ${lab('canny-nms-macaw-lab','非极大值抑制（NMS）的局部与全图细化
   </svg>
   <figcaption>双阈值滞后连接机制：以高于 T_H 的强边缘为可信种子，沿 8-连通路径救回落在 [T_L, T_H) 内的连续弱边缘，同时剔除无强边缘相连的孤立弱杂峰</figcaption>
 </figure>
-<p data-block-id="iq-20261108-canny-link">用一串数字即可印证这一规则：设沿某条轮廓各像素的 NMS 幅值为 <code>[1, 8, 4, 3, 1, 4]</code>，取低阈值 $T_L = 3$、高阈值 $T_H = 7$。其中 <code>8</code> 是强边缘锚点；紧邻它的 <code>4</code> 和再往右的 <code>3</code> 虽未达到 $7$，但顺着 $\ge 3$ 的连通路径与 <code>8</code> 相连，因而整段救回；最右端的 <code>4</code> 被中间低于 $T_L$ 的 <code>1</code> 隔断，无法通向任何强边缘，作为孤立噪点舍弃。在下方实验中调节高斯尺度 $\sigma$ 与高、低阈值，完整观察 Canny 四阶段输出及强边缘对连通弱边缘的扩展救回过程：</p>
-${lab('canny-lab','Canny 四步流程与双阈值滞后连接实验','调节高斯尺度 σ 与高、低阈值比例，对照原图、梯度幅值、NMS 单像素细化脊线与双阈值滞后连接结果（④ 图中红色为强边缘，绿色为沿 8-连通路径被强边缘救回的弱边缘）。')}
+<p data-block-id="iq-20261108-canny-link">在下方实验中切换不同测试图像，采用固定默认参数观察双阈值滞后连接的结果；点击播放按钮可从双阈值红（强边缘）、绿（弱边缘）初始状态出发，观察与红色像素相邻的绿色像素逐步并入红色范畴的动态过程（未被连通纳入的弱响应仍保持绿色显示）：</p>
+${lab('canny-lab','通过双阈值纳入较弱边缘','采用固定默认参数（无需调节滑块），切换测试图直接查看扩展结束结果；点击上方“▶ 播放扩展过程”观察与红色像素相邻的绿色弱边缘像素逐步并入红色，未被纳入的孤立弱边缘仍保留绿色显示。')}
 ${quiz('canny-weak','在 Canny 双阈值滞后连接中，如果一个弱边缘像素经过连续几个弱边缘像素最终连到了强边缘上，应当怎样处理？',['一律删除','沿连通路径保留为有效边缘','只有直接紧挨强边缘的第一圈弱像素才保留'],1,'滞后连接本质上是以强边缘为标记、以大于等于低阈值的像素为掩膜的 8-连通形态学重建：只要存在连通路径通向强边缘，整条弱边缘链都会保留；孤立不连通的弱响应才被剔除。')}
 ${codeExample('b-ch10-canny-core', {
   kind: 'library',
@@ -605,35 +610,39 @@ plt.show()`
 `));
 
 cp('10-1','3','log-dog','二阶边缘检测：LoG 与 DoG','Marr-Hildreth 算法 · 卷积结合律与 LoG 墨西哥草帽 · DoG 逼近验证',reading(H`
-<p data-block-id="b-666231c7520d4b93">上一节的梯度算子与 Canny 算法沿着“一阶导数极值”路线寻找边缘；那么二阶导数（拉普拉斯算子）在真实照片的边缘上究竟会长成什么样子？先看下面这幅真实建筑灰度图的屋檐斜边：对平滑后的局部区域求二维拉普拉斯响应并画成三维地形图，可以一眼看到——<strong>真实明暗交界处并非单一山脊，而是紧贴在一起的一道蓝色深谷（亮侧负响应）与一道红色高岭（暗侧正响应），从谷底爬向峰顶穿过零平面的那条“零交叉（Zero-crossing）”线，恰好严丝合缝地落在真实边缘中心！</strong>本节沿着“真实边缘的二阶检测原理 → 单核化简 → 工程高效逼近”三步，完整梳理经典的 <strong>Marr-Hildreth、LoG 与 DoG</strong> 体系。</p>
+<p data-block-id="b-666231c7520d4b93">上一节的梯度算子与 Canny 算法沿着“一阶导数极值”路线寻找边缘；那么二阶导数（拉普拉斯算子）在真实照片的边缘上究竟会长成什么样子？先看下面这幅真实建筑灰度图的屋檐斜边：对平滑后的局部区域求二维拉普拉斯响应并画成三维地形图，可以一眼看到——紧贴在一起的一道蓝色深谷（亮侧负响应）与一道红色高岭（暗侧正响应），从谷底爬向峰顶穿过零平面的那条“零交叉（Zero-crossing）”线，恰好严丝合缝地落在真实边缘中心。一言以蔽之，<strong>Laplacian 较高的正负值的过零点，就是边缘所在的位置</strong>。本节沿着“真实边缘的二阶检测原理 → 单核化简 → 工程高效逼近”三步，完整梳理经典的 <strong>Marr-Hildreth、LoG 与 DoG</strong> 体系。</p>
 ${cf('b-ch10-lap-terrain','laplacian-valley-peak','真实建筑屋檐边缘处的二维拉普拉斯响应三维地形图：亮侧凹成负谷、暗侧隆起正峰，谷—峰之间的零交叉线精准对应真实灰度边缘中心')}
 
 <h2 data-block-id="ch10-2-log-dog">1. Marr-Hildreth 算法：二阶边缘检测原理与零交叉门限</h2>
-<p data-block-id="b-ch10-mh-intro">为什么刚才必须先对建筑图做轻度高斯平滑，而不能直接对原始图像求拉普拉斯 $\nabla^2 f$ 找零交叉？因为二阶微分对孤立噪点极度敏感，微小的随机起伏都会被剧烈放大成虚假的正负跳变。1980 年，David Marr 与 Ellen Hildreth 指出：自然图像中的边缘存在于不同空间尺度上，理想的二阶边缘检测器应当先通过尺度可调的二维高斯低通核 $G_\sigma(x,y)$ 滤除高频噪声、锁定目标尺度，再做拉普拉斯二阶求导并寻找过零点。经典 <strong>Marr-Hildreth 算法</strong>可概括为清晰的三步：</p>
+<p data-block-id="b-ch10-mh-intro">经典的 <strong>Marr-Hildreth 算法</strong>正是完全基于上面的原理，其过程可概括为三步：</p>
 <ol data-block-id="b-ch10-mh-steps">
-  <li><strong>高斯平滑抑噪</strong>：用标准差为 $\sigma$ 的 $n\times n$ 二维高斯低通核 $G_\sigma$ 卷积输入图像 $f$（核尺寸通常取略大于 $6\sigma$ 的最小奇数），得到平滑结果 $G_\sigma * f$。$\sigma$ 越小保留越细密的纹理边缘，$\sigma$ 越大则只提取粗尺度主体轮廓；</li>
+  <li><strong>高斯平滑抑噪</strong>：由于二阶导数对噪声极为敏感，先用标准差为 $\sigma$ 的二维高斯核 $G_\sigma$ 对输入图像 $f$ 做平滑滤波以抑制噪声，得到 $G_\sigma * f$；</li>
   <li><strong>计算拉普拉斯二阶响应</strong>：对平滑图像求二维拉普拉斯响应 $L(x,y) = \nabla^2(G_\sigma * f)$；</li>
-  <li><strong>零交叉检测与幅值门限</strong>：检查每个像素 $3\times 3$ 邻域内四组相对方向（左/右、上/下、两条对角线）是否存在符号相反的像素对——例如连续三点响应为 <code>[3, 1, −2]</code>，即便没有任何像素恰好等于 $0$，<code>1</code> 与 <code>−2</code> 之间的变号即标明了边缘中心（绝不能简单用 <code>L == 0</code> 判别，否则既会漏掉格间过零点，又会把平坦区全部误标为边缘！）。此外，由于平坦背景中极微弱的噪声抖动也会在 $0$ 附近反复变号，必须附加<strong>跨零幅值差门限</strong>（如 $|L_+ - L_-| \ge T$，工程上常取峰值的 $4\%\sim 10\%$）过滤微弱伪影。</li>
+  <li><strong>零交叉检测与幅值门限</strong>：检查每个像素 $3\times 3$ 邻域内四组相对方向（左/右、上/下、两条对角线）是否存在符号相反的像素对。此外，由于平坦背景中极微弱的噪声抖动也会在 $0$ 附近反复变号，必须附加<strong>跨零幅值差门限</strong>（如 $|L_+ - L_-| \ge T$，工程上常取峰值的 $4\%\sim 10\%$）过滤微弱伪影。</li>
 </ol>
 <div class="image-pair">${cf('b-ch10-mh-raw','mh-zero-raw','未加跨零门限时的 Marr-Hildreth 零交叉：平坦天空与墙面布满微弱噪声引起的虚假闭环（“意大利面效应”）')}${cf('b-ch10-mh-thresh','mh-zero-thresh','加入 4% 峰值跨零门限后：背景伪闭环被干净剔除，建筑主体轮廓清晰显现')}</div>
-<p data-block-id="b-ch10-mh-lab-lead">在下方实验中调节高斯尺度 $\sigma$ 与零交叉斜率门限：当门限置为 $0$ 时，平坦天空也会因微弱起伏浮现大量闭合伪环；适当提高斜率门限并增大 $\sigma$，即可抑制细碎伪环、保留主体边缘：</p>
-${lab('log-dog-lab','Marr-Hildreth 零交叉实验：平滑尺度 σ 与跨零门限','调节高斯平滑尺度 σ 与跨零幅值门限比例，观察真实建筑图像上的拉普拉斯谷—峰响应与零交叉边缘变化。')}
+<p data-block-id="b-ch10-mh-lab-lead">除了抑制噪声，<strong>平滑尺度 $\sigma$ 还能帮助我们筛选是关注细密的线条，还是仅保留那些显著的、宏观的边缘</strong>。以斑马图像为例，在下方实验中由小到大调节 $\sigma$：较小的 $\sigma$ 会把斑马脸颊处细密的窄条纹清晰检出；随着 $\sigma$ 增大，细密条纹在平滑阶段被抹平融合，最终仅保留颈背宽条纹与头部整体轮廓（同时也可将差值门限调回 $0$，对比未加门限时的背景闭合伪环）：</p>
+${lab('log-dog-lab','平滑尺度对 Marr-Hildreth 算法的影响','以斑马与建筑图像为例调节高斯平滑尺度 σ（并保留跨零差值门限控件），观察小尺度下细密条纹的保留与大尺度下显著宏观边缘的筛选效果。')}
 
 <h2 data-block-id="b-ch10-log-heading">2. 卷积结合律与高斯拉普拉斯（LoG）：墨西哥草帽算子</h2>
-<p data-block-id="b-ch10-log-assoc">回顾上面 Marr-Hildreth 的前两步：先把图像 $f$ 与高斯核 $G_\sigma$ 卷积，再把结果与拉普拉斯核 $L$ 卷积，写成 $(f * G_\sigma) * L$。借助第 3-2.1 节的<strong>卷积结合律</strong>，可以把“高斯平滑”与“拉普拉斯求导”预先合并成一步——先求高斯核的拉普拉斯导数，再只与原图做一次卷积，这就是<strong>高斯拉普拉斯（Laplacian of Gaussian, LoG）</strong>算子：</p>
+<p data-block-id="b-ch10-log-assoc">回顾上面 Marr-Hildreth 的前两步：先把图像 $f$ 与高斯核 $G_\sigma$ 卷积，再把结果与拉普拉斯核 $L$ 卷积，写成 $(f * G_\sigma) * L$。借助第 3-2.1 节的<strong>卷积结合律</strong>，可以把这两步预先合并为一个复合核 $G_\sigma * L$，这就是<strong>高斯拉普拉斯（Laplacian of Gaussian, LoG）</strong>算子。换而言之，<strong>先平滑原图，再求 Laplacian，这样的两次卷积操作，等价于用原图直接与 LoG 算子做卷积</strong>：</p>
 ${formula('b-d5fedd56945b448a',H`(f * G_\sigma) * L = f * (G_\sigma * L) \;\Longleftrightarrow\; \nabla^2(G_\sigma * f) = (\nabla^2 G_\sigma) * f`)}
 <p data-block-id="b-ch10-log-deriv-lead">对二维高斯函数 $G_\sigma(x,y) = \exp\!\bigl(-\frac{x^2+y^2}{2\sigma^2}\bigr)$（或带归一化系数 $\frac{1}{2\pi\sigma^2}$）分别求关于 $x$ 与 $y$ 的二阶偏导并相加，即可得到 LoG 核的解析公式：</p>
 ${formula('b-ch10-log-formula',H`\nabla^2 G_\sigma(x,y) = \frac{\partial^2 G_\sigma}{\partial x^2} + \frac{\partial^2 G_\sigma}{\partial y^2} = \left(\frac{x^2 + y^2 - 2\sigma^2}{\sigma^4}\right) e^{-\frac{x^2 + y^2}{2\sigma^2}}`,'当 r² = x² + y² = 2σ² 时恰好为零，故中心主瓣的过零圆直径严格等于 2√2 σ；核内所有系数积分总和严格为 0。')}
-<p data-block-id="b-482e36420b6c4922">将 $-\nabla^2 G_\sigma(x,y)$ 绘制成三维曲面，中心高耸成尖顶、外围环绕一圈下凹负槽，形状酷似一顶<strong>墨西哥草帽（Mexican Hat）</strong>，具有完美的各向同性（旋转不变）特征。下图展示了 LoG 的三维草帽曲面、二维灰度核、过零宽度为 $2\sqrt{2}\sigma$ 的一维剖面，以及最经典的 $5\times 5$ 离散近似核（中心为 <code>16</code>，周围负权重之和为 <code>−16</code>，总和严格为 <code>0</code>）：</p>
-${cf('b-ch10-log-mexican-hat','log-mexican-hat','高斯拉普拉斯（LoG）的经典四视图：三维“墨西哥草帽”曲面、二维灰度核、过零直径 2√2 σ 剖面与 5×5 离散整数近似核')}
-${quiz('log-separable','二维高斯核 G_σ(x, y) = g(x)g(y) 本身是秩为 1 的可分离滤波核。对它求拉普拉斯导数得到的二维高斯拉普拉斯（LoG）核 ∇²G_σ(x, y)，能否拆成单个一维列核与单个一维行核的外积？',['可以，仍然能拆成单个列核与单个行核的外积','不能，因为 ∇²G_σ(x, y) = g″(x)g(y) + g(x)g″(y) 是两项可分离核之和（矩阵秩为 2），不可作为单个核分离'],1,'由偏导法则可知二维 LoG 等于两项秩 1 可分离矩阵之和，合成后的单个二维核矩阵秩为 2，无法写为单列乘单行（不过工程上仍可利用卷积分配律拆成两路一维可分离卷积再相加来加速计算）。')}
+<p data-block-id="b-482e36420b6c4922">将 $-\nabla^2 G_\sigma(x,y)$ 绘制成三维曲面，中心高耸成尖顶、外围环绕一圈下凹负槽，形状酷似一顶<strong>墨西哥草帽（Mexican Hat）</strong>，具有完美的各向同性（旋转不变）特征。下图展示了 LoG 的三维草帽曲面、二维灰度核、一维剖面，以及最经典的 $5\times 5$ 离散近似核（中心为 <code>16</code>，周围负权重之和为 <code>−16</code>，总和严格为 <code>0</code>）：</p>
+${cf('b-ch10-log-mexican-hat','log-mexican-hat','高斯拉普拉斯（LoG）的经典四视图：三维“墨西哥草帽”曲面、二维灰度核、一维中心剖面与 5×5 离散整数近似核')}
+${quiz('log-separable',H`二维高斯核 $G_\sigma(x, y) = g(x)g(y)$ 是可分离滤波核（可写成单个列向量与单个行向量的外积）。对它求拉普拉斯导数得到的二维高斯拉普拉斯（LoG）核 $\nabla^2 G_\sigma(x, y)$，是否仍然是可分离的单个二维核？`,[
+  '可以，仍然能拆成单个一维列核与单个一维行核的外积',
+  '不能，从核内各行数值的正负分布即可看出各行并不互成比例，无法拆成单列与单行的外积'
+],1,H`若一个二维核可分离为 $w(x,y) = c(x)\,r(y)$，则它的<strong>任意两个非零行都必须互成常数倍</strong>，各行的正负变号位置与零元素位置必须完全一致（或整体反号）。直接观察上方 $-\text{LoG}$ 核（无论是连续曲面还是 $5\times 5$ 离散近似核）：中心行沿横向呈“负 $\to$ 正 $\to$ 负”两次变号（如 <code>[-1, -2, 16, -2, -1]</code>），而外围负环所在的行却全程非正、并无中心正峰（如 <code>[0, -1, -2, -1, 0]</code>）。变号行绝不可能是不变号行的常数倍，因此 LoG 核不可分离。（从代数上看，$\nabla^2 G_\sigma(x,y) = g''(x)g(y) + g(x)g''(y)$：正因为恒正的 $g$ 与有正有负的 $g''$ 线性无关，这两项秩 1 矩阵相加才不会退化合并，最终矩阵秩为 $2$；工程上虽不能单核分离，仍可利用卷积分配律拆成这两路可分离卷积分别计算后再相加。）`)}
 
 <h2 data-block-id="b-ch10-dog-heading">3. 高斯差分（DoG）：用双高斯相减精准逼近 LoG</h2>
 <p data-block-id="b-f6863ec2fcb84ddd">在神经视觉生理学（如哺乳动物视网膜神经节细胞的中心兴奋—周边抑制感受野）以及多尺度图像特征分析中，连二阶偏导核都可以省去——只需用两个不同标准差 $\sigma_1 \lt \sigma_2$ 的二维归一化高斯核直接相减，便构成<strong>高斯差分（Difference of Gaussians, DoG）</strong>：</p>
 ${formula('b-ch10-dog-formula',H`D_G(x,y) = G_{\sigma_1}(x,y) - G_{\sigma_2}(x,y) = \frac{1}{2\pi\sigma_1^2} e^{-\frac{x^2+y^2}{2\sigma_1^2}} - \frac{1}{2\pi\sigma_2^2} e^{-\frac{x^2+y^2}{2\sigma_2^2}}`)}
 <p data-block-id="b-ch10-dog-match">两个同心高斯钟形相减，中心窄高高斯减去宽矮高斯呈正峰、外围反被宽高斯超出呈负环，天然也是一顶“墨西哥草帽”！令 $D_G(x,y) = 0$ 可解出其过零圆半径满足 $r_0^2 = 2\sigma_{\mathrm{eq}}^2$，从而给出 DoG 与 LoG 过零点精确对齐的等效尺度关系：</p>
 ${formula('b-ch10-dog-sigma-eq',H`\sigma_{\mathrm{eq}}^2 = \frac{\sigma_1^2\,\sigma_2^2}{\sigma_2^2 - \sigma_1^2}\ln\!\left(\frac{\sigma_2^2}{\sigma_1^2}\right)`,'当尺度比 k = σ₂ / σ₁ 取经典值 1.6（或趋近于 1）时，归一化后的 DoG 曲线与等效尺度 −∇²G 几乎完全重合。')}
-<p data-block-id="b-ch10-dog-lab-lead">真的这么像吗？在下方核形态对比实验中拖动基准尺度 $\sigma_1$ 与尺度比 $k = \sigma_2 / \sigma_1$（试试点击 <code>k = 1.6</code> 经典视网膜比例与 <code>k = 1.1</code>），直接核对一维墨西哥草帽曲线的重合度、二维核外观以及皮尔逊相关系数 $r$：</p>
+${disclosure('延伸阅读：为什么 k = 1.6 常被称为经典视网膜比例？',H`<p>这一经验比例同时源于<strong>生物视觉生理建模</strong>与<strong>工程差分信噪比折中</strong>两方面：</p><ul><li><strong>视网膜拮抗感受野的 DoG 模型</strong>：生理学家 Kuffler（1953）发现哺乳动物视网膜神经节细胞具有同心圆状的“中心兴奋—周边抑制”（或中心抑制—周边兴奋）拮抗感受野；Rodieck 与 Stone（1965）及 Enroth-Cugell 与 Robson（1966）进一步指出，这类感受野的空间灵敏度分布恰好可以用“窄高斯兴奋中心（$\sigma_1$）减去宽高斯抑制周边（$\sigma_2$）”的 DoG 函数刻画（生理实测周边与中心的尺度比约为 $1.75:1$ 至 $5:1$）。</li><li><strong>Marr-Hildreth 逼近精度与抗抵消折中</strong>：从数学上看，二维归一化高斯函数满足热传导方程 $\frac{\partial G_\sigma}{\partial \sigma} = \sigma \nabla^2 G_\sigma$。记 $\sigma_2 = k\sigma_1$，当尺度比 $k \to 1$ 时有 $\frac{G_{k\sigma_1} - G_{\sigma_1}}{(k - 1)\sigma_1} \to \sigma_1 \nabla^2 G_{\sigma_1}$，即单纯论归一化波形形状，$k$ 越趋近于 $1$，DoG 与 $-\text{LoG}$ 就越完全重合。然而若真取 $k \approx 1$（即 $\sigma_2 \approx \sigma_1$），两个几乎相同的模糊图像相减会使差分信号幅值趋近于零，极易被量化误差或神经噪声淹没；反之若 $k$ 过大，频带过宽又会偏离 LoG 波形。Marr 与 Hildreth（1980）综合空间频带带宽、波形拟合度与差分响应强度指出，<strong>$\sigma_2 / \sigma_1 \approx 1.6$</strong> 是用 DoG 模拟生物视觉 LoG 算子最理想的折中比例，课本与后续多尺度视觉算法（如 SIFT）均沿用了这一经典参考值。</li></ul>`,'b-ch10-dog-retina-note')}
+<p data-block-id="b-ch10-dog-lab-lead">真的这么像吗？在下方核形态对比实验中调节基准尺度 $\sigma_1$ 与尺度比 $k = \sigma_2 / \sigma_1$（可对比经典视网膜比例 <code>k = 1.6</code> 与 <code>k = 1.1</code>），直接核对一维墨西哥草帽曲线的重合度、二维核外观以及皮尔逊相关系数 $r$：</p>
 ${lab('dog-approx-log-lab','交互验证：高斯差分（DoG）如何精准逼近 LoG 墨西哥草帽','调节基准尺度 σ₁ 与尺度比 k = σ₂ / σ₁，左侧观察两个高斯钟形 G_{σ₁} 与 G_{σ₂} 的形态，右侧同轴叠加归一化 DoG 与等效尺度 LoG 剖面，下方并排对比两者的二维核图与相关系数 r。')}
 ${codeExample('b-second-edges-core', {
   kind: 'library',

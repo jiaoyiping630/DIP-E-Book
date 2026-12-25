@@ -2145,27 +2145,133 @@ window.registerStructureRevisionLabs = function(A) {
   await update();
  };
 
- // 11. 10.2 Enhanced Canny 4-Stage Lab with Multi-Image Selector ("canny-lab")
+ // 11. 10.2 Fixed-Default Canny Dual-Threshold Hysteresis Expansion Lab ("canny-lab")
  initializers['canny-lab'] = async section => {
+  const SIGMA = 1.25, LOW = 0.10, HIGH = 0.28;
   const scale = a => { let m = 0; for (const v of a) m = Math.max(m, Math.abs(v)); return Float64Array.from(a, v => 255 * v / (m || 1)); };
   const r = mount(section,
-   `<div class="controls">` +
+   `<div class="controls" style="flex-wrap:wrap;gap:10px;align-items:flex-end">` +
    select('canny-src', '测试图像', [
-    ['C10-1-046-00', '屋顶与砖墙建筑图（与上方算子实验同图对照）'],
-    ['C10-1-061-00', '人物与猫灰度图像'],
+    ['C10-1-046-00', '屋顶与砖墙建筑图'],
+    ['C10-1-061-00', '人物与猫灰度图像（课件同图）'],
     ['building', '古典穹顶与廊柱建筑图'],
     ['C10-2-064-00', '摄影师与三脚架图像']
    ], 'C10-1-046-00') +
-   range('canny-sigma', '高斯平滑尺度 σ（像素）', 0.5, 3.0, 0.25, 1.25) +
-   range('canny-low', '低阈值比例 T_L', 0.02, 0.40, 0.02, 0.10) +
-   range('canny-high', '高阈值比例 T_H', 0.10, 0.80, 0.02, 0.28) +
+   `<button id="canny-play" type="button" class="primary">▶ 播放扩展过程</button>` +
+   `<button id="canny-step" type="button">单步扩展</button>` +
+   `<button id="canny-init-btn" type="button">初始红绿分界</button>` +
+   `<button id="canny-final-btn" type="button">扩展结束结果</button>` +
    `</div>` +
-   `<div class="image-pair">${figure('canny-in', '① 输入灰度原图')}${figure('canny-mag', '② 高斯平滑后的 Sobel 梯度幅值')}</div>` +
-   `<div class="image-pair" style="margin-top:10px">${figure('canny-thin', '③ 非极大值抑制（NMS）单像素细化脊线')}${figure('canny-out', '④ 双阈值滞后连接（红：强边缘｜绿：救回的弱边缘）')}</div>` +
+   `<div class="image-pair">${figure('canny-in', '① 输入灰度原图')}${figure('canny-mag', '② 平滑后的 Sobel 梯度幅值')}</div>` +
+   `<div class="image-pair" style="margin-top:10px">${figure('canny-thin', '③ 非极大值抑制（NMS）单像素细化脊线')}${figure('canny-out', '④ 双阈值滞后连接（红：强边缘及已纳入的弱边缘｜绿：未被纳入的弱响应）', ' ')}</div>` +
    `<div class="result-strip" id="canny-info"></div>`
   );
+
+  const playBtn = g(r, 'canny-play'), outCv = g(r, 'canny-out');
+  const outCap = outCv.closest('figure')?.querySelector('figcaption');
+
   let curKey = '', curIm = null, serial = 0;
+  let stateArr = null, waveDist = null, maxWave = 0;
+  let strongCount = 0, totalWeakCount = 0, rescuedCount = 0, rejectedWeak = 0;
+  let thLow = 0, thHigh = 0;
+  // viewStep: 0 = initial pure Red/Green split; 1..maxWave = BFS expansion wave (maxWave = finished expansion, unreached weak remain Green!)
+  let viewStep = 0, animTimer = null;
+
+  function stopAnim() {
+   if (animTimer) { clearTimeout(animTimer); animTimer = null; }
+   playBtn.textContent = '▶ 播放扩展过程';
+  }
+
+  function computeHysteresisWaves(thin, w, h, tL, tH) {
+   const n = w * h;
+   stateArr = new Uint8Array(n); // 0: <tL, 1: [tL, tH), 2: >=tH
+   waveDist = new Int32Array(n).fill(1e9);
+   const q = new Int32Array(n);
+   let head = 0, tail = 0;
+   strongCount = 0; totalWeakCount = 0;
+
+   for (let i = 0; i < n; i++) {
+    const v = thin[i];
+    if (v >= tH) {
+     stateArr[i] = 2;
+     waveDist[i] = 0;
+     q[tail++] = i;
+     strongCount++;
+    } else if (v >= tL) {
+     stateArr[i] = 1;
+     totalWeakCount++;
+    }
+   }
+
+   maxWave = 0;
+   rescuedCount = 0;
+   while (head < tail) {
+    const idx = q[head++], d = waveDist[idx];
+    const x = idx % w, y = (idx / w) | 0;
+    for (let dy = -1; dy <= 1; dy++) {
+     const ny = y + dy;
+     if (ny < 0 || ny >= h) continue;
+     for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx;
+      if (nx < 0 || nx >= w) continue;
+      const ni = ny * w + nx;
+      if (stateArr[ni] === 1 && waveDist[ni] > d + 1) {
+       waveDist[ni] = d + 1;
+       if (d + 1 > maxWave) maxWave = d + 1;
+       rescuedCount++;
+       q[tail++] = ni;
+      }
+     }
+    }
+   }
+   rejectedWeak = totalWeakCount - rescuedCount;
+  }
+
+  function renderPanel4() {
+   if (!curIm || !stateArr) return;
+   const n = curIm.w * curIm.h, edgeRgb = new Uint8ClampedArray(n * 4);
+   const isDone = viewStep >= maxWave;
+   let promotedSoFar = 0, remainingGreen = 0;
+
+   for (let i = 0; i < n; i++) {
+    edgeRgb[i * 4 + 3] = 255;
+    const st = stateArr[i];
+    if (st === 2) {
+     edgeRgb[i * 4] = 242; edgeRgb[i * 4 + 1] = 62; edgeRgb[i * 4 + 2] = 54;
+    } else if (st === 1) {
+     if (waveDist[i] <= viewStep) {
+      edgeRgb[i * 4] = 242; edgeRgb[i * 4 + 1] = 62; edgeRgb[i * 4 + 2] = 54;
+      promotedSoFar++;
+     } else {
+      // Un-incorporated weak lines remain visible in Green even when expansion finishes
+      edgeRgb[i * 4] = 46; edgeRgb[i * 4 + 1] = 218; edgeRgb[i * 4 + 2] = 98;
+      remainingGreen++;
+     }
+    }
+   }
+   paint(outCv, edgeRgb, curIm.w, curIm.h, null, true);
+
+   if (outCap) {
+    if (viewStep === 0) {
+     outCap.textContent = `初始双阈值划分（第 0 步）：红 = 强边缘 ${strongCount} 像素（≥ T_H），绿 = 全部待定弱边缘 ${totalWeakCount} 像素（[T_L, T_H)）`;
+    } else if (!isDone) {
+     outCap.textContent = `扩展第 ${viewStep} / ${maxWave} 轮：已有 ${promotedSoFar} 个连通绿像素并入红色，当前剩余绿色像素 ${remainingGreen} 个`;
+    } else {
+     outCap.textContent = `扩展结束：红色有效边缘共 ${strongCount + rescuedCount} 像素（强边缘 ${strongCount} + 已并入弱边缘 ${rescuedCount}）｜ 绿色未被纳入的孤立弱响应 ${rejectedWeak} 像素`;
+    }
+   }
+
+   g(r, 'canny-info').textContent =
+    `默认参数（σ = ${SIGMA}，T_L = 0.10·M_max = ${fmt(thLow, 1)}，T_H = 0.28·M_max = ${fmt(thHigh, 1)}）｜ ` +
+    (isDone
+     ? `扩展结束：共 ${rescuedCount} 个与强边缘连通的弱边缘像素已并入红色范畴（最终保留红色边缘），其余 ${rejectedWeak} 个互不连通的绿色线条未被纳入（最终将被舍弃）。点击“▶ 播放扩展过程”可重播从初始红绿分界逐层并入的过程。`
+     : `正在扩展（第 ${viewStep}/${maxWave} 轮）：已把 ${promotedSoFar} 个与红色相邻连通的绿色像素并入红色范畴。`);
+   finish(r, [strongCount, rescuedCount, rejectedWeak]);
+  }
+
   async function update() {
+   stopAnim();
    const run = ++serial;
    const srcKey = value(r, 'canny-src');
    if (srcKey !== curKey || !curIm) {
@@ -2174,33 +2280,59 @@ window.registerStructureRevisionLabs = function(A) {
     curKey = srcKey;
     curIm = loaded;
    }
-   const low = num(r, 'canny-low'), high = Math.max(low, num(r, 'canny-high'));
-   if (high !== num(r, 'canny-high')) { g(r, 'canny-high').value = high; ranges(r); }
-   const res = X.canny(curIm.gray, curIm.w, curIm.h, num(r, 'canny-sigma'), low, high);
-   const thLow = low * res.maximum, thHigh = high * res.maximum;
-   const n = curIm.w * curIm.h, edgeRgb = new Uint8ClampedArray(n * 4);
-   let strongCount = 0, rescuedCount = 0, rejectedWeak = 0;
-   for (let i = 0; i < n; i++) {
-    edgeRgb[i * 4 + 3] = 255;
-    if (res.values[i]) {
-     if (res.thin[i] >= thHigh) {
-      edgeRgb[i * 4] = 242; edgeRgb[i * 4 + 1] = 62; edgeRgb[i * 4 + 2] = 54;
-      strongCount++;
-     } else {
-      edgeRgb[i * 4] = 46; edgeRgb[i * 4 + 1] = 218; edgeRgb[i * 4 + 2] = 98;
-      rescuedCount++;
-     }
-    } else if (res.thin[i] > 0 && res.thin[i] >= thLow) {
-     rejectedWeak++;
-    }
-   }
+   const res = X.canny(curIm.gray, curIm.w, curIm.h, SIGMA, LOW, HIGH);
+   thLow = LOW * res.maximum;
+   thHigh = HIGH * res.maximum;
+
+   computeHysteresisWaves(res.thin, curIm.w, curIm.h, thLow, thHigh);
    paint(g(r, 'canny-in'), curIm.gray, curIm.w, curIm.h);
    paint(g(r, 'canny-mag'), scale(res.mag), curIm.w, curIm.h);
    paint(g(r, 'canny-thin'), scale(res.thin), curIm.w, curIm.h);
-   paint(g(r, 'canny-out'), edgeRgb, curIm.w, curIm.h, null, true);
-   g(r, 'canny-info').textContent = `四步同屏对照：② 梯度幅值呈多像素粗带；③ NMS 沿梯度法向削成单像素宽脊线；④ 双阈值（T_L = ${fmt(thLow, 1)}，T_H = ${fmt(thHigh, 1)}）直接保留强边缘 ${strongCount} 像素（红色），沿 8-邻接追踪救回连通弱边缘 ${rescuedCount} 像素（绿色），并剔除孤立弱响应 ${rejectedWeak} 像素（合计输出 ${strongCount + rescuedCount} 像素）。`;
-   finish(r, [strongCount, rescuedCount, rejectedWeak]);
+
+   // Directly show finished expansion state (Red = strong + incorporated weak; Green = un-incorporated weak)
+   viewStep = maxWave;
+   renderPanel4();
   }
+
+  playBtn.addEventListener('click', () => {
+   if (animTimer) { stopAnim(); return; }
+   viewStep = 0;
+   renderPanel4();
+   if (maxWave <= 0) return;
+   playBtn.textContent = '⏸ 暂停扩展';
+   const stride = Math.max(1, Math.ceil(maxWave / 38));
+
+   function tick() {
+    viewStep = Math.min(maxWave, viewStep + stride);
+    renderPanel4();
+    if (viewStep < maxWave) {
+     animTimer = setTimeout(tick, 65);
+    } else {
+     stopAnim();
+    }
+   }
+   animTimer = setTimeout(tick, 420);
+  });
+
+  g(r, 'canny-step').addEventListener('click', () => {
+   stopAnim();
+   if (viewStep >= maxWave) viewStep = 0;
+   else viewStep = Math.min(maxWave, viewStep + 1);
+   renderPanel4();
+  });
+
+  g(r, 'canny-init-btn').addEventListener('click', () => {
+   stopAnim();
+   viewStep = 0;
+   renderPanel4();
+  });
+
+  g(r, 'canny-final-btn').addEventListener('click', () => {
+   stopAnim();
+   viewStep = maxWave;
+   renderPanel4();
+  });
+
   onControls(r, update);
   await update();
  };
