@@ -307,56 +307,69 @@ ${cf('b-ch10-1-kirsch-fig','ch10-1-kirsch-compass','Kirsch 八方向罗盘算子
 <p data-block-id="b-ch10-1-compass-bridge">我们已经讨论了四方向和八方向的检测模板，这本质上是一种按离散角度<strong>近似枚举</strong>的方法。下一节我们将看到，通过将两个正交方向的导数组成<strong>梯度（Gradient）</strong>，只需两次滤波就可以实现连续任意方向的边缘检测。</p>
 `));
 
-cp('10-1','2','edge-detectors','一阶边缘检测与 Canny 算法','二维梯度向量 · 经典一阶梯度算子对比 · Canny 最优边缘检测',reading(H`
+cp('10-1','2','edge-detectors','一阶边缘检测与 Canny 算法','二维梯度向量合成 · 离散梯度算子 · 一阶边缘检测四步流程 · Canny 算法',reading(H`
 <p data-block-id="ch10-2-first-hook">孤立点与单像素细线在自然图像中只是少数特殊结构，场景中最普遍、承载绝大多数物体轮廓信息的是不同灰度区域之间的交界——<strong>边缘（Edge）</strong>。由于光学聚焦、物体曲面遮挡和离散采样，真实图像中的边缘几乎都是跨越若干像素的<strong>斜坡过渡带（Ramp Edge）</strong>。一阶导数在斜坡段持续产生显著极值，对噪声的敏感度远低于二阶导数，因此成为边缘检测最核心的基础路线。</p>
 
-<h2 data-block-id="b-7d4a7eaeb9334d51">一阶梯度算子与边缘法向关系</h2>
-<p data-block-id="b-48933804ee624b83">在二维连续图像 $f(x,y)$ 中，描述灰度局部变化率与方向的主力工具是<strong>梯度向量（Gradient）</strong>：</p>
+<h2 data-block-id="b-7d4a7eaeb9334d51">1. 二维梯度向量与边缘法向关系</h2>
+<p data-block-id="b-48933804ee624b83">在二维连续图像 $f(x,y)$ 中，描述每个位置灰度局部变化率与变化方向的主力工具是<strong>梯度向量（Gradient）</strong>：</p>
 ${formula('b-3fe0a68a161f4787',H`\nabla f = \begin{bmatrix} g_x \\ g_y \end{bmatrix} = \begin{bmatrix} \partial f / \partial x \\ \partial f / \partial y \end{bmatrix},\qquad M(x,y) = \sqrt{g_x^2 + g_y^2},\qquad \alpha(x,y) = \operatorname{atan2}(g_y, g_x)`)}
-<p data-block-id="b-ch10-1-quiver-lead">把真实图像上每个像素算出的梯度向量 $\nabla f = [g_x, g_y]^T$ 画成小箭头铺在灰度图上，就能直接看见整个“图像梯度向量场”。在下方实验中切换柯达标准鹦鹉图等公开测试图像，拖动左侧选框放大观察喙部与轮廓处的梯度小箭头朝向：</p>
-${lab('gradient-quiver-lab','图像梯度向量场与局部边缘法向放大观察','在柯达标准鹦鹉图等图像上拖动或点击左侧选框移动 26×26 局部放大区域，切换“等长 / 缩放”箭头模式，在右侧放大图中观察梯度箭头朝向与边缘走向的几何关系。')}
-<p data-block-id="ch10-1-grad-dir">放大观察上方鹦鹉喙部与头部弧形边缘上的红色小箭头，可以直观看出两个至关重要的几何事实：第一，梯度幅值 $M(x,y)$（工程上有时用 $|g_x| + |g_y|$ 近似以加速计算）反映边缘强弱，平坦羽毛或背景内部几乎没有箭头，越是明暗反差剧烈的交界处幅值越大，且具有旋转不变性；第二，所有梯度小箭头都<strong>由暗侧穿出边界指向亮侧</strong>——也就是说，梯度角 $\alpha(x,y)$ 指向<strong>灰度增长最快的法线方向</strong>，它总是与边缘本身的切线走向<strong>互相垂直（相差 $90^\circ$）</strong>。例如一条竖直的左暗右亮边界，边缘走向是竖直的，而梯度向量水平向右（$g_x > 0, g_y = 0$）。</p>
-<p data-block-id="b-b88b96785e954cda">离散图像中近似计算 $(g_x, g_y)$ 的滤波核从简到繁可分为四组：最基础的<strong>水平/垂直简单差分</strong>直接取相邻两像素相减，完全没有跨行或跨列平均；<strong>Roberts 交叉算子</strong>采用 $2 \times 2$ 对角差分，对 $\pm 45^\circ$ 斜边灵敏但同样缺乏抗噪能力；<strong>Prewitt 算子</strong>采用 $3 \times 3$ 滤波核（一个方向做中心差分求导、正交方向以 $[1, 1, 1]^T$ 等权平均），把“求导”与“正交平滑”结合起来；<strong>Sobel 算子</strong>进一步将正交方向的平滑权重改为 $[1, 2, 1]^T$，赋予中心行/列更高权重以抑制局部噪声并改善方向响应一致性。当图像含有较强噪声或细密背景纹理（如屋顶瓦片、砖墙灰缝）时，求导前仍需先做一次高斯低通平滑，否则微小的随机起伏也会被差分放大成满屏伪边缘。</p>
+<p data-block-id="b-ch10-1-synth-lead">为什么两个一维方向导数就能拼出指向任意角度的二维梯度？在每个像素处，水平偏导数 $g_x$ 单独度量“沿水平方向从左往右变亮了多少”（一个纯水平分量矢量），垂直偏导数 $g_y$ 单独度量“沿垂直方向从上往下变亮了多少”（一个纯垂直分量矢量）；将这两个互相正交的分量按矢量平行四边形法则合成为 $\nabla f = [g_x, g_y]^T$，便自然指向该点灰度增长最快的二维方向。在下方柯达鹦鹉喙部局部图上依次点击右侧三个标签卡片，对比观察水平导数、垂直导数与合成后的二维梯度向量场：</p>
+${lab('gradient-synthesis-lab','从水平与垂直导数合成二维梯度向量','左侧为柯达鹦鹉喙部局部灰度图，右侧通过标签卡片依次切换水平导数 gₓ、垂直导数 gᵧ（均以 0 为 127 中灰并叠加对应方向箭头）及合成后的二维梯度向量场 ∇f = [gₓ, gᵧ]ᵀ，点击任意像素可查看两正交分量的矢量合成关系。')}
+<p data-block-id="b-ch10-1-quiver-lead">看清“两正交导数合成梯度向量”的机理后，我们再把梯度向量场与梯度幅值图铺回完整的自然与建筑图像上，重点观察<strong>物体边缘走向与梯度场朝向的几何关系</strong>，以及局部边缘处梯度幅值的三维山脊形态：</p>
+${lab('gradient-quiver-lab','图像梯度向量场与梯度幅值地形观察','在柯达标准鹦鹉图等图像上点击或拖动琥珀色方框移动 26×26 局部区域，上排观察梯度箭头朝向与边缘走向的正交关系，下排对照全图梯度幅值灰度图与局部梯度幅值三维山脊地形。')}
+<p data-block-id="ch10-1-grad-dir">放大观察上方鹦鹉喙部与头部弧形边缘上的红色小箭头，可以归纳出两条核心几何性质：第一，<strong>梯度模值（幅值）$M(x,y)$</strong>（工程上有时用 $|g_x| + |g_y|$ 近似以加速计算）反映局部边缘强弱——平坦羽毛或背景内部几乎没有箭头，越是明暗反差剧烈的交界处模值越大，且具有旋转不变性；第二，所有梯度小箭头都<strong>由暗侧穿出边界指向亮侧</strong>，即梯度角 $\alpha(x,y)$ 指向灰度增长最快的<strong>法线方向</strong>，总是与边缘本身的切线走向<strong>互相垂直（相差 $90^\circ$）</strong>。例如一条竖直的左暗右亮边界，边缘走向是竖直的，而梯度向量水平向右（$g_x \gt 0, g_y = 0$）。</p>
+
+<h2 data-block-id="b-ch10-1-grad-ops-h2">2. 离散梯度算子</h2>
+<p data-block-id="b-b88b96785e954cda">在离散数字图像中，近似计算水平与垂直偏导分量 $(g_x, g_y)$ 的空间滤波核统称为<strong>离散梯度算子（Gradient Operators）</strong>。从最朴素的相邻像素作差到兼顾局部平滑的 $3\times 3$ 模板，最经典的四组梯度算子依次递进如下：</p>
+<ul data-block-id="b-ch10-1-grad-ops-list">
+  <li><strong>水平/垂直简单差分算子（$1\times 2$ 与 $2\times 1$）</strong>：直接取同一行左右相邻两像素或同一列上下相邻两像素相减，计算最简，但完全没有跨行或跨列平均，抗噪能力最弱；</li>
+  <li><strong>Roberts 交叉梯度算子（$2\times 2$）</strong>：沿 $\pm 45^\circ$ 两条对角线做交叉差分，对斜向精细边缘响应灵敏，但同样缺乏邻域平滑且中心落在像素格之间；</li>
+  <li><strong>Prewitt 算子（$3\times 3$）</strong>：在一个方向做跨中心像素的中心差分求导，同时在与之正交的方向上以 $[1, 1, 1]^T$ 做三行（或三列）等权平均，把“求一阶导数”与“沿边缘切向平滑抑噪”合二为一；</li>
+  <li><strong>Sobel 算子（$3\times 3$）</strong>：在 Prewitt 基础上将正交方向的平滑权重改为中心加重的 $[1, 2, 1]^T$（二项式高斯近似），赋予中心行/列更高权重以抑制局部噪声并改善各向同性响应，是一阶梯度计算的工程首选。</li>
+</ul>
 ${formula('b-ch10-grad-matrices',H`\begin{aligned}
 &\text{水平/垂直差分：} && D_x = \begin{bmatrix} -1 & 1 \end{bmatrix},\quad D_y = \begin{bmatrix} -1 \\ 1 \end{bmatrix} \\[6pt]
 &\text{Roberts：} && G_x = \begin{bmatrix} -1 & 0 \\ 0 & 1 \end{bmatrix},\quad G_y = \begin{bmatrix} 0 & -1 \\ 1 & 0 \end{bmatrix} \\[6pt]
 &\text{Prewitt：} && G_x = \begin{bmatrix} -1 & 0 & 1 \\ -1 & 0 & 1 \\ -1 & 0 & 1 \end{bmatrix},\quad G_y = \begin{bmatrix} -1 & -1 & -1 \\ 0 & 0 & 0 \\ 1 & 1 & 1 \end{bmatrix} \\[6pt]
 &\text{Sobel：}   && S_x = \begin{bmatrix} -1 & 0 & 1 \\ -2 & 0 & 2 \\ -1 & 0 & 1 \end{bmatrix},\quad S_y = S_x^T = \begin{bmatrix} -1 & -2 & -1 \\ 0 & 0 & 0 \\ 1 & 2 & 1 \end{bmatrix}
-\end{aligned}`,'四组一阶离散梯度核：水平梯度核 Gₓ / Sₓ 检测列间灰度跳变（竖直边缘），垂直梯度核 Gᵧ / Sᵧ 检测行间灰度跳变（水平边缘）；Roberts 则沿 ±45° 对角方向求差。')}
+\end{aligned}`,'四组离散梯度核：水平梯度核 Dₓ / Gₓ / Sₓ 沿列方向作差，专门响应竖直边缘；垂直梯度核 Dᵧ / Gᵧ / Sᵧ 沿行方向作差，专门响应水平边缘；Roberts 则沿 ±45° 对角方向作差。')}
+<p data-block-id="b-ch10-1-house-grad-p">将上述四组离散梯度算子分别作用于屋顶与砖墙建筑灰度图像，下图按列对比了四种算子在两个方向上的梯度分量幅值与合成梯度模值 $M(x,y)$（暂不做阈值二值化）：第一行水平差分幅值 $|g_x|$ 专门凸显墙角竖棱、门窗侧框与灯杆等竖直边缘，第二行垂直差分幅值 $|g_y|$ 专门点亮水平屋檐、横梁与砖墙横缝（Roberts 算子的前两行则分别响应 $\pm 45^\circ$ 对角方向边缘），倾斜屋脊因兼具两个方向的灰度跳变而在两幅分量图中同时可见，第三行合成梯度模值 $M(x,y)$ 则汇合了各个走向的边缘强度。总体而言，<strong>四种离散梯度算子的响应虽有细微差异，在整体边缘结构上并不显著，一般习惯上选择 Sobel 算子</strong>。</p>
+<figure data-block-id="b-ch10-1-house-orig-fig" data-block-kind="object" class="reading-figure"><img data-asset="C10-1-046-00" alt="屋顶与砖墙建筑灰度原图" style="max-height:220px"><figcaption>测试输入：屋顶与砖墙建筑灰度原图 $f(x,y)$</figcaption></figure>
+${cf('b-ch10-1-house-grad-fig','ch10-1-house-gradient-quad','四种离散梯度算子在屋顶与砖墙建筑图上的第一方向梯度幅值、第二方向梯度幅值与合成梯度模值 M 对比（暂不二值化）：从左至右依次为水平/垂直简单差分、Roberts 交叉算子、Prewitt 算子与 Sobel 算子')}
 ${codeExample('b-second-line-core', {
-  title: 'Sobel 梯度卷积与边缘强度计算',
+  title: 'Sobel 水平/垂直梯度分量与合成梯度幅值计算',
   matlab: {
     filename: 'sobel_edge_demo.m',
     env: '无需额外工具箱，基础 MATLAB 即可直接运行（替换第 2 行图片路径）。',
-    key: H`Sx = [-1 0 1; -2 0 2; -1 0 1];        % 水平方向 Sobel 算子（垂直方向为其转置 Sx'）
-Gx = conv2(I, Sx, 'same');            % 计算水平梯度
-Gy = conv2(I, Sx', 'same');           % 计算垂直梯度
-G = sqrt(Gx.^2 + Gy.^2);              % 合成梯度幅值（边缘强度）
-imshow(G, []);                        % 显示边缘检测结果`,
+    key: H`Sx = [-1 0 1; -2 0 2; -1 0 1];        % 水平方向 Sobel 梯度核（垂直方向为其转置 Sx'）
+Gx = filter2(Sx, I, 'same');          % 水平梯度分量 g_x
+Gy = filter2(Sx', I, 'same');         % 垂直梯度分量 g_y
+M  = hypot(Gx, Gy);                   % 合成梯度幅值 √(g_x² + g_y²)`,
     full: H`clear; close all;
 file = '输入图片.png'; % 修改为自己的图片路径
 I = double(imread(file));
 if size(I, 3) == 3, I = double(rgb2gray(uint8(I))); end
 
-Sx = [-1 0 1; -2 0 2; -1 0 1];        % 水平方向 Sobel 算子（垂直方向为其转置 Sx'）
-Gx = conv2(I, Sx, 'same');            % 计算水平梯度
-Gy = conv2(I, Sx', 'same');           % 计算垂直梯度
-G = sqrt(Gx.^2 + Gy.^2);              % 合成梯度幅值（边缘强度）
+Sx = [-1 0 1; -2 0 2; -1 0 1];        % 水平方向 Sobel 核（垂直核为 Sx'）
+Gx = filter2(Sx, I, 'same');          % 水平梯度 g_x
+Gy = filter2(Sx', I, 'same');         % 垂直梯度 g_y
+M  = hypot(Gx, Gy);                   % 合成梯度幅值
 
-subplot(1, 3, 1); imshow(I, []);      title('输入灰度原图');
-subplot(1, 3, 2); imshow(abs(Gx), []);title('水平梯度幅值 |Gx|');
-subplot(1, 3, 3); imshow(G, []);      title('Sobel 合成梯度幅值 G');`
+subplot(2, 2, 1); imshow(I, []);       title('(a) 输入灰度原图');
+subplot(2, 2, 2); imshow(abs(Gx), []); title('(b) 水平梯度幅值 |g_x|');
+subplot(2, 2, 3); imshow(abs(Gy), []); title('(c) 垂直梯度幅值 |g_y|');
+subplot(2, 2, 4); imshow(M, []);       title('(d) 合成梯度幅值 M');`
   },
   python: {
     filename: 'sobel_edge_demo.py',
     env: '依赖 numpy, scipy, pillow, matplotlib：pip install numpy scipy pillow matplotlib',
     key: H`Sx = np.array([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]], dtype=float)
-Gx = convolve2d(I, Sx, mode='same', boundary='symm')   # 计算水平梯度
-Gy = convolve2d(I, Sx.T, mode='same', boundary='symm') # 计算垂直梯度
-G  = np.hypot(Gx, Gy)                                  # 合成梯度幅值 √(Gx²+Gy²)`,
+Gx = correlate2d(I, Sx, mode='same', boundary='symm')   # 水平梯度分量 g_x
+Gy = correlate2d(I, Sx.T, mode='same', boundary='symm') # 垂直梯度分量 g_y
+M  = np.hypot(Gx, Gy)                                   # 合成梯度幅值 √(g_x²+g_y²)`,
     full: H`import numpy as np
 from PIL import Image
-from scipy.signal import convolve2d
+from scipy.signal import correlate2d
 import matplotlib.pyplot as plt
 
 plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
@@ -364,36 +377,181 @@ plt.rcParams['axes.unicode_minus'] = False
 
 I = np.array(Image.open('input.png').convert('L'), dtype=float)
 Sx = np.array([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]], dtype=float)
-Gx = convolve2d(I, Sx, mode='same', boundary='symm')
-Gy = convolve2d(I, Sx.T, mode='same', boundary='symm')
-G  = np.hypot(Gx, Gy)
+Gx = correlate2d(I, Sx, mode='same', boundary='symm')
+Gy = correlate2d(I, Sx.T, mode='same', boundary='symm')
+M  = np.hypot(Gx, Gy)
 
-fig, axes = plt.subplots(1, 3, figsize=(11.5, 3.8))
-axes[0].imshow(I, cmap='gray');          axes[0].set_title('输入灰度原图')
-axes[1].imshow(np.abs(Gx), cmap='gray'); axes[1].set_title('水平梯度幅值 |Gx|')
-axes[2].imshow(G, cmap='gray');          axes[2].set_title('Sobel 合成梯度幅值 G')
-for ax in axes: ax.axis('off')
+fig, axes = plt.subplots(2, 2, figsize=(9.6, 7.2))
+axes[0, 0].imshow(I, cmap='gray');          axes[0, 0].set_title('(a) 输入灰度原图')
+axes[0, 1].imshow(np.abs(Gx), cmap='gray'); axes[0, 1].set_title('(b) 水平梯度幅值 |g_x|')
+axes[1, 0].imshow(np.abs(Gy), cmap='gray'); axes[1, 0].set_title('(c) 垂直梯度幅值 |g_y|')
+axes[1, 1].imshow(M, cmap='gray');          axes[1, 1].set_title('(d) 合成梯度幅值 M')
+for ax in axes.ravel(): ax.axis('off')
 plt.tight_layout()
 plt.show()`
   }
 })}
-<p data-block-id="b-ch10-foe-lab-lead">下面在真实屋顶砖墙建筑图及其他典型场景上直接动手对比<strong>水平/垂直简单差分、Roberts、Prewitt、Sobel</strong> 四组算子在“两个正交方向滤波、合成梯度幅值与阈值二值化”四个阶段的完整输出。试着先在 $\sigma = 0$ 下观察细密砖缝与瓦片的差异，再拖动高斯预处理 $\sigma$ 滑块与二值化阈值滑块，体会“先平滑抑噪、再梯度求导阈值化”提取主体结构轮廓的效果：</p>
-${lab('first-order-edge-lab','四种一阶梯度算子的分向响应、梯度幅值与阈值化全流程对比','切换屋顶建筑等真实图像，调节高斯预处理 σ 与二值化阈值比例 τ，并排对比水平/垂直差分、Roberts、Prewitt 与 Sobel 的四阶段结果。')}
 ${quiz('horiz-diff-edge-dir',H`用水平一阶差分核 $D_x = \begin{bmatrix}-1 & 1\end{bmatrix}$（对同一行内左右相邻两列像素作差）对图像滤波并取响应幅值，它专门检测下列哪一种黑白条示意图中的边缘？`,[
   H`<span style="display:inline-flex;align-items:center;gap:8px;vertical-align:middle"><svg width="54" height="36" viewBox="0 0 54 36" style="border:1px solid #9aa8a0;border-radius:3px;flex-shrink:0"><rect x="0" y="0" width="54" height="12" fill="#18221f"/><rect x="0" y="12" width="54" height="12" fill="#f7faf8"/><rect x="0" y="24" width="54" height="12" fill="#18221f"/></svg><span>横向黑白条（水平走向边缘）</span></span>`,
   H`<span style="display:inline-flex;align-items:center;gap:8px;vertical-align:middle"><svg width="54" height="36" viewBox="0 0 54 36" style="border:1px solid #9aa8a0;border-radius:3px;flex-shrink:0"><rect x="0" y="0" width="18" height="36" fill="#18221f"/><rect x="18" y="0" width="18" height="36" fill="#f7faf8"/><rect x="36" y="0" width="18" height="36" fill="#18221f"/></svg><span>纵向黑白条（竖直走向边缘）</span></span>`,
   H`<span style="display:inline-flex;align-items:center;gap:8px;vertical-align:middle"><svg width="54" height="36" viewBox="0 0 54 36" style="border:1px solid #9aa8a0;border-radius:3px;flex-shrink:0"><rect x="0" y="0" width="54" height="36" fill="#a8b3ad"/></svg><span>平坦均匀灰块（无明暗交界）</span></span>`
 ],1,H`核 $\begin{bmatrix}-1 & 1\end{bmatrix}$ 沿水平方向对左右相邻两列像素作差，计算的是<strong>水平梯度分量 $g_x$</strong>。在 A 的横向黑白条中，同一行左右相邻像素灰度相同，差分为 $0$；只有在 B 的<strong>纵向黑白条（竖直走向边缘）</strong>交界处，左右两列一黑一白才产生最强响应——梯度差分方向与所检测的边缘走向互相垂直。`)}
 
-<h2 data-block-id="b-981f75e8bf264f4f">从梯度单阈值到一阶最优边缘：Canny 算法</h2>
-<p data-block-id="ch10-2-hook">从上方的屋顶图实验可以直观看到，仅靠“高斯平滑 + Sobel 梯度幅值 + 单一阈值二值化”在真实照片上仍有两处明显缺憾：第一，斜坡过渡带会让二值化后的边缘变成<strong>好几个像素宽的粗边缘带</strong>；第二，单一阈值往往顾此失彼——阈值调高了，阴影处真实的弱边缘断成碎片；阈值调低了，屋顶瓦片纹理和背景噪点又成片涌出。1986 年，John Canny 在一阶梯度框架上将“好边缘”形式化为三条数学准则：<strong>低误检率</strong>、<strong>高定位精度</strong>以及<strong>单边缘单响应（不把一条边检成粗带或双线）</strong>，由此推导出环环相扣的标准流程：</p>
-<ol data-block-id="ch10-2-canny-steps">
-  <li><strong>高斯平滑与一阶梯度计算</strong>：先用高斯核 $G_\sigma$ 平滑抑制高频噪声，再用一阶导数算子求出每个像素的梯度幅值 $M(x,y)$ 与梯度法线角 $\alpha(x,y)$。</li>
-  <li><strong>非极大值抑制（Non-Maximum Suppression, NMS）——把粗脊线削成单像素</strong>：将梯度角 $\alpha$ 量化到水平、垂直、$\pm 45^\circ$ 四个法线方向之一；在每个像素 $(x,y)$ 处，<strong>沿着梯度方向（即横跨边缘的方向）</strong>与前后两个邻居比大小——如果 $M(x,y)$ 小于任一邻居，说明它只是山坡侧面而非山脊最高峰，直接置 $0$ 淘汰；只有真正的局部山脊峰顶才保留原值 $g_N(x,y)$。</li>
-  <li><strong>双阈值滞后连接（Hysteresis Thresholding）——保住弱边缘同时拒斥孤立噪点</strong>：设置高阈值 $T_H$ 与低阈值 $T_L$（通常取 $T_H : T_L \approx 2:1 \sim 3:1$）。凡是 $g_N \ge T_H$ 的像素标为可信的<strong>强边缘</strong>，无条件保留；凡是 $g_N < T_L$ 的像素直接剔除；介于 $[T_L, T_H)$ 之间的标为待定的<strong>弱边缘</strong>。随后从所有强边缘出发做 8-连通追踪：<strong>只要弱边缘能直接或经过一串弱边缘像素连到某条强边缘上，就整段救回</strong>；与任何强边缘都不相连的孤立弱响应则当作噪声彻底删去。</li>
+<h2 data-block-id="b-ch10-1-foe-pipe-h2">3. 完整的一阶边缘检测流程</h2>
+<p data-block-id="b-ch10-1-foe-pipe-p1">观察上一小节建筑图的合成梯度模值 $M(x,y)$（第三行），虽然房屋主轮廓已经凸显，但它仍然只是一幅连续灰度的“边缘强度图”，而且屋顶细密的瓦片与砖墙灰缝也在图中留下了大量细碎响应。若要从真实图像中提取出干净明确的二值主轮廓，<strong>完整的一阶边缘检测流程</strong>应当依次执行以下四个步骤：</p>
+<figure data-block-id="b-ch10-1-foe-pipe-svg" data-block-kind="object" class="reading-figure">
+  <svg viewBox="0 0 760 96" style="width:100%;max-width:748px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="完整的一阶边缘检测四步标准流程图：平滑滤波、求两方向梯度、求梯度模值、阈值二值化">
+    <defs>
+      <marker id="foe-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+      </marker>
+    </defs>
+    <g font-family="Segoe UI, Microsoft YaHei, sans-serif" text-anchor="middle">
+      <rect x="12" y="22" width="104" height="52" rx="7" fill="#f1f5f9" stroke="#64748b" stroke-width="1.3"/>
+      <text x="64" y="45" font-size="11.5" font-weight="700" fill="#1e293b">输入图像</text>
+      <text x="64" y="63" font-size="10.5" fill="#475569">f(x, y)</text>
+
+      <line x1="116" y1="48" x2="140" y2="48" stroke="#475569" stroke-width="1.6" marker-end="url(#foe-arr)"/>
+
+      <rect x="144" y="18" width="132" height="60" rx="7" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.4"/>
+      <text x="210" y="42" font-size="11.5" font-weight="700" fill="#0c4a6e">① 平滑滤波</text>
+      <text x="210" y="62" font-size="10.3" fill="#0369a1">f_s = G_σ * f（抑噪去纹）</text>
+
+      <line x1="276" y1="48" x2="300" y2="48" stroke="#475569" stroke-width="1.6" marker-end="url(#foe-arr)"/>
+
+      <rect x="304" y="18" width="136" height="60" rx="7" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.4"/>
+      <text x="372" y="42" font-size="11.5" font-weight="700" fill="#4c1d95">② 求两方向梯度</text>
+      <text x="372" y="62" font-size="10.3" fill="#5b21b6">水平 g_x 与垂直 g_y</text>
+
+      <line x1="440" y1="48" x2="464" y2="48" stroke="#475569" stroke-width="1.6" marker-end="url(#foe-arr)"/>
+
+      <rect x="468" y="18" width="132" height="60" rx="7" fill="#fef3c7" stroke="#d97706" stroke-width="1.4"/>
+      <text x="534" y="42" font-size="11.5" font-weight="700" fill="#78350f">③ 求梯度模值</text>
+      <text x="534" y="62" font-size="10.3" fill="#b45309">M = √(g_x² + g_y²)</text>
+
+      <line x1="600" y1="48" x2="624" y2="48" stroke="#475569" stroke-width="1.6" marker-end="url(#foe-arr)"/>
+
+      <rect x="628" y="18" width="120" height="60" rx="7" fill="#dcfce7" stroke="#16a34a" stroke-width="1.4"/>
+      <text x="688" y="42" font-size="11.5" font-weight="700" fill="#14532d">④ 二值化判决</text>
+      <text x="688" y="62" font-size="10.3" fill="#15803d">M(x, y) ≥ T → 0/1</text>
+    </g>
+  </svg>
+  <figcaption>完整的一阶边缘检测四步流程：先平滑抑制高频噪声与细碎纹理，再经正交梯度滤波、模值合成与阈值二值化输出边缘掩膜</figcaption>
+</figure>
+<ol data-block-id="b-ch10-1-foe-pipe-ol">
+  <li><strong>平滑滤波</strong>：先用尺度为 $\sigma$ 的高斯低通滤波核（或均值核）平滑原图得 $f_s = G_\sigma * f$，压制随机噪声与非目标的细密纹理（如屋顶瓦片和砖缝）；</li>
+  <li><strong>求两正交方向梯度</strong>：选用一组离散梯度算子（如 Sobel 核 $S_x, S_y$）对平滑后的图像 $f_s$ 分别滤波，得到水平梯度分量 $g_x$ 与垂直梯度分量 $g_y$；</li>
+  <li><strong>求梯度模值</strong>：逐像素合成梯度模值图像 $M(x,y) = \sqrt{g_x^2 + g_y^2}$（或快速近似 $|g_x| + |g_y|$），汇合任意走向的边缘强度；</li>
+  <li><strong>阈值二值化</strong>：设定门限 $T$（常取全局最大梯度模值的比例 $T = \tau \cdot M_{\max}$），将满足 $M(x,y) \ge T$ 的像素置为边缘前景 <code>1</code>、其余置为背景 <code>0</code>，输出最终二值边缘图。</li>
 </ol>
-<p data-block-id="iq-20261108-canny-link">用一串简单的数字就能看懂滞后连接的妙处：假设沿某条轮廓各像素的 NMS 幅值为 <code>[1, 8, 4, 3, 1, 4]</code>，设低阈值 $T_L = 3$、高阈值 $T_H = 7$。其中 <code>8</code> 是强边缘锚点；紧挨着它的 <code>4</code> 和再往右的 <code>3</code> 虽然都没跨过 $7$，但顺着 $\ge 3$ 的路径与 <code>8</code> 相连，因此双双保留；而最右端的 <code>4</code> 被中间的 <code>1</code> 隔断，无法连接到任何强边缘，最终作为孤立噪声被果断舍弃。下面对照观察原图、高斯平滑梯度幅值、非极大值抑制细化与双阈值滞后连接四个阶段的输出，并与上方单阈值分割结果对比：</p>
-${lab('canny-lab','Canny 四步流程对比','调节高斯尺度 σ 与高、低阈值，对照原图、梯度幅值、NMS 单像素细化脊线与双阈值滞后连接结果（④ 图中红色为强边缘，绿色为沿 8-连通路径被强边缘救回的弱边缘）。')}
+<p data-block-id="b-ch10-foe-lab-lead">在下方实验中以默认选中的 Sobel 算子（也可在下拉列表中切换其他梯度算子）结合屋顶与砖墙建筑图等场景走通上述四步流程：先观察 $\sigma = 0$（不平滑）时细密瓦片和砖缝留下的琐碎响应，再逐步调大高斯平滑尺度 $\sigma$ 并调节二值化阈值比例 $\tau$，观察如何滤除砖瓦细纹、干净提取出房屋的主体结构边缘：</p>
+${lab('first-order-edge-lab','完整的一阶边缘检测四步流程实验','默认采用 Sobel 算子（可在下拉列表中切换其他离散梯度算子），调节高斯平滑尺度 σ 与二值化阈值比例 τ，依次观察平滑滤波、两方向梯度幅值、合成梯度模值与阈值二值化边缘。')}
+
+<h2 data-block-id="b-981f75e8bf264f4f">4. 从梯度单阈值到一阶最优边缘：Canny 算法</h2>
+<p data-block-id="ch10-2-hook">从上方的四步一阶边缘检测流程可以直观看到，仅靠“高斯平滑 + 梯度模值 + 单一阈值二值化”在真实图像上仍面临两大核心难题：一是斜坡边缘过渡带较宽，直接阈值化会产生<strong>多像素宽的粗边缘带</strong>；二是单一阈值面对<strong>阴影弱边缘与背景微弱杂波</strong>时往往顾此失彼。1986 年，John Canny 将理想边缘检测器概括为三条基本目标——<strong>低误检率</strong>、<strong>高定位精度</strong>以及<strong>单边缘单响应（一条真实边缘只输出单像素宽响应）</strong>，在高斯平滑与梯度计算之后，分别通过<strong>非极大值抑制（NMS）</strong>与<strong>双阈值滞后连接</strong>两项关键技术逐一破解上述两大难题。</p>
+
+<h3 data-block-id="b-ch10-1-nms-h3">（1）非极大值抑制（Non-Maximum Suppression, NMS）</h3>
+<p data-block-id="b-ch10-1-nms-p1">先解决较粗的强边缘问题。将局部强边缘放大观察（如下图 a 所示），真实图像的明暗过渡往往横跨好几个像素，导致梯度模值 $|\nabla f|$ 在边缘附近形成一条<strong>很宽的亮响应条带</strong>，直接卡阈值必然留下多像素宽的粗边。但同时观察该处的梯度向量场 $\nabla f$ 可以再次发现一个关键规律：<strong>在这条宽响应带内部，各个像素的梯度方向基本一致，全都顺着横跨边缘的同一条法线方向</strong>。既然真正的边缘中心就位于梯度变化最剧烈的山脊最高峰处，我们只需<strong>沿着梯度法线方向与前后相邻像素比大小，只保留局部最大值（图中红色箭头），而将法线两侧山坡上的非极大值像素（青色箭头）全部置 $0$ 抑制掉</strong>。再看下图 (b) 所示的亮线（屋脊边缘）：亮脊两侧斜坡分别对应“由暗变亮”与“由亮变暗”两条边界，两侧梯度箭头相差 $180^\circ$ 并各自保留一列峰值（红色箭头）；这两个相反方向落在同一条法线上，沿法线比大小时视为同一个比较方向。</p>
+${cf('b-ch10-1-nms-strip-fig','ch10-1-nms-wide-strip','局部边缘的宽响应条带、法线梯度场与峰值保留（红色箭头为保留的局部极大值，青色箭头为被抑制像素）：(a) 斜坡强边缘宽亮带内梯度方向基本一致，沿法线只保留单列最强峰顶；(b) 屋脊边缘（亮线）两侧梯度方向相差 180° 但共处同一法线，相反方向视为同一比较方向')}
+<p data-block-id="b-ch10-1-nms-p2">实际中，图像边缘走向千差万别，计算出的梯度方向也是各异的；为了方便在离散 $3\times 3$ 邻域中与相邻像素比较，<strong>我们将所有方向划分为 4 组不同的对称区间</strong>——即<strong>水平（$0^\circ / 180^\circ$）、垂直（$\pm 90^\circ$）、$+45^\circ$ 对角、$-45^\circ$ 对角</strong>四个法线扇区（每个区间包含相差 $180^\circ$ 的对顶两瓣各 $\pm 22.5^\circ$ 范围，如下图所示）。以中心像素 $g_5$ 为例：若其梯度方向落入水平区间，只需沿水平法线考察左右邻居 $g_4$ 与 $g_6$——仅当 $M(g_5) \ge M(g_4)$ 且 $M(g_5) \ge M(g_6)$ 时保留 $g_N(x,y) = M(g_5)$，否则直接令 $g_N(x,y) \leftarrow 0$：</p>
+<figure data-block-id="b-ch10-1-nms-svg" data-block-kind="object" class="reading-figure">
+  <svg viewBox="0 0 640 190" style="width:100%;max-width:626px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="非极大值抑制（NMS）的四方向梯度扇区量化与 3x3 邻域峰值保留示意图">
+    <g font-family="Segoe UI, Microsoft YaHei, sans-serif">
+      <!-- Left: 4 quantized normal sectors wheel -->
+      <text x="152" y="24" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1c3039">① 梯度法向四个对称量化扇区（±22.5°）</text>
+      <g transform="translate(152, 108)">
+        <!-- Horizontal sector (-22.5..22.5 & 157.5..202.5) -->
+        <path d="M0,0 L63,-26 A68,68 0 0,1 63,26 Z" fill="#dbeafe" stroke="#3b82f6" stroke-width="1"/>
+        <path d="M0,0 L-63,26 A68,68 0 0,1 -63,-26 Z" fill="#dbeafe" stroke="#3b82f6" stroke-width="1"/>
+        <!-- +45/-45 diagonal sectors -->
+        <path d="M0,0 L26,-63 A68,68 0 0,1 63,-26 Z" fill="#fef3c7" stroke="#d97706" stroke-width="1"/>
+        <path d="M0,0 L-26,63 A68,68 0 0,1 -63,26 Z" fill="#fef3c7" stroke="#d97706" stroke-width="1"/>
+        <path d="M0,0 L63,26 A68,68 0 0,1 26,63 Z" fill="#dcfce7" stroke="#16a34a" stroke-width="1"/>
+        <path d="M0,0 L-63,-26 A68,68 0 0,1 -26,-63 Z" fill="#dcfce7" stroke="#16a34a" stroke-width="1"/>
+        <!-- Vertical sector -->
+        <path d="M0,0 L-26,-63 A68,68 0 0,1 26,-63 Z" fill="#ede9fe" stroke="#7c3aed" stroke-width="1"/>
+        <path d="M0,0 L26,63 A68,68 0 0,1 -26,63 Z" fill="#ede9fe" stroke="#7c3aed" stroke-width="1"/>
+        <circle cx="0" cy="0" r="3" fill="#0f172a"/>
+        <text x="88" y="4" text-anchor="middle" font-size="10.2" font-weight="700" fill="#1d4ed8">水平法向</text>
+        <text x="0" y="-73" text-anchor="middle" font-size="10.2" font-weight="700" fill="#5b21b6">垂直法向</text>
+        <text x="74" y="-52" text-anchor="start" font-size="9.8" font-weight="600" fill="#b45309">对角法向</text>
+        <text x="74" y="58" text-anchor="start" font-size="9.8" font-weight="600" fill="#15803d">反对角法向</text>
+      </g>
+
+      <line x1="312" y1="18" x2="312" y2="172" stroke="#dce4de" stroke-width="1.2"/>
+
+      <!-- Right: 3x3 window horizontal normal example -->
+      <text x="476" y="24" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1c3039">② 3×3 邻域沿梯度法向比大小示例</text>
+      ${(() => {
+        const ox = 366, oy = 44, cs = 34;
+        const names = ['g₁','g₂','g₃','g₄','g₅','g₆','g₇','g₈','g₉'];
+        let s = '';
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < 3; c++) {
+            const idx = r * 3 + c, x = ox + c * cs, y = oy + r * cs;
+            const isCenter = idx === 4, isNb = idx === 3 || idx === 5;
+            const fc = isCenter ? '#dbeafe' : (isNb ? '#eff6ff' : '#f8fafc');
+            const ec = (isCenter || isNb) ? '#2563eb' : '#cbd5e1';
+            s += `<rect x="${x}" y="${y}" width="${cs}" height="${cs}" fill="${fc}" stroke="${ec}" stroke-width="${isCenter ? '1.8' : '1.1'}"/>`;
+            s += `<text x="${x + cs/2}" y="${y + cs/2 + 4}" text-anchor="middle" font-size="12" font-weight="${isCenter || isNb ? '700' : '400'}" fill="${isCenter ? '#1e3a8a' : '#334155'}">${names[idx]}</text>`;
+          }
+        }
+        return s;
+      })()}
+      <line x1="378" y1="95" x2="456" y2="95" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="3,2"/>
+      <text x="484" y="72" font-size="11" font-weight="700" fill="#1e3a8a">若 g₅ 梯度落入水平扇区：</text>
+      <text x="484" y="94" font-size="10.8" fill="#1e293b">当 M(g₅) ≥ M(g₄) 且 M(g₅) ≥ M(g₆)</text>
+      <text x="484" y="114" font-size="10.8" font-weight="700" fill="#15803d">→ 位于山脊峰顶，保留原模值</text>
+      <text x="484" y="134" font-size="10.8" font-weight="700" fill="#b91c1c">→ 否则属山坡侧面，置 g₅ ← 0</text>
+    </g>
+  </svg>
+  <figcaption>非极大值抑制（NMS）原理：将梯度角量化至四个对称法线扇区之一，仅当中心像素模值不小于沿法向两侧邻居时保留，从而把宽梯度山脊削成单像素脊线</figcaption>
+</figure>
+<p data-block-id="b-ch10-1-nms-lab-lead">在下方柯达鹦鹉图像的实验中固定相同的平滑与二值化默认门限，点击第二行全图任意边缘位置，在第一行局部视野中直接对比梯度模值、未加 NMS 的直接二值化与加入 NMS 后的单像素细化结果：</p>
+${lab('canny-nms-macaw-lab','非极大值抑制（NMS）的局部与全图细化效果对照','第一行展示 24×24 局部视野下的梯度模值、默认参数直接二值化与加入 NMS 后的二值化对比；在第二行全图任意位置点击或拖动，即可切换观察不同轮廓处的单像素细化效果。')}
+
+<h3 data-block-id="b-ch10-1-hyst-h3">（2）双阈值滞后连接（Hysteresis Thresholding）</h3>
+<p data-block-id="b-ch10-1-hyst-p1">经过 NMS 细化得到的单像素脊线图 $g_N(x,y)$ 中，较小的响应值可能源于两种截然不同的情况：一种确实<strong>并非边缘</strong>，只是平坦背景或细微纹理的随机波动；另一种<strong>确实是真实边缘</strong>，只是因为局部光照较暗或视角倾斜导致对比度偏弱。如果只用单一阈值去切，调高了会截断阴影里的真实弱边缘，调低了又会放进孤立的背景伪边缘。</p>
+<p data-block-id="b-ch10-1-hyst-p2">为此，Canny 引入<strong>高阈值 $T_H$ 与低阈值 $T_L$（通常取 $T_H : T_L \approx 2:1 \sim 3:1$）</strong>构成<strong>滞后阈值处理（Hysteresis Thresholding）</strong>，将单像素脊线划分为三个区间（如下图所示）：</p>
+<figure data-block-id="b-ch10-1-hyst-svg" data-block-kind="object" class="reading-figure">
+  <svg viewBox="0 0 640 168" style="width:100%;max-width:626px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="Canny双阈值滞后连接的一维剖面示意图：高阈值以上强边缘直接保留，低阈值以下直接舍弃，中间待定弱边缘按是否与强边缘连通决定去留">
+    <g font-family="Segoe UI, Microsoft YaHei, sans-serif">
+      <!-- Axes -->
+      <line x1="56" y1="138" x2="430" y2="138" stroke="#334155" stroke-width="1.5"/>
+      <line x1="56" y1="138" x2="56" y2="20" stroke="#334155" stroke-width="1.5"/>
+      <text x="48" y="26" text-anchor="end" font-size="11" font-weight="700" fill="#1e293b">g_N</text>
+      <text x="242" y="157" text-anchor="middle" font-size="10.8" fill="#475569">沿轮廓及背景的一维 NMS 响应剖面</text>
+
+      <!-- High and Low Threshold lines -->
+      <line x1="56" y1="54" x2="424" y2="54" stroke="#dc2626" stroke-width="1.3" stroke-dasharray="5,3"/>
+      <text x="50" y="58" text-anchor="end" font-size="10.5" font-weight="700" fill="#dc2626">高阈值 T_H</text>
+      <line x1="56" y1="98" x2="424" y2="98" stroke="#d97706" stroke-width="1.3" stroke-dasharray="5,3"/>
+      <text x="50" y="102" text-anchor="end" font-size="10.5" font-weight="700" fill="#b45309">低阈值 T_L</text>
+
+      <!-- Connected curve (Strong peak -> Weak shoulder rescued!) -->
+      <path d="M 74,132 C 95,130 105,30 132,30 C 158,30 172,76 204,76 C 232,76 244,130 266,132" fill="none" stroke="#16a34a" stroke-width="2.6"/>
+      <path d="M 105,54 C 113,34 121,30 132,30 C 145,30 154,42 162,54" fill="none" stroke="#dc2626" stroke-width="3.0"/>
+      <text x="133" y="21" text-anchor="middle" font-size="10.3" font-weight="700" fill="#dc2626">强边缘锚点（保留）</text>
+      <text x="206" y="68" text-anchor="middle" font-size="10.2" font-weight="700" fill="#15803d">与强边缘连通 → 救回保留</text>
+
+      <!-- Isolated weak noise peak (Rejected!) -->
+      <path d="M 294,133 C 314,132 324,74 344,74 C 364,74 374,132 396,133" fill="none" stroke="#94a3b8" stroke-width="2.3" stroke-dasharray="4,3"/>
+      <text x="344" y="66" text-anchor="middle" font-size="10.2" font-weight="700" fill="#64748b">孤立弱峰 → 舍弃</text>
+
+      <!-- Right Zone Legend -->
+      <rect x="444" y="22" width="180" height="32" rx="5" fill="#fef2f2" stroke="#fca5a5"/>
+      <text x="534" y="42" text-anchor="middle" font-size="10.8" font-weight="700" fill="#b91c1c">≥ T_H：强边缘（无条件保留）</text>
+      <rect x="444" y="61" width="180" height="36" rx="5" fill="#ecfdf5" stroke="#86efac"/>
+      <text x="534" y="76" text-anchor="middle" font-size="10.5" font-weight="700" fill="#15803d">[T_L, T_H)：待定弱边缘</text>
+      <text x="534" y="91" text-anchor="middle" font-size="9.8" fill="#166534">8-连通接强边缘则保留，否则舍弃</text>
+      <rect x="444" y="104" width="180" height="32" rx="5" fill="#f1f5f9" stroke="#cbd5e1"/>
+      <text x="534" y="124" text-anchor="middle" font-size="10.8" font-weight="700" fill="#475569">&lt; T_L：非边缘（无条件舍弃）</text>
+    </g>
+  </svg>
+  <figcaption>双阈值滞后连接机制：以高于 T_H 的强边缘为可信种子，沿 8-连通路径救回落在 [T_L, T_H) 内的连续弱边缘，同时剔除无强边缘相连的孤立弱杂峰</figcaption>
+</figure>
+<p data-block-id="iq-20261108-canny-link">用一串数字即可印证这一规则：设沿某条轮廓各像素的 NMS 幅值为 <code>[1, 8, 4, 3, 1, 4]</code>，取低阈值 $T_L = 3$、高阈值 $T_H = 7$。其中 <code>8</code> 是强边缘锚点；紧邻它的 <code>4</code> 和再往右的 <code>3</code> 虽未达到 $7$，但顺着 $\ge 3$ 的连通路径与 <code>8</code> 相连，因而整段救回；最右端的 <code>4</code> 被中间低于 $T_L$ 的 <code>1</code> 隔断，无法通向任何强边缘，作为孤立噪点舍弃。在下方实验中调节高斯尺度 $\sigma$ 与高、低阈值，完整观察 Canny 四阶段输出及强边缘对连通弱边缘的扩展救回过程：</p>
+${lab('canny-lab','Canny 四步流程与双阈值滞后连接实验','调节高斯尺度 σ 与高、低阈值比例，对照原图、梯度幅值、NMS 单像素细化脊线与双阈值滞后连接结果（④ 图中红色为强边缘，绿色为沿 8-连通路径被强边缘救回的弱边缘）。')}
 ${quiz('canny-weak','在 Canny 双阈值滞后连接中，如果一个弱边缘像素经过连续几个弱边缘像素最终连到了强边缘上，应当怎样处理？',['一律删除','沿连通路径保留为有效边缘','只有直接紧挨强边缘的第一圈弱像素才保留'],1,'滞后连接本质上是以强边缘为标记、以大于等于低阈值的像素为掩膜的 8-连通形态学重建：只要存在连通路径通向强边缘，整条弱边缘链都会保留；孤立不连通的弱响应才被剔除。')}
 ${codeExample('b-ch10-canny-core', {
   kind: 'library',

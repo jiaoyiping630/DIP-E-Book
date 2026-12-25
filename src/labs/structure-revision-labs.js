@@ -2020,14 +2020,14 @@ window.registerStructureRevisionLabs = function(A) {
   return out;
  }
 
- // 10. 10.2 Side-by-Side First-Order Edge Operators Comparison Lab ("first-order-edge-lab")
+ // 10. 10.2 First-Order Edge Detection 4-Step Pipeline Lab ("first-order-edge-lab")
  initializers['first-order-edge-lab'] = async section => {
-  const OPS = [
-   { key: 'hv', name: '水平/垂直简单差分', sub: '1×2 与 2×1 邻接差分', lx: '竖直边缘响应 |Gₓ|', ly: '水平边缘响应 |Gᵧ|' },
-   { key: 'roberts', name: 'Roberts 交叉算子', sub: '2×2 对角交叉差分', lx: '+45° 对角响应 |Gₓ|', ly: '−45° 对角响应 |Gᵧ|' },
-   { key: 'prewitt', name: 'Prewitt 算子', sub: '3×3 正交等权平滑差分', lx: '竖直边缘响应 |Gₓ|', ly: '水平边缘响应 |Gᵧ|' },
-   { key: 'sobel', name: 'Sobel 算子', sub: '3×3 正交 [1,2,1] 加权差分', lx: '竖直边缘响应 |Gₓ|', ly: '水平边缘响应 |Gᵧ|' },
-  ];
+  const OP_META = {
+   sobel: { name: 'Sobel 算子', lx: '②a 水平梯度幅值 |gₓ|（竖直边缘）', ly: '②b 垂直梯度幅值 |gᵧ|（水平边缘）', lm: '③ 合成梯度模值 M = √(gₓ² + gᵧ²)' },
+   prewitt: { name: 'Prewitt 算子', lx: '②a 水平梯度幅值 |gₓ|（竖直边缘）', ly: '②b 垂直梯度幅值 |gᵧ|（水平边缘）', lm: '③ 合成梯度模值 M = √(gₓ² + gᵧ²)' },
+   roberts: { name: 'Roberts 交叉算子', lx: '②a +45° 对角梯度幅值 |g₁|', ly: '②b −45° 对角梯度幅值 |g₂|', lm: '③ 合成梯度模值 M = √(g₁² + g₂²)' },
+   hv: { name: '水平/垂直简单差分', lx: '②a 水平差分幅值 |gₓ|（竖直边缘）', ly: '②b 垂直差分幅值 |gᵧ|（水平边缘）', lm: '③ 合成梯度模值 M = √(gₓ² + gᵧ²)' },
+  };
 
   const r = mount(section,
    `<div class="controls">` +
@@ -2036,19 +2036,17 @@ window.registerStructureRevisionLabs = function(A) {
     ['building', '古典穹顶与廊柱建筑图'],
     ['C10-2-064-00', '摄影师与三脚架图像']
    ], 'C10-1-046-00') +
-   range('foe-sigma', '高斯预处理尺度 σ（像素，0 为不平滑）', 0, 3.0, 0.25, 0) +
-   range('foe-th', '二值化阈值比例 τ（占各算子最大梯度 %）', 4, 55, 1, 20) +
+   select('foe-op', '离散梯度算子', [
+    ['sobel', 'Sobel 算子（3×3 中心加权，默认）'],
+    ['prewitt', 'Prewitt 算子（3×3 等权平滑差分）'],
+    ['roberts', 'Roberts 交叉算子（2×2 对角差分）'],
+    ['hv', '水平/垂直简单差分（1×2 与 2×1）']
+   ], 'sobel') +
+   range('foe-sigma', '① 高斯平滑尺度 σ（像素，0 为不平滑）', 0, 3.0, 0.25, 0) +
+   range('foe-th', '④ 二值化阈值比例 τ（占最大梯度 %）', 4, 55, 1, 20) +
    `</div>` +
-   `<div class="image-pair edge-op-ref">${figure('foe-raw', '输入灰度原图 I')}${figure('foe-smooth', '高斯预处理图像 G_σ * I')}</div>` +
-   `<div class="edge-op-head">${OPS.map(o => `<div>${o.name}<small>${o.sub}</small></div>`).join('')}</div>` +
-   `<div class="edge-op-stage-title">① 第一方向滤波幅值 |Gₓ|（按各算子峰值归一化显示）</div>` +
-   `<div class="image-quad">${OPS.map(o => figure('foe-gx-' + o.key, o.lx)).join('')}</div>` +
-   `<div class="edge-op-stage-title">② 第二方向滤波幅值 |Gᵧ|（按各算子峰值归一化显示）</div>` +
-   `<div class="image-quad">${OPS.map(o => figure('foe-gy-' + o.key, o.ly)).join('')}</div>` +
-   `<div class="edge-op-stage-title">③ 合成梯度幅值 G = √(Gₓ² + Gᵧ²)</div>` +
-   `<div class="image-quad">${OPS.map(o => figure('foe-mag-' + o.key, o.name + ' 梯度幅值')).join('')}</div>` +
-   `<div class="edge-op-stage-title">④ 阈值化二值边缘结果（G ≥ T，T = τ · G_max）</div>` +
-   `<div class="image-quad">${OPS.map(o => figure('foe-bin-' + o.key, o.name + ' 二值边缘', ' ')).join('')}</div>` +
+   `<div class="image-triple">${figure('foe-raw', '输入灰度原图 f(x, y)')}${figure('foe-smooth', '① 平滑滤波图像 f_s = G_σ * f', ' ')}${figure('foe-gx', '②a 水平梯度幅值 |gₓ|（竖直边缘）')}</div>` +
+   `<div class="image-triple" style="margin-top:8px">${figure('foe-gy', '②b 垂直梯度幅值 |gᵧ|（水平边缘）')}${figure('foe-mag', '③ 合成梯度模值 M = √(gₓ² + gᵧ²)')}${figure('foe-bin', '④ 阈值二值化边缘（M ≥ T）', ' ')}</div>` +
    `<div class="result-strip" id="foe-info"></div>`
   );
 
@@ -2088,53 +2086,59 @@ window.registerStructureRevisionLabs = function(A) {
    const run = ++serial;
    const srcKey = value(r, 'foe-src');
    if (srcKey !== curKey || !curIm) {
-    const loaded = await imageData(srcKey, 240);
+    const loaded = await imageData(srcKey, 340);
     if (run !== serial) return;
     curKey = srcKey;
     curIm = loaded;
    }
    const { w, h, gray } = curIm, N = w * h;
+   const opKey = value(r, 'foe-op') || 'sobel';
+   const meta = OP_META[opKey] || OP_META.sobel;
    const sigma = num(r, 'foe-sigma'), tau = num(r, 'foe-th');
    const S = gaussianSmooth2D(gray, w, h, sigma);
 
    paint(g(r, 'foe-raw'), gray, w, h);
    paint(g(r, 'foe-smooth'), S, w, h);
+
+   const setTitle = (id, txt) => {
+    const strong = g(r, id)?.closest('figure')?.querySelector('strong');
+    if (strong) strong.textContent = txt;
+   };
+   setTitle('foe-gx', meta.lx);
+   setTitle('foe-gy', meta.ly);
+   setTitle('foe-mag', meta.lm);
+
    const smoothCap = g(r, 'foe-smooth').closest('figure')?.querySelector('figcaption');
    if (smoothCap) {
     smoothCap.textContent = sigma <= 0.01
-     ? 'σ = 0（未做平滑预处理，直接求导会保留细碎砖缝与高频噪声）'
-     : `σ = ${sigma.toFixed(2)}（核尺寸 ${2 * Math.ceil(sigma * 3) + 1}×${2 * Math.ceil(sigma * 3) + 1}，高频细碎纹理被平滑压制）`;
+     ? 'σ = 0（未做平滑，保留细密瓦片与砖缝）'
+     : `σ = ${sigma.toFixed(2)}（核尺寸 ${2 * Math.ceil(sigma * 3) + 1}×${2 * Math.ceil(sigma * 3) + 1}）`;
    }
 
-   const stats = [];
-   let sigArr = null;
-   for (const op of OPS) {
-    const res = computeOp(S, w, h, op.key);
-    const inv = 255 / res.maxM;
-    const T = (tau / 100) * res.maxM;
-    const vGx = new Float64Array(N), vGy = new Float64Array(N), vMag = new Float64Array(N), vBin = new Float64Array(N);
-    let edgeCnt = 0;
-    for (let i = 0; i < N; i++) {
-     vGx[i] = Math.min(255, res.ax[i] * inv);
-     vGy[i] = Math.min(255, res.ay[i] * inv);
-     vMag[i] = Math.min(255, res.mag[i] * inv);
-     if (res.mag[i] >= T) { vBin[i] = 255; edgeCnt++; }
-    }
-    paint(g(r, 'foe-gx-' + op.key), vGx, w, h);
-    paint(g(r, 'foe-gy-' + op.key), vGy, w, h);
-    paint(g(r, 'foe-mag-' + op.key), vMag, w, h);
-    paint(g(r, 'foe-bin-' + op.key), vBin, w, h);
-    const pct = (100 * edgeCnt / N).toFixed(1);
-    const binCap = g(r, 'foe-bin-' + op.key).closest('figure')?.querySelector('figcaption');
-    if (binCap) binCap.textContent = `T = ${T.toFixed(1)} ｜ 边缘占比 ${pct}%`;
-    stats.push(`${op.name} ${pct}%`);
-    if (op.key === 'sobel') sigArr = vBin;
+   const res = computeOp(S, w, h, opKey);
+   const inv = 255 / res.maxM;
+   const T = (tau / 100) * res.maxM;
+   const vGx = new Float64Array(N), vGy = new Float64Array(N), vMag = new Float64Array(N), vBin = new Float64Array(N);
+   let edgeCnt = 0;
+   for (let i = 0; i < N; i++) {
+    vGx[i] = Math.min(255, res.ax[i] * inv);
+    vGy[i] = Math.min(255, res.ay[i] * inv);
+    vMag[i] = Math.min(255, res.mag[i] * inv);
+    if (res.mag[i] >= T) { vBin[i] = 255; edgeCnt++; }
    }
+   paint(g(r, 'foe-gx'), vGx, w, h);
+   paint(g(r, 'foe-gy'), vGy, w, h);
+   paint(g(r, 'foe-mag'), vMag, w, h);
+   paint(g(r, 'foe-bin'), vBin, w, h);
+
+   const pct = (100 * edgeCnt / N).toFixed(1);
+   const binCap = g(r, 'foe-bin').closest('figure')?.querySelector('figcaption');
+   if (binCap) binCap.textContent = `T = ${T.toFixed(1)}（${tau}% · M_max）｜ 边缘占比 ${pct}%`;
 
    g(r, 'foe-info').textContent =
-    `当前参数：高斯预处理 σ = ${sigma.toFixed(2)}，阈值比例 τ = ${tau}% ｜ 二值边缘像素占比：${stats.join('；')}。` +
-    `对比可见：1×2 差分与 2×2 Roberts 无正交平滑，对瓦片/砖缝细碎纹理最为敏感；3×3 Prewitt 与 Sobel 借助正交方向平滑抑制局部微扰，配合适当增大 σ（如 1.25~2.0）可滤除屋顶瓦片纹理、干净提炼建筑主轮廓（但注意单阈值二值边缘仍呈多像素粗带，这正是下文 Canny 引入非极大值抑制的原因）。`;
-   finish(r, sigArr || S);
+    `当前算子：${meta.name} ｜ 高斯平滑 σ = ${sigma.toFixed(2)}，二值化阈值比例 τ = ${tau}%（边缘像素占比 ${pct}%）。` +
+    `调大 σ（如 1.25~2.0）并配合适当阈值比例 τ，即可压制屋顶瓦片与砖墙细缝、干净提炼建筑主体轮廓；同时可以看到单阈值二值边缘在强轮廓处仍呈多像素粗带，这正是下文 Canny 引入非极大值抑制的原因。`;
+   finish(r, vBin);
   }
 
   onControls(r, update);
@@ -4365,10 +4369,221 @@ window.registerStructureRevisionLabs = function(A) {
   render();
  };
 
+ // ==================== 10-1.2 从水平与垂直导数合成二维梯度向量（柯达鹦鹉局部 + 标签卡片切换） ====================
+ initializers['gradient-synthesis-lab'] = async section => {
+  const S = 24, X0 = 74, Y0 = 30; // 150×100 柯达鹦鹉右侧亮白弯喙局部 24×24 区域
+  let tab = 'gx';
+  let selX = 6, selY = 5; // 默认选中左上斜弧边缘像素（gₓ > 0 且 gᵧ > 0，清晰展示正交分量合成斜向梯度）
+
+  const root = mount(section,
+   `<div class="controls" style="flex-wrap:wrap;gap:12px;align-items:center">` +
+   `<div class="control" style="min-width:auto">` +
+   `<span>右侧显示图层（标签卡片切换）</span>` +
+   `<div class="tabs" style="margin:0;gap:0">` +
+   `<button type="button" data-gs-tab="gx" aria-pressed="true" style="border-radius:4px 0 0 4px">水平方向导数 gₓ</button>` +
+   `<button type="button" data-gs-tab="gy" aria-pressed="false" style="border-radius:0;margin-left:-1px">垂直方向导数 gᵧ</button>` +
+   `<button type="button" data-gs-tab="grad" aria-pressed="false" style="border-radius:0 4px 4px 0;margin-left:-1px">梯度向量场 ∇f = [gₓ, gᵧ]ᵀ</button>` +
+   `</div></div></div>` +
+   `<div class="image-pair">` +
+   figure('gs-src', '① 柯达鹦鹉喙部局部灰度图 f(x, y)（点击任意像素查看分量合成）', '左暗右亮为竖直边缘，上暗下亮为水平边缘，弧形喙沿同时具有水平与垂直灰度变化。') +
+   figure('gs-out', '② 水平方向导数 gₓ（以 0 为 127 中灰 + 水平分量箭头）', '0 映射为 127 中灰；gₓ > 0 呈亮白（箭头向右 →），gₓ < 0 呈深暗（箭头向左 ←）。') +
+   `</div>` +
+   `<div class="result-strip" id="gs-info" aria-live="polite"></div>`
+  );
+
+  const cvSrc = g(root, 'gs-src'), cvOut = g(root, 'gs-out');
+  const outFig = cvOut.closest('figure');
+  const outLabel = outFig?.querySelector('.figure-label');
+  const outCap = outFig?.querySelector('figcaption');
+  cvSrc.style.cursor = 'pointer';
+  cvOut.style.cursor = 'pointer';
+
+  const loaded = await imageData('ch6-hsv-macaws', 150);
+  const patch = new Float64Array(S * S);
+  for (let r = 0; r < S; r++) {
+   for (let c = 0; c < S; c++) {
+    const xx = C.clamp(X0 + c, 0, loaded.w - 1);
+    const yy = C.clamp(Y0 + r, 0, loaded.h - 1);
+    patch[r * S + c] = loaded.gray[yy * loaded.w + xx];
+   }
+  }
+
+  // 采用中心差分计算水平导数 gₓ 与垂直导数 gᵧ（图像坐标系 x 向右、y 向下）
+  const gxArr = new Float64Array(S * S), gyArr = new Float64Array(S * S), magArr = new Float64Array(S * S);
+  let maxComp = 1e-6, maxMag = 1e-6;
+  const at = (c, r) => patch[C.clamp(r, 0, S - 1) * S + C.clamp(c, 0, S - 1)];
+  for (let r = 0; r < S; r++) {
+   for (let c = 0; c < S; c++) {
+    const gx = 0.5 * (at(c + 1, r) - at(c - 1, r));
+    const gy = 0.5 * (at(c, r + 1) - at(c, r - 1));
+    const m = Math.hypot(gx, gy);
+    const idx = r * S + c;
+    gxArr[idx] = gx;
+    gyArr[idx] = gy;
+    magArr[idx] = m;
+    if (Math.abs(gx) > maxComp) maxComp = Math.abs(gx);
+    if (Math.abs(gy) > maxComp) maxComp = Math.abs(gy);
+    if (m > maxMag) maxMag = m;
+   }
+  }
+
+  function drawVec(ctx, x0, y0, dx, dy, color, lw = 1.6, head = 4.2, dash = []) {
+   const len = Math.hypot(dx, dy);
+   if (len < 1.8) return;
+   const x1 = x0 + dx, y1 = y0 + dy;
+   ctx.save();
+   ctx.strokeStyle = color;
+   ctx.fillStyle = color;
+   ctx.lineWidth = lw;
+   ctx.setLineDash(dash);
+   ctx.beginPath();
+   ctx.moveTo(x0, y0);
+   ctx.lineTo(x1, y1);
+   ctx.stroke();
+   ctx.setLineDash([]);
+   const hl = Math.min(head, len * 0.55), ang = Math.atan2(dy, dx);
+   ctx.beginPath();
+   ctx.moveTo(x1, y1);
+   ctx.lineTo(x1 - hl * Math.cos(ang - 0.48), y1 - hl * Math.sin(ang - 0.48));
+   ctx.lineTo(x1 - hl * Math.cos(ang + 0.48), y1 - hl * Math.sin(ang + 0.48));
+   ctx.closePath();
+   ctx.fill();
+   ctx.restore();
+  }
+
+  function render() {
+   const CW = 384, cell = CW / S;
+   cvSrc.width = CW; cvSrc.height = CW;
+   cvOut.width = CW; cvOut.height = CW;
+   const cS = cvSrc.getContext('2d'), cO = cvOut.getContext('2d');
+
+   for (let r = 0; r < S; r++) {
+    for (let c = 0; c < S; c++) {
+     const v = C.byte(Math.round(patch[r * S + c]));
+     cS.fillStyle = `rgb(${v},${v},${v})`;
+     cS.fillRect(c * cell, r * cell, cell, cell);
+    }
+   }
+   cS.strokeStyle = 'rgba(120, 138, 130, 0.25)';
+   cS.lineWidth = 0.75;
+   for (let i = 0; i <= S; i++) {
+    const p = i * cell;
+    cS.beginPath(); cS.moveTo(p, 0); cS.lineTo(p, CW); cS.stroke();
+    cS.beginPath(); cS.moveTo(0, p); cS.lineTo(CW, p); cS.stroke();
+   }
+   cS.strokeStyle = '#06b6d4';
+   cS.lineWidth = 2.2;
+   cS.strokeRect(selX * cell + 1, selY * cell + 1, cell - 2, cell - 2);
+
+   if (tab === 'gx') {
+    if (outLabel) outLabel.textContent = '② 水平方向导数 gₓ（以 0 为 127 中灰 + 水平分量箭头）';
+    if (outCap) outCap.textContent = '0 映射为 127 中灰；gₓ > 0 呈亮白（箭头向右 →），gₓ < 0 呈深暗（箭头向左 ←）。';
+   } else if (tab === 'gy') {
+    if (outLabel) outLabel.textContent = '② 垂直方向导数 gᵧ（以 0 为 127 中灰 + 垂直分量箭头）';
+    if (outCap) outCap.textContent = '0 映射为 127 中灰；gᵧ > 0 呈亮白（箭头向下 ↓），gᵧ < 0 呈深暗（箭头向上 ↑）。';
+   } else {
+    if (outLabel) outLabel.textContent = '② 合成梯度向量场 ∇f = [gₓ, gᵧ]ᵀ（两正交导数矢量的合成）';
+    if (outCap) outCap.textContent = '每个像素的红箭头由该点水平分量 [gₓ, 0]ᵀ 与垂直分量 [0, gᵧ]ᵀ 正交矢量相加而成（青框处展示分量合成）。';
+   }
+
+   for (let r = 0; r < S; r++) {
+    for (let c = 0; c < S; c++) {
+     const idx = r * S + c;
+     let v = 127;
+     if (tab === 'gx') {
+      v = C.clamp(Math.round(127 + 128 * (gxArr[idx] / maxComp)), 0, 255);
+     } else if (tab === 'gy') {
+      v = C.clamp(Math.round(127 + 128 * (gyArr[idx] / maxComp)), 0, 255);
+     } else {
+      v = C.byte(Math.round(patch[idx]));
+     }
+     cO.fillStyle = `rgb(${v},${v},${v})`;
+     cO.fillRect(c * cell, r * cell, cell, cell);
+    }
+   }
+
+   cO.strokeStyle = 'rgba(120, 138, 130, 0.24)';
+   cO.lineWidth = 0.75;
+   for (let i = 0; i <= S; i++) {
+    const p = i * cell;
+    cO.beginPath(); cO.moveTo(p, 0); cO.lineTo(p, CW); cO.stroke();
+    cO.beginPath(); cO.moveTo(0, p); cO.lineTo(CW, p); cO.stroke();
+   }
+
+   const arrowScale = (cell * 1.18) / maxComp;
+   const gradScale = (cell * 1.18) / maxMag;
+   for (let r = 0; r < S; r++) {
+    for (let c = 0; c < S; c++) {
+     const idx = r * S + c;
+     const cx = (c + 0.5) * cell, cy = (r + 0.5) * cell;
+     if (tab === 'gx') {
+      if (Math.abs(gxArr[idx]) < maxComp * 0.14) continue;
+      const dx = gxArr[idx] * arrowScale;
+      drawVec(cO, cx - dx * 0.42, cy, dx, 0, '#2563eb', 1.75, 4.4);
+     } else if (tab === 'gy') {
+      if (Math.abs(gyArr[idx]) < maxComp * 0.14) continue;
+      const dy = gyArr[idx] * arrowScale;
+      drawVec(cO, cx, cy - dy * 0.42, 0, dy, '#d97706', 1.75, 4.4);
+     } else {
+      if (magArr[idx] < maxMag * 0.14) continue;
+      const dx = gxArr[idx] * gradScale, dy = gyArr[idx] * gradScale;
+      drawVec(cO, cx - dx * 0.35, cy - dy * 0.35, dx, dy, '#ef233c', 1.65, 4.2);
+     }
+    }
+   }
+
+   cO.strokeStyle = '#06b6d4';
+   cO.lineWidth = 2.2;
+   cO.strokeRect(selX * cell + 1, selY * cell + 1, cell - 2, cell - 2);
+
+   const sIdx = selY * S + selX;
+   const sgx = gxArr[sIdx], sgy = gyArr[sIdx], sm = magArr[sIdx];
+   const scx = (selX + 0.5) * cell, scy = (selY + 0.5) * cell;
+
+   if (tab === 'grad' && sm > maxMag * 0.06) {
+    const bigSc = (cell * 2.4) / maxMag;
+    const vx = sgx * bigSc, vy = sgy * bigSc;
+    drawVec(cO, scx, scy, vx, 0, '#38bdf8', 2.2, 5.5, [3, 2]);
+    drawVec(cO, scx + vx, scy, 0, vy, '#fbbf24', 2.2, 5.5, [3, 2]);
+    drawVec(cO, scx, scy, vx, vy, '#facc15', 2.7, 6.8);
+   }
+
+   const dispGx = C.clamp(Math.round(127 + 128 * (sgx / maxComp)), 0, 255);
+   const dispGy = C.clamp(Math.round(127 + 128 * (sgy / maxComp)), 0, 255);
+   const angDeg = (Math.atan2(sgy, sgx) * 180 / Math.PI).toFixed(1);
+   g(root, 'gs-info').textContent =
+    `选中像素 (列 ${selX}, 行 ${selY})：原图灰度 = ${Math.round(patch[sIdx])} ｜ ` +
+    `水平导数 gₓ = ${sgx.toFixed(1)}（显示灰度 ${dispGx}，${Math.abs(sgx) < 1 ? '近乎无水平变化' : (sgx > 0 ? '向右变亮 →' : '向左变亮 ←')}），` +
+    `垂直导数 gᵧ = ${sgy.toFixed(1)}（显示灰度 ${dispGy}，${Math.abs(sgy) < 1 ? '近乎无垂直变化' : (sgy > 0 ? '向下变亮 ↓' : '向上变亮 ↑')}） ⇒ ` +
+    `合成梯度向量 ∇f = [${sgx.toFixed(1)}, ${sgy.toFixed(1)}]ᵀ（模长 M = ${sm.toFixed(1)}，方向角 α = ${angDeg}°）。`;
+   root.dataset.ready = 'true';
+  }
+
+  function pickCell(canvas, ev) {
+   const b = canvas.getBoundingClientRect();
+   selX = C.clamp(Math.floor((ev.clientX - b.left) * (S / b.width)), 0, S - 1);
+   selY = C.clamp(Math.floor((ev.clientY - b.top) * (S / b.height)), 0, S - 1);
+   render();
+  }
+  cvSrc.addEventListener('click', ev => pickCell(cvSrc, ev));
+  cvOut.addEventListener('click', ev => pickCell(cvOut, ev));
+
+  root.querySelectorAll('[data-gs-tab]').forEach(btn => {
+   btn.addEventListener('click', () => {
+    tab = btn.dataset.gsTab;
+    root.querySelectorAll('[data-gs-tab]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+    render();
+   });
+  });
+
+  render();
+ };
+
  // ==================== 10-1.2 图像梯度向量场与局部边缘法向放大观察（柯达标准鹦鹉图等） ====================
  initializers['gradient-quiver-lab'] = async section => {
   const WIN = 26;
   let arrowMode = 'norm';
+  let magView = { az: -36, el: 32 };
   const root = mount(section,
    `<div class="controls" style="flex-wrap:wrap;gap:12px;align-items:flex-end">` +
    select('gq-src', '测试图像', [
@@ -4379,8 +4594,8 @@ window.registerStructureRevisionLabs = function(A) {
    `<div class="control" style="min-width:auto">` +
    `<span>箭头长度</span>` +
    `<div class="tabs" style="margin:0;gap:0">` +
-   `<button type="button" data-gq-mode="norm" aria-pressed="true" style="border-radius:4px 0 0 4px;padding:6px 12px">等长</button>` +
-   `<button type="button" data-gq-mode="mag" aria-pressed="false" style="border-radius:0 4px 4px 0;margin-left:-1px;padding:6px 12px">缩放</button>` +
+   `<button type="button" data-gq-mode="norm" aria-pressed="true" style="border-radius:4px 0 0 4px">等长</button>` +
+   `<button type="button" data-gq-mode="mag" aria-pressed="false" style="border-radius:0 4px 4px 0;margin-left:-1px">缩放</button>` +
    `</div></div>` +
    `<div id="gq-presets" style="display:flex;gap:6px;flex-wrap:wrap">` +
    `<button type="button" data-gq-spot="0.532,0.445">右鹦鹉亮喙弧边</button>` +
@@ -4391,13 +4606,20 @@ window.registerStructureRevisionLabs = function(A) {
    figure('gq-full', '① 灰度原图与梯度场总览（点击或拖动琥珀框移位）', '稀疏红箭头勾勒全图主要梯度方向；琥珀色方框标示右侧 26×26 局部放大区域。') +
    figure('gq-zoom', '② 26×26 局部放大与梯度向量场 ∇f = [gₓ, gᵧ]ᵀ', '红箭头由暗侧垂直穿出边缘指向亮侧；青框选中像素同时画出绿色虚线边缘切向（与梯度成 90°）。') +
    `</div>` +
+   `<div class="image-pair" style="margin-top:14px">` +
+   figure('gq-mag-full', '③ 梯度幅值灰度图 M(x, y)（点击或拖动琥珀框同步移位）', '亮度正比于梯度幅值：平坦区域接近纯黑，强边缘交界处呈现明亮脊带。') +
+   figure('gq-mag-3d', '④ 26×26 局部窗口梯度幅值三维地形图', '跨越边缘过渡带的梯度幅值隆起为数像素宽的山脊（红针标示青框选中像素，可拖拽旋转视角）。') +
+   `</div>` +
    `<div class="source-credit" id="gq-credit"></div>` +
    `<div class="result-strip" id="gq-info"></div>`
   );
 
   const cvFull = g(root, 'gq-full'), cvZoom = g(root, 'gq-zoom');
+  const cvMagFull = g(root, 'gq-mag-full'), cvMag3d = g(root, 'gq-mag-3d');
   cvFull.style.cursor = 'crosshair';
   cvFull.style.touchAction = 'none';
+  cvMagFull.style.cursor = 'crosshair';
+  cvMagFull.style.touchAction = 'none';
   cvZoom.style.cursor = 'pointer';
 
   let curKey = '', img = null, gxArr = null, gyArr = null, magArr = null, maxMag = 1;
@@ -4483,6 +4705,15 @@ window.registerStructureRevisionLabs = function(A) {
    return { x0, y0 };
   }
 
+  function drawRoiFrame(ctx, x0, y0, win) {
+   ctx.strokeStyle = '#0f172a';
+   ctx.lineWidth = 3.0;
+   ctx.strokeRect(x0 + 0.5, y0 + 0.5, win, win);
+   ctx.strokeStyle = '#fbbf24';
+   ctx.lineWidth = 1.8;
+   ctx.strokeRect(x0 + 0.5, y0 + 0.5, win, win);
+  }
+
   async function render() {
    if (value(root, 'gq-src') !== curKey || !img) {
     const ok = await loadScene();
@@ -4493,7 +4724,7 @@ window.registerStructureRevisionLabs = function(A) {
    const normMode = arrowMode === 'norm';
    const { x0, y0 } = clampRoi(win);
 
-   // 1. Left overview canvas: grayscale + sparse quiver + amber zoom box
+   // 1. Top-left overview canvas: grayscale + sparse quiver + amber zoom box
    cvFull.width = w; cvFull.height = h;
    const ctxF = cvFull.getContext('2d');
    const imF = ctxF.createImageData(w, h), dF = imF.data;
@@ -4512,25 +4743,21 @@ window.registerStructureRevisionLabs = function(A) {
      drawArrow(ctxF, x, y, gxArr[idx], gyArr[idx], len, 'rgba(239, 56, 56, 0.88)', 1.2, 3.3);
     }
    }
-   ctxF.strokeStyle = '#0f172a';
-   ctxF.lineWidth = 3.0;
-   ctxF.strokeRect(x0 + 0.5, y0 + 0.5, win, win);
-   ctxF.strokeStyle = '#fbbf24';
-   ctxF.lineWidth = 1.8;
-   ctxF.strokeRect(x0 + 0.5, y0 + 0.5, win, win);
+   drawRoiFrame(ctxF, x0, y0, win);
 
-   // 2. Right zoomed pixel grid + high-clarity gradient quiver
+   // 2. Top-right zoomed pixel grid + high-clarity gradient quiver
    const ZW = 390, ZH = 390, cell = ZW / win;
    cvZoom.width = ZW; cvZoom.height = ZH;
    const ctxZ = cvZoom.getContext('2d');
    ctxZ.fillStyle = '#111816';
    ctxZ.fillRect(0, 0, ZW, ZH);
 
-   // Find strongest gradient pixel inside ROI if user hasn't clicked a specific tile
    let bestDx = Math.floor(win / 2), bestDy = Math.floor(win / 2), bestM = -1, roiMaxM = 1e-6;
+   const roiMag = new Float64Array(win * win);
    for (let dy = 0; dy < win; dy++) {
     for (let dx = 0; dx < win; dx++) {
      const m = magArr[(y0 + dy) * w + (x0 + dx)];
+     roiMag[dy * win + dx] = m;
      if (m > roiMaxM) roiMaxM = m;
      if (m > bestM) { bestM = m; bestDx = dx; bestDy = dy; }
     }
@@ -4568,7 +4795,6 @@ window.registerStructureRevisionLabs = function(A) {
     }
    }
 
-   // Highlight selected edge pixel + draw perpendicular local edge tangent dashed line & bold gradient vector
    const sIdx = (y0 + selDy) * w + (x0 + selDx);
    const sgx = gxArr[sIdx], sgy = gyArr[sIdx], sm = magArr[sIdx];
    const scx = (selDx + 0.5) * cell, scy = (selDy + 0.5) * cell;
@@ -4578,7 +4804,6 @@ window.registerStructureRevisionLabs = function(A) {
 
    if (sm >= maxMag * 0.03) {
     const ux = sgx / sm, uy = sgy / sm;
-    // Tangent vector (-uy, ux) strictly perpendicular (90 deg) to gradient (ux, uy)
     const tx = -uy, ty = ux, tHalf = Math.max(24, cell * 2.1);
     ctxZ.save();
     ctxZ.strokeStyle = '#10b981';
@@ -4592,32 +4817,59 @@ window.registerStructureRevisionLabs = function(A) {
     drawArrow(ctxZ, scx, scy, sgx, sgy, Math.max(22, cell * 1.65), '#facc15', 2.6, 7.0);
    }
 
+   // 3. Bottom-left full-image gradient magnitude grayscale map + synced amber ROI box
+   cvMagFull.width = w; cvMagFull.height = h;
+   const ctxM = cvMagFull.getContext('2d');
+   const imM = ctxM.createImageData(w, h), dM = imM.data;
+   const magGain = 255 / maxMag;
+   for (let i = 0; i < w * h; i++) {
+    const mv = C.byte(Math.round(magArr[i] * magGain)), o = i * 4;
+    dM[o] = mv; dM[o + 1] = mv; dM[o + 2] = mv; dM[o + 3] = 255;
+   }
+   ctxM.putImageData(imM, 0, 0);
+   drawRoiFrame(ctxM, x0, y0, win);
+
+   // 4. Bottom-right rotatable 3D terrain of the 26x26 local gradient magnitude window
+   render3DSurface(cvMag3d, roiMag, win, win, {
+    zMin: 0,
+    zMax: Math.max(roiMaxM * 1.05, maxMag * 0.22),
+    az: magView.az,
+    el: magView.el,
+    palette: 'terrain',
+    markers: [{ x: selDx, y: selDy, z: sm }]
+   });
+
    const deg = (Math.atan2(sgy, sgx) * 180 / Math.PI).toFixed(1);
    g(root, 'gq-info').textContent =
     `放大框中心 (${roiCx}, ${roiCy})｜当前青框像素 (${x0 + selDx}, ${y0 + selDy})：灰度 = ${Math.round(gray[sIdx])}，` +
     `Sobel 梯度 (gₓ, gᵧ) = (${Math.round(sgx)}, ${Math.round(sgy)})，幅值 M = ${Math.round(sm)}，梯度角 α = ${deg}°` +
-    (sm >= maxMag * 0.03 ? '（亮黄箭头为该点梯度法向 ∇f，绿色虚线为与其成 90° 垂直的局部边缘切线方向）。' : '（当前点处于平坦区，点击右侧边缘像素可查看法向与切线正交关系）。');
+    (sm >= maxMag * 0.03 ? '（亮黄箭头为该点梯度法向 ∇f，绿色虚线为与其成 90° 垂直的局部边缘切线方向；红针标示三维幅值山脊上的对应位置）。' : '（当前点处于平坦谷底区，点击边缘像素可查看法向与三维梯度山脊）。');
    root.dataset.ready = 'true';
   }
 
-  let dragging = false;
-  function moveFromFullEvent(ev) {
-   if (!img) return;
-   const b = cvFull.getBoundingClientRect();
-   roiCx = Math.round((ev.clientX - b.left) * (img.w / b.width));
-   roiCy = Math.round((ev.clientY - b.top) * (img.h / b.height));
-   pickOffX = null; pickOffY = null;
-   render();
+  function bindFullPick(canvas) {
+   let dragging = false;
+   function moveFromEv(ev) {
+    if (!img) return;
+    const b = canvas.getBoundingClientRect();
+    roiCx = Math.round((ev.clientX - b.left) * (img.w / b.width));
+    roiCy = Math.round((ev.clientY - b.top) * (img.h / b.height));
+    pickOffX = null; pickOffY = null;
+    render();
+   }
+   canvas.addEventListener('pointerdown', ev => {
+    dragging = true;
+    try { canvas.setPointerCapture(ev.pointerId); } catch {}
+    moveFromEv(ev);
+   });
+   canvas.addEventListener('pointermove', ev => { if (dragging) moveFromEv(ev); });
+   const stopDrag = () => { dragging = false; };
+   canvas.addEventListener('pointerup', stopDrag);
+   canvas.addEventListener('pointercancel', stopDrag);
   }
-  cvFull.addEventListener('pointerdown', ev => {
-   dragging = true;
-   try { cvFull.setPointerCapture(ev.pointerId); } catch {}
-   moveFromFullEvent(ev);
-  });
-  cvFull.addEventListener('pointermove', ev => { if (dragging) moveFromFullEvent(ev); });
-  const stopDrag = () => { dragging = false; };
-  cvFull.addEventListener('pointerup', stopDrag);
-  cvFull.addEventListener('pointercancel', stopDrag);
+  bindFullPick(cvFull);
+  bindFullPick(cvMagFull);
+  bindOrbit(cvMag3d, () => magView, v => { magView = v; render(); });
 
   cvZoom.addEventListener('click', ev => {
    const win = WIN;
@@ -4648,6 +4900,142 @@ window.registerStructureRevisionLabs = function(A) {
 
   onControls(root, () => { pickOffX = null; pickOffY = null; render(); });
   await render();
+ };
+
+ // ==================== 10-1.2 非极大值抑制（NMS）局部放大与全图二值化对照（柯达鹦鹉固定默认参数） ====================
+ initializers['canny-nms-macaw-lab'] = async section => {
+  const WIN = 24;
+  const loaded = await imageData('ch6-hsv-macaws', 360);
+  const { w, h, gray } = loaded, N = w * h;
+
+  // 固定默认参数（无需调节）：高斯平滑 σ = 1.0，Sobel 梯度模值与四方向 NMS，统一默认阈值 T = 0.18 * M_max
+  const res = X.canny(gray, w, h, 1.0, 0.18, 0.18);
+  let maxM = 1e-6;
+  for (let i = 0; i < N; i++) if (res.mag[i] > maxM) maxM = res.mag[i];
+  const T_FIXED = 0.18 * maxM;
+
+  const magDisp = new Uint8Array(N);
+  const rawBin = new Uint8Array(N);
+  const nmsBin = new Uint8Array(N);
+  let rawTotal = 0, nmsTotal = 0;
+  for (let i = 0; i < N; i++) {
+   magDisp[i] = C.byte(Math.round((res.mag[i] / maxM) * 255));
+   if (res.mag[i] >= T_FIXED) { rawBin[i] = 255; rawTotal++; }
+   if (res.thin[i] >= T_FIXED) { nmsBin[i] = 255; nmsTotal++; }
+  }
+
+  let roiCx = Math.round(w * 0.532), roiCy = Math.round(h * 0.445);
+
+  const root = mount(section,
+   `<div class="image-triple">` +
+   figure('nms-loc-mag', '局部视野 ①：梯度模值 M(x, y)', '边缘斜坡过渡带横跨数个像素，形成中间亮、两侧渐暗的宽脊带。') +
+   figure('nms-loc-raw', '局部视野 ②：直接二值化（无 NMS）', '山脊两侧高于门限的像素均被保留，形成 3～5 像素宽的粗边缘。') +
+   figure('nms-loc-thin', '局部视野 ③：加入 NMS 后的二值化', '沿梯度法向仅保留局部峰值像素，在相同阈值下收敛为单像素细边。') +
+   `</div>` +
+   `<div class="image-quad" style="margin-top:14px">` +
+   figure('nms-full-src', '全图 ①：柯达鹦鹉原图', '点击或拖动任一全图切换上方局部视野。') +
+   figure('nms-full-mag', '全图 ②：梯度模值图', '高斯平滑（σ = 1.0）后的 Sobel 梯度模值。') +
+   figure('nms-full-raw', '全图 ③：默认阈值直接二值化', '未加 NMS 的二值边缘。') +
+   figure('nms-full-thin', '全图 ④：加入 NMS 后的二值化', '加入 NMS 后的单像素二值边缘。') +
+   `</div>` +
+   `<div class="result-strip" id="nms-info" aria-live="polite"></div>`
+  );
+
+  const locCanvases = [
+   [g(root, 'nms-loc-mag'), magDisp],
+   [g(root, 'nms-loc-raw'), rawBin],
+   [g(root, 'nms-loc-thin'), nmsBin]
+  ];
+  const fullCanvases = [
+   [g(root, 'nms-full-src'), gray],
+   [g(root, 'nms-full-mag'), magDisp],
+   [g(root, 'nms-full-raw'), rawBin],
+   [g(root, 'nms-full-thin'), nmsBin]
+  ];
+
+  function paintZoomTile(cv, arr, x0, y0) {
+   const ZW = 288, cell = ZW / WIN; // 24 * 12 = 288
+   cv.width = ZW; cv.height = ZW;
+   const ctx = cv.getContext('2d');
+   for (let dy = 0; dy < WIN; dy++) {
+    for (let dx = 0; dx < WIN; dx++) {
+     const v = C.byte(Math.round(arr[(y0 + dy) * w + (x0 + dx)]));
+     ctx.fillStyle = `rgb(${v},${v},${v})`;
+     ctx.fillRect(dx * cell, dy * cell, cell, cell);
+    }
+   }
+   ctx.strokeStyle = 'rgba(110, 128, 120, 0.28)';
+   ctx.lineWidth = 0.75;
+   for (let i = 0; i <= WIN; i++) {
+    const p = i * cell;
+    ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, ZW); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(ZW, p); ctx.stroke();
+   }
+  }
+
+  function paintFullWithBox(cv, arr, x0, y0) {
+   cv.width = w; cv.height = h;
+   const ctx = cv.getContext('2d');
+   const imd = ctx.createImageData(w, h), d = imd.data;
+   for (let i = 0; i < N; i++) {
+    const v = C.byte(Math.round(arr[i])), o = i * 4;
+    d[o] = v; d[o + 1] = v; d[o + 2] = v; d[o + 3] = 255;
+   }
+   ctx.putImageData(imd, 0, 0);
+   ctx.strokeStyle = '#0f172a';
+   ctx.lineWidth = 3.0;
+   ctx.strokeRect(x0 + 0.5, y0 + 0.5, WIN, WIN);
+   ctx.strokeStyle = '#fbbf24';
+   ctx.lineWidth = 1.8;
+   ctx.strokeRect(x0 + 0.5, y0 + 0.5, WIN, WIN);
+  }
+
+  function render() {
+   const half = Math.floor(WIN / 2);
+   const x0 = C.clamp(roiCx - half, 0, w - WIN);
+   const y0 = C.clamp(roiCy - half, 0, h - WIN);
+   roiCx = x0 + half;
+   roiCy = y0 + half;
+
+   for (const [cv, arr] of locCanvases) paintZoomTile(cv, arr, x0, y0);
+   for (const [cv, arr] of fullCanvases) paintFullWithBox(cv, arr, x0, y0);
+
+   let locRaw = 0, locNms = 0;
+   for (let dy = 0; dy < WIN; dy++) {
+    for (let dx = 0; dx < WIN; dx++) {
+     const idx = (y0 + dy) * w + (x0 + dx);
+     if (rawBin[idx]) locRaw++;
+     if (nmsBin[idx]) locNms++;
+    }
+   }
+   g(root, 'nms-info').textContent =
+    `当前 24×24 局部窗口中心 (${roiCx}, ${roiCy})：窗口内直接二值化边缘像素 ${locRaw} 个 → 加入 NMS 后细化为 ${locNms} 个单像素峰值` +
+    `（全图统计：直接二值化 ${rawTotal} 像素 → 加入 NMS 后 ${nmsTotal} 像素，在完全相同的平滑尺度与阈值下消除了多像素粗边缘带）。`;
+   root.dataset.ready = 'true';
+  }
+
+  for (const [cv] of fullCanvases) {
+   cv.style.cursor = 'crosshair';
+   cv.style.touchAction = 'none';
+   let dragging = false;
+   const pick = ev => {
+    const b = cv.getBoundingClientRect();
+    roiCx = Math.round((ev.clientX - b.left) * (w / b.width));
+    roiCy = Math.round((ev.clientY - b.top) * (h / b.height));
+    render();
+   };
+   cv.addEventListener('pointerdown', ev => {
+    dragging = true;
+    try { cv.setPointerCapture(ev.pointerId); } catch {}
+    pick(ev);
+   });
+   cv.addEventListener('pointermove', ev => { if (dragging) pick(ev); });
+   const stop = () => { dragging = false; };
+   cv.addEventListener('pointerup', stop);
+   cv.addEventListener('pointercancel', stop);
+  }
+
+  render();
  };
 
  /* =========================================================================
@@ -5214,34 +5602,42 @@ window.registerStructureRevisionLabs = function(A) {
  };
 
  /* =========================================================================
-    10-2.1 Otsu 局部灰度像素块阈值切分与类内/类间方差联动实验 (otsu-patch-variance-lab)
+    10-2.1A Otsu 局部三阈值标签切换实验：局部图、直方图切分线与组内/组间方差 (otsu-lena-local-lab)
     ========================================================================= */
- initializers['otsu-patch-variance-lab'] = async section => {
-  const PW = 12, PH = 6, N = PW * PH;
-  const ROI_X = 275, ROI_Y = 255; // Native 12x6 crop on 406x531 spine.png (moderate contrast, smooth single peak T*=153, C2=[10, 26])
-  const T_MIN = 126, T_MAX = 186;
+ initializers['otsu-lena-local-lab'] = async section => {
+  const S = 24, ROI_X = 108, ROI_Y = 146; // Lenna 512×512 帽檐明暗交界局部区域（左暗背景 ~78，右亮帽檐 ~165~210）
+  const CASES = [
+   { key: 'low', T: 78, label: '阈值偏低（T = 78）', note: '切分线落入左侧暗峰内部，将大片暗背景混入亮组 C₂，导致亮组方差 σ₂² 激增，组内方差很大、组间方差很小。' },
+   { key: 'mid', T: 125, label: '阈值适中（T = 125）', note: '切分线恰好落在暗背景与亮帽檐两簇之间的谷区，暗组与亮组内部各自紧凑（组内方差最小），且两组均值差距显著（组间方差最大）。' },
+   { key: 'high', T: 174, label: '阈值偏高（T = 174）', note: '切分线落入右侧亮峰内部，把大半亮帽檐像素划给暗组 C₁，导致暗组方差 σ₁² 激增，组内方差显著变大、组间方差明显变小。' }
+  ];
+  let curIdx = 1; // 默认展示“阈值适中（T = 125）”，方便向两侧切换对比
 
   const root = mount(section,
-   `<div class="controls" style="flex-wrap:wrap;gap:10px;align-items:flex-end">` +
-   range('opv-th', '拖拽候选阈值 T', T_MIN, T_MAX, 1, 138) +
-   `<button id="opv-best-btn" type="button" class="primary">跳至最优阈值 T*</button>` +
-   `<button id="opv-clear-trail" type="button">重置轨迹</button>` +
+   `<div class="controls" style="flex-wrap:wrap;gap:12px;align-items:center">` +
+   `<div class="control" style="min-width:auto">` +
+   `<span>候选切分点（点击标签切换）</span>` +
+   `<div class="tabs" style="margin:0;gap:0">` +
+   CASES.map((c, idx) => {
+    const rad = idx === 0 ? '4px 0 0 4px' : (idx === CASES.length - 1 ? '0 4px 4px 0' : '0');
+    const ml = idx === 0 ? '0' : '-1px';
+    return `<button type="button" data-oll-idx="${idx}" aria-pressed="${idx === curIdx}" style="border-radius:${rad};margin-left:${ml}">${c.label}</button>`;
+   }).join('') +
+   `</div></div></div>` +
+   `<div class="image-pair">` +
+   figure('oll-patch', '① Lenna 帽檐局部灰度图及两组切分情况', '上方展示局部原图（含全图取样位置），下方展示按当前阈值切分出的暗组 C₁（≤ T，蓝框）与亮组 C₂（> T，红框）及其组内统计量。') +
+   figure('oll-hist', '② 局部直方图（含切分线 T）与组内/组间方差', '直方图以阈值 T 为界分为暗组（蓝）与亮组（红），并标出两组均值 μ₁、μ₂ 与固定全局均值 μ_G，下方对比组内方差 σ²_W 与组间方差 σ²_B。') +
    `</div>` +
-   figure('opv-cv-split', '① 局部灰度矩阵（标有像素灰度值）及按阈值 T 切分出的高低两部分与统计量',
-    '上半部分左为脊柱 MRI 原图局部视野（青框为 12×6 取样窗口），右为标有灰度数值的 12×6 像素矩阵；下半部分按 T 切分为低灰度组 C₁ (≤ T，蓝框) 与高灰度组 C₂ (> T，红框，含大小两个分离连通分量) 并实时计算 P₁, μ₁, σ₁² 与 P₂, μ₂, σ₂²。') +
-   `<div style="margin-top:10px">` +
-   figure('opv-cv-chart', '② 类内方差 σ²_W(T) 与类间方差 σ²_B(T) 随候选阈值 T 变化的折线图',
-    '两条完整方差折线预先以浅灰虚线绘出；拖动阈值 T 可观察当前类内方差（蓝点，越小越好）与类间方差（红点，越大越好）如何此消彼长、在最优阈值 T* = 153 处分别取得谷底与峰值，且相加恒等于总方差 σ²_G。') +
-   `</div>` +
-   `<div class="result-strip" id="opv-info"></div>`
+   `<div class="result-strip" id="oll-info"></div>`
   );
 
-  const cvSplit = g(root, 'opv-cv-split'), cvChart = g(root, 'opv-cv-chart');
-  const loaded = await imageData('spine', 600); // Native 406x531 without downscaling
+  const cvPatch = g(root, 'oll-patch'), cvHist = g(root, 'oll-hist');
+  const loaded = await imageData('ch10-2-lenna', 600); // 保持 512×512 原始像素
+  const N = S * S;
   const patch = new Int32Array(N);
-  for (let r = 0; r < PH; r++) {
-   for (let c = 0; c < PW; c++) {
-    patch[r * PW + c] = Math.round(loaded.gray[(ROI_Y + r) * loaded.w + (ROI_X + c)]);
+  for (let r = 0; r < S; r++) {
+   for (let c = 0; c < S; c++) {
+    patch[r * S + c] = C.clamp(Math.round(loaded.gray[(ROI_Y + r) * loaded.w + (ROI_X + c)]), 0, 255);
    }
   }
 
@@ -5252,316 +5648,371 @@ window.registerStructureRevisionLabs = function(A) {
   for (let i = 0; i < N; i++) sumSqG += (patch[i] - muG) ** 2;
   const varG = sumSqG / N;
 
+  // 32-bin histogram (bin width 8: 0..7, ..., 248..255) for clean local bimodal profile
+  const NBINS = 32, BW = 8;
+  const bins = new Int32Array(NBINS);
+  let maxBin = 1;
+  for (let i = 0; i < N; i++) {
+   const b = Math.min(NBINS - 1, patch[i] >> 3);
+   bins[b]++;
+   if (bins[b] > maxBin) maxBin = bins[b];
+  }
+
   function statsAt(T) {
    let n1 = 0, s1 = 0, n2 = 0, s2 = 0;
    for (let i = 0; i < N; i++) {
     const v = patch[i];
-    if (v <= T) { n1++; s1 += v; }
-    else { n2++; s2 += v; }
+    if (v <= T) { n1++; s1 += v; } else { n2++; s2 += v; }
    }
    const P1 = n1 / N, P2 = n2 / N;
-   const mu1 = n1 > 0 ? s1 / n1 : 0;
-   const mu2 = n2 > 0 ? s2 / n2 : 0;
+   const mu1 = n1 > 0 ? s1 / n1 : 0, mu2 = n2 > 0 ? s2 / n2 : 0;
    let v1 = 0, v2 = 0;
    for (let i = 0; i < N; i++) {
     const v = patch[i];
-    if (v <= T) v1 += (v - mu1) ** 2;
-    else v2 += (v - mu2) ** 2;
+    if (v <= T) v1 += (v - mu1) ** 2; else v2 += (v - mu2) ** 2;
    }
-   const sig1Sq = n1 > 0 ? v1 / n1 : 0;
-   const sig2Sq = n2 > 0 ? v2 / n2 : 0;
+   const sig1Sq = n1 > 0 ? v1 / n1 : 0, sig2Sq = n2 > 0 ? v2 / n2 : 0;
    const sigmaW = P1 * sig1Sq + P2 * sig2Sq;
    const sigmaB = P1 * (mu1 - muG) ** 2 + P2 * (mu2 - muG) ** 2;
    return { T, n1, n2, P1, P2, mu1, mu2, sig1Sq, sig2Sq, sigmaW, sigmaB };
   }
+  const caseStats = CASES.map(c => ({ ...c, ...statsAt(c.T) }));
 
-  const curveStats = [];
-  let bestSb = -1, bestTs = [];
-  for (let t = T_MIN; t <= T_MAX; t++) {
-   const st = statsAt(t);
-   curveStats.push(st);
-   if (st.n1 > 0 && st.n2 > 0) {
-    if (st.sigmaB > bestSb + 1e-9) { bestSb = st.sigmaB; bestTs = [t]; }
-    else if (Math.abs(st.sigmaB - bestSb) <= 1e-9) { bestTs.push(t); }
-   }
-  }
-  const bestT = bestTs.length ? Math.round(bestTs.reduce((a, b) => a + b, 0) / bestTs.length) : 135;
-  const bestRangeTxt = bestTs.length > 1 ? `${bestTs[0]}～${bestTs[bestTs.length - 1]}（中点 ${bestT}）` : `${bestT}`;
-
-  const visited = new Uint8Array(T_MAX - T_MIN + 1);
-  let prevT = 138;
-  visited[138 - T_MIN] = 1;
-
-  function countComponents4(maskFn) {
-   const seen = new Uint8Array(N);
-   let comps = 0;
-   const sizes = [];
-   for (let r = 0; r < PH; r++) {
-    for (let c = 0; c < PW; c++) {
-     const idx = r * PW + c;
-     if (seen[idx] || !maskFn(patch[idx])) continue;
-     comps++;
-     let sz = 0;
-     const q = [idx];
-     seen[idx] = 1;
-     while (q.length) {
-      const cur = q.pop();
-      sz++;
-      const cr = Math.floor(cur / PW), cc = cur % PW;
-      for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-       const nr = cr + dr, nc = cc + dc;
-       if (nr < 0 || nr >= PH || nc < 0 || nc >= PW) continue;
-       const ni = nr * PW + nc;
-       if (!seen[ni] && maskFn(patch[ni])) { seen[ni] = 1; q.push(ni); }
-      }
-     }
-     sizes.push(sz);
-    }
-   }
-   sizes.sort((a, b) => a - b);
-   return { comps, sizes };
-  }
-
-  // Build cropped local overview thumbnail canvas around ROI_X, ROI_Y once
-  const CROP_S = 88;
-  const cropX0 = C.clamp(ROI_X - 38, 0, loaded.w - CROP_S);
-  const cropY0 = C.clamp(ROI_Y - 41, 0, loaded.h - CROP_S);
+  // Build context thumbnail & 24x24 patch offscreen canvases once
+  const CTX_S = 128, ctxX0 = C.clamp(ROI_X - 52, 0, loaded.w - CTX_S), ctxY0 = C.clamp(ROI_Y - 52, 0, loaded.h - CTX_S);
   const thumbCv = document.createElement('canvas');
-  thumbCv.width = CROP_S; thumbCv.height = CROP_S;
+  thumbCv.width = CTX_S; thumbCv.height = CTX_S;
   {
-   const tctx = thumbCv.getContext('2d');
-   const imd = tctx.createImageData(CROP_S, CROP_S);
-   for (let r = 0; r < CROP_S; r++) {
-    for (let c = 0; c < CROP_S; c++) {
-     const v = C.clamp(Math.round(loaded.gray[(cropY0 + r) * loaded.w + (cropX0 + c)]), 0, 255);
-     const p = (r * CROP_S + c) * 4;
+   const tctx = thumbCv.getContext('2d'), imd = tctx.createImageData(CTX_S, CTX_S);
+   for (let r = 0; r < CTX_S; r++) {
+    for (let c = 0; c < CTX_S; c++) {
+     const v = C.clamp(Math.round(loaded.gray[(ctxY0 + r) * loaded.w + (ctxX0 + c)]), 0, 255);
+     const p = (r * CTX_S + c) * 4;
      imd.data[p] = v; imd.data[p + 1] = v; imd.data[p + 2] = v; imd.data[p + 3] = 255;
     }
    }
    tctx.putImageData(imd, 0, 0);
   }
 
-  function drawSplitGrid(ctx, ox, oy, cw, ch, inGroupFn, outlineCol) {
-   // Draw 12x6 cells: in-group cells show actual grayscale + number; out-of-group cells show pale empty background
-   for (let r = 0; r < PH; r++) {
-    for (let c = 0; c < PW; c++) {
-     const v = patch[r * PW + c], x = ox + c * cw, y = oy + r * ch;
-     const ok = inGroupFn(v);
-     if (ok) {
-      ctx.fillStyle = `rgb(${v},${v},${v})`;
-      ctx.fillRect(x, y, cw, ch);
-      ctx.strokeStyle = 'rgba(120,136,130,0.45)';
-      ctx.lineWidth = 0.7;
-      ctx.strokeRect(x + 0.35, y + 0.35, cw - 0.7, ch - 0.7);
-      ctx.fillStyle = v < 146 ? '#f8fafc' : '#0f172a';
-      ctx.font = 'bold 9.5px Segoe UI, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(String(v), x + cw / 2, y + ch / 2 + 0.5);
-     } else {
-      ctx.fillStyle = '#f3f6f4';
-      ctx.fillRect(x, y, cw, ch);
-      ctx.strokeStyle = '#e3ebe6';
-      ctx.lineWidth = 0.6;
-      ctx.strokeRect(x + 0.3, y + 0.3, cw - 0.6, ch - 0.6);
-     }
+  function makeGroupCanvas(predFn) {
+   const cv = document.createElement('canvas');
+   cv.width = S; cv.height = S;
+   const c2 = cv.getContext('2d'), imd = c2.createImageData(S, S);
+   for (let i = 0; i < N; i++) {
+    const v = patch[i], p = i * 4;
+    if (predFn(v)) {
+     imd.data[p] = v; imd.data[p + 1] = v; imd.data[p + 2] = v; imd.data[p + 3] = 255;
+    } else {
+     imd.data[p] = 241; imd.data[p + 1] = 245; imd.data[p + 2] = 243; imd.data[p + 3] = 255;
     }
    }
-   // Trace crisp component boundary edges around all connected components in this class (PPT Slide 13 style!)
-   ctx.strokeStyle = outlineCol;
-   ctx.lineWidth = 2.2;
-   ctx.beginPath();
-   for (let r = 0; r < PH; r++) {
-    for (let c = 0; c < PW; c++) {
-     if (!inGroupFn(patch[r * PW + c])) continue;
-     const x0 = ox + c * cw, y0 = oy + r * ch, x1 = x0 + cw, y1 = y0 + ch;
-     if (r === 0 || !inGroupFn(patch[(r - 1) * PW + c])) { ctx.moveTo(x0, y0); ctx.lineTo(x1, y0); }
-     if (r === PH - 1 || !inGroupFn(patch[(r + 1) * PW + c])) { ctx.moveTo(x0, y1); ctx.lineTo(x1, y1); }
-     if (c === 0 || !inGroupFn(patch[r * PW + (c - 1)])) { ctx.moveTo(x0, y0); ctx.lineTo(x0, y1); }
-     if (c === PW - 1 || !inGroupFn(patch[r * PW + (c + 1)])) { ctx.moveTo(x1, y0); ctx.lineTo(x1, y1); }
-    }
-   }
-   ctx.stroke();
+   c2.putImageData(imd, 0, 0);
+   return cv;
   }
+  const rawPatchCv = makeGroupCanvas(() => true);
 
-  function drawSwatch(ctx, x, y, size, grayVal) {
-   const gInt = C.clamp(Math.round(grayVal), 0, 255);
-   ctx.fillStyle = `rgb(${gInt},${gInt},${gInt})`;
-   ctx.fillRect(x, y, size, size);
-   ctx.strokeStyle = '#334155';
-   ctx.lineWidth = 1.2;
-   ctx.strokeRect(x + 0.5, y + 0.5, size - 1, size - 1);
-  }
-
-  function drawSplitStage(st) {
-   const W = 760, H = 458;
-   cvSplit.width = W; cvSplit.height = H;
-   const ctx = cvSplit.getContext('2d');
+  function drawPatchPanel(st) {
+   const W = 420, H = 336;
+   cvPatch.width = W; cvPatch.height = H;
+   const ctx = cvPatch.getContext('2d');
    ctx.fillStyle = '#fbfcfa';
    ctx.fillRect(0, 0, W, H);
 
-   // --- TOP LEFT: Spine MRI neighborhood + cyan ROI box ---
-   const thX = 28, thY = 26, thS = 160;
+   // Top row: context thumbnail (left) -> zoomed 24x24 local image (right)
+   const tX = 36, tY = 26, tS = 116;
    ctx.fillStyle = '#1c3039';
-   ctx.font = 'bold 11.5px Segoe UI, Microsoft YaHei, sans-serif';
+   ctx.font = 'bold 11px Segoe UI, Microsoft YaHei, sans-serif';
    ctx.textAlign = 'center';
-   ctx.fillText('脊柱 MRI 局部与 12×6 取样框', thX + thS / 2, 16);
+   ctx.fillText('Lenna 帽檐附近视野', tX + tS / 2, 16);
+   ctx.imageSmoothingEnabled = true;
+   ctx.drawImage(thumbCv, tX, tY, tS, tS);
+   ctx.strokeStyle = '#647a72'; ctx.lineWidth = 1;
+   ctx.strokeRect(tX + 0.5, tY + 0.5, tS - 1, tS - 1);
+
+   const sc = tS / CTX_S;
+   const rx = tX + (ROI_X - ctxX0) * sc, ry = tY + (ROI_Y - ctxY0) * sc, rs = S * sc;
+   ctx.strokeStyle = '#06b6d4'; ctx.lineWidth = 2;
+   ctx.strokeRect(rx, ry, rs, rs);
+
+   const pX = 216, pY = 26, pS = 116;
+   ctx.fillStyle = '#1c3039';
+   ctx.fillText('局部图 f(x, y)（左暗右亮）', pX + pS / 2, 16);
    ctx.imageSmoothingEnabled = false;
-   ctx.drawImage(thumbCv, thX, thY, thS, thS);
-   ctx.strokeStyle = '#647a72';
-   ctx.lineWidth = 1.1;
-   ctx.strokeRect(thX + 0.5, thY + 0.5, thS - 1, thS - 1);
+   ctx.drawImage(rawPatchCv, pX, pY, pS, pS);
+   ctx.strokeStyle = '#0891b2'; ctx.lineWidth = 1.4;
+   ctx.strokeRect(pX + 0.5, pY + 0.5, pS - 1, pS - 1);
 
-   const sc = thS / CROP_S;
-   const rx = thX + (ROI_X - cropX0) * sc, ry = thY + (ROI_Y - cropY0) * sc;
-   const rw = PW * sc, rh = PH * sc;
-   ctx.strokeStyle = '#22d3ee';
-   ctx.lineWidth = 2.0;
-   ctx.strokeRect(rx, ry, rw, rh);
-
-   // Dashed zoom connector lines to top-right numbered pixel grid
-   const gX = 228, gY = 26, gCW = 42, gCH = 26.6;
    ctx.save();
-   ctx.strokeStyle = 'rgba(13, 148, 136, 0.45)';
-   ctx.lineWidth = 1.1;
+   ctx.strokeStyle = 'rgba(8, 145, 178, 0.45)';
    ctx.setLineDash([4, 3]);
    ctx.beginPath();
-   ctx.moveTo(rx + rw, ry); ctx.lineTo(gX, gY);
-   ctx.moveTo(rx + rw, ry + rh); ctx.lineTo(gX, gY + PH * gCH);
+   ctx.moveTo(rx + rs, ry); ctx.lineTo(pX, pY);
+   ctx.moveTo(rx + rs, ry + rs); ctx.lineTo(pX, pY + pS);
    ctx.stroke();
    ctx.restore();
 
-   // --- TOP RIGHT: 12x6 numbered grayscale pixel patch ---
-   ctx.fillStyle = '#1c3039';
-   ctx.font = 'bold 11.5px Segoe UI, Microsoft YaHei, sans-serif';
-   ctx.textAlign = 'center';
-   ctx.fillText('12×6 局部灰度图（每个格子标有像素真实灰度值 0～255）', gX + (PW * gCW) / 2, 16);
-
-   for (let r = 0; r < PH; r++) {
-    for (let c = 0; c < PW; c++) {
-     const v = patch[r * PW + c], x = gX + c * gCW, y = gY + r * gCH;
-     ctx.fillStyle = `rgb(${v},${v},${v})`;
-     ctx.fillRect(x, y, gCW, gCH);
-     ctx.strokeStyle = 'rgba(110, 128, 120, 0.55)';
-     ctx.lineWidth = 0.85;
-     ctx.strokeRect(x + 0.4, y + 0.4, gCW - 0.8, gCH - 0.8);
-     ctx.fillStyle = v < 146 ? '#f8fafc' : '#0f172a';
-     ctx.font = 'bold 11.5px Segoe UI, sans-serif';
-     ctx.textAlign = 'center';
-     ctx.textBaseline = 'middle';
-     ctx.fillText(String(v), x + gCW / 2, y + gCH / 2 + 0.5);
-    }
-   }
-
-   // --- MIDDLE DIVIDER ARROW: 阈值为 T ---
-   const midY = 207;
-   ctx.fillStyle = '#eef5f2';
-   ctx.strokeStyle = '#bdd0c8';
-   ctx.lineWidth = 1.2;
-   ctx.beginPath();
-   if (ctx.roundRect) ctx.roundRect(236, midY - 13, 288, 26, 13);
-   else ctx.rect(236, midY - 13, 288, 26);
-   ctx.fill(); ctx.stroke();
-   ctx.fillStyle = '#143832';
-   ctx.font = 'bold 12.5px Segoe UI, Microsoft YaHei, sans-serif';
-   ctx.textAlign = 'center';
-   ctx.textBaseline = 'middle';
-   ctx.fillText(`⬇  按候选阈值 T = ${st.T} 切分为高低两部分  ⬇`, 380, midY + 0.5);
-
-   // --- LOWER HALF: Split into Low Group C1 (<= T) and High Group C2 (> T) ---
-   const sCW = 20.5, sCH = 20.5; // 12*20.5 = 246, 6*20.5 = 123
-   const c1GridX = 128, c2GridX = 386, splitY = 252;
+   // Bottom row: split into Dark Group C1 (<= T) and Bright Group C2 (> T)
+   const gY = 176, gS = 104, c1X = 42, c2X = 236;
+   const c1Cv = makeGroupCanvas(v => v <= st.T);
+   const c2Cv = makeGroupCanvas(v => v > st.T);
 
    ctx.font = 'bold 11.5px Segoe UI, Microsoft YaHei, sans-serif';
-   ctx.fillStyle = '#1e40af';
-   ctx.textAlign = 'center';
-   ctx.fillText(`低灰度部分 C₁（f ≤ ${st.T}，共 ${st.n1} 像素）`, c1GridX + (PW * sCW) / 2, splitY - 11);
+   ctx.fillStyle = '#1d4ed8';
+   ctx.fillText(`暗组 C₁（f ≤ ${st.T}）`, c1X + gS / 2, gY - 8);
+   ctx.imageSmoothingEnabled = false;
+   ctx.drawImage(c1Cv, c1X, gY, gS, gS);
+   ctx.strokeStyle = '#2563eb'; ctx.lineWidth = 2;
+   ctx.strokeRect(c1X, gY, gS, gS);
 
-   const c2Comp = countComponents4(v => v > st.T);
-   ctx.fillStyle = '#991b1b';
-   const compNote = c2Comp.comps >= 2 ? `，含 ${c2Comp.sizes.join('+')} 像素共 ${c2Comp.comps} 个连通分量` : '';
-   ctx.fillText(`高灰度部分 C₂（f > ${st.T}，共 ${st.n2} 像素${compNote}）`, c2GridX + (PW * sCW) / 2, splitY - 11);
+   ctx.fillStyle = '#b91c1c';
+   ctx.fillText(`亮组 C₂（f > ${st.T}）`, c2X + gS / 2, gY - 8);
+   ctx.drawImage(c2Cv, c2X, gY, gS, gS);
+   ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 2;
+   ctx.strokeRect(c2X, gY, gS, gS);
 
-   drawSplitGrid(ctx, c1GridX, splitY, sCW, sCH, v => v <= st.T, '#2563eb');
-   drawSplitGrid(ctx, c2GridX, splitY, sCW, sCH, v => v > st.T, '#dc2626');
-
-   // Left statistics column for C1 (PPT Slide 13 style)
-   ctx.textAlign = 'left';
-   ctx.textBaseline = 'middle';
-   ctx.font = 'bold 12px Segoe UI, Microsoft YaHei, sans-serif';
+   // Stats under each split box
+   ctx.font = 'bold 11px Segoe UI, Microsoft YaHei, sans-serif';
    ctx.fillStyle = '#1e3a8a';
-   ctx.fillText(`P₁ = ${(st.P1 * 100).toFixed(1)}%`, 12, splitY + 22);
-   if (st.n1 > 0) {
-    ctx.fillStyle = '#0f172a';
-    ctx.fillText(`μ₁ = ${st.mu1.toFixed(1)}`, 12, splitY + 58);
-    drawSwatch(ctx, 97, splitY + 48, 20, st.mu1);
-    ctx.fillStyle = '#1d4ed8';
-    ctx.fillText(`σ₁² = ${st.sig1Sq.toFixed(1)}`, 12, splitY + 95);
-   } else {
-    ctx.fillStyle = '#64748b';
-    ctx.fillText('当前组为空', 12, splitY + 58);
+   ctx.fillText(`占比 P₁ = ${(st.P1 * 100).toFixed(1)}%，均值 μ₁ = ${st.mu1.toFixed(1)}`, c1X + gS / 2 + 12, gY + gS + 18);
+   ctx.fillStyle = st.sig1Sq > 500 ? '#dc2626' : '#1d4ed8';
+   ctx.fillText(`组内方差 σ₁² = ${st.sig1Sq.toFixed(1)}`, c1X + gS / 2 + 12, gY + gS + 36);
+
+   ctx.fillStyle = '#7f1d1d';
+   ctx.fillText(`占比 P₂ = ${(st.P2 * 100).toFixed(1)}%，均值 μ₂ = ${st.mu2.toFixed(1)}`, c2X + gS / 2 + 12, gY + gS + 18);
+   ctx.fillStyle = st.sig2Sq > 900 ? '#dc2626' : '#b91c1c';
+   ctx.fillText(`组内方差 σ₂² = ${st.sig2Sq.toFixed(1)}`, c2X + gS / 2 + 12, gY + gS + 36);
+  }
+
+  function drawHistPanel(st) {
+   const W = 420, H = 336;
+   cvHist.width = W; cvHist.height = H;
+   const ctx = cvHist.getContext('2d');
+   ctx.fillStyle = '#fbfcfa';
+   ctx.fillRect(0, 0, W, H);
+
+   const padL = 38, padR = 20, padT = 26, histH = 158;
+   const pw = W - padL - padR;
+   const xOf = gVal => padL + (C.clamp(gVal, 0, 255) / 255) * pw;
+
+   ctx.fillStyle = '#ffffff';
+   ctx.fillRect(padL, padT, pw, histH);
+   ctx.strokeStyle = '#d7e2dc'; ctx.lineWidth = 1;
+   ctx.strokeRect(padL + 0.5, padT + 0.5, pw - 1, histH - 1);
+
+   // Histogram bars colored by threshold split T
+   const barW = pw / NBINS;
+   for (let b = 0; b < NBINS; b++) {
+    const cnt = bins[b];
+    if (!cnt) continue;
+    const gLo = b * BW, gHi = gLo + BW - 1, gMid = gLo + 3.5;
+    const bh = (cnt / maxBin) * (histH - 18);
+    const bx = padL + b * barW + 0.8, by = padT + histH - bh;
+    if (gHi <= st.T) ctx.fillStyle = 'rgba(37, 99, 235, 0.78)';
+    else if (gLo > st.T) ctx.fillStyle = 'rgba(220, 38, 38, 0.78)';
+    else ctx.fillStyle = gMid <= st.T ? 'rgba(37, 99, 235, 0.78)' : 'rgba(220, 38, 38, 0.78)';
+    ctx.fillRect(bx, by, Math.max(1, barW - 1.6), bh);
    }
 
-   // Right statistics column for C2 (PPT Slide 13 style)
-   const rxStat = c2GridX + PW * sCW + 12; // 632+12 = 644
-   ctx.fillStyle = '#991b1b';
-   ctx.fillText(`P₂ = ${(st.P2 * 100).toFixed(1)}%`, rxStat + 26, splitY + 22);
-   if (st.n2 > 0) {
-    drawSwatch(ctx, rxStat, splitY + 48, 20, st.mu2);
-    ctx.fillStyle = '#0f172a';
-    ctx.fillText(`μ₂ = ${st.mu2.toFixed(1)}`, rxStat + 26, splitY + 58);
-    ctx.fillStyle = '#dc2626';
-    ctx.fillText(`σ₂² = ${st.sig2Sq.toFixed(1)}`, rxStat + 26, splitY + 95);
-   } else {
-    ctx.fillStyle = '#64748b';
-    ctx.fillText('当前组为空', rxStat + 10, splitY + 58);
+   // Mean dashed markers (mu1, muG, mu2)
+   function vLine(gv, col, dash, lw) {
+    const x = xOf(gv);
+    ctx.save();
+    ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.setLineDash(dash);
+    ctx.beginPath(); ctx.moveTo(x, padT + 2); ctx.lineTo(x, padT + histH); ctx.stroke();
+    ctx.restore();
+    return x;
    }
+   vLine(muG, '#64748b', [3, 3], 1.3);
+   if (st.n1 > 0) vLine(st.mu1, '#1d4ed8', [4, 2], 1.5);
+   if (st.n2 > 0) vLine(st.mu2, '#b91c1c', [4, 2], 1.5);
 
-   // Bottom summary brace & variance decomposition identity bar
-   const botY = 400;
-   ctx.strokeStyle = '#94a3b8';
-   ctx.lineWidth = 1.2;
-   ctx.beginPath();
-   ctx.moveTo(c1GridX, botY - 12);
-   ctx.lineTo(c1GridX, botY - 6);
-   ctx.lineTo(c2GridX + PW * sCW, botY - 6);
-   ctx.lineTo(c2GridX + PW * sCW, botY - 12);
-   ctx.stroke();
+   // Bold threshold cut line T
+   const xT = xOf(st.T);
+   ctx.strokeStyle = '#0f172a';
+   ctx.lineWidth = 2.4;
+   ctx.beginPath(); ctx.moveTo(xT, padT - 4); ctx.lineTo(xT, padT + histH + 2); ctx.stroke();
 
+   ctx.font = 'bold 11px Segoe UI, Microsoft YaHei, sans-serif';
+   ctx.textAlign = 'center';
+   ctx.fillStyle = '#0f172a';
+   ctx.fillText(`切分线 T = ${st.T}`, C.clamp(xT, padL + 42, padL + pw - 42), 15);
+
+   // Grayscale axis ticks
+   ctx.font = '10.5px Segoe UI, sans-serif';
+   ctx.fillStyle = '#475569';
+   for (const tk of [0, 50, 100, 150, 200, 255]) {
+    const tx = xOf(tk);
+    ctx.fillText(String(tk), tx, padT + histH + 13);
+   }
+   ctx.font = '10.5px Segoe UI, Microsoft YaHei, sans-serif';
+   ctx.fillText(`全局均值 μ_G = ${muG.toFixed(1)}（固定灰虚线）`, padL + pw / 2, padT + histH + 28);
+
+   // Lower card: calculated Within-group Variance vs Between-group Variance bars
+   const cY = 224, cH = 100;
    ctx.fillStyle = '#f4f8f6';
    ctx.strokeStyle = '#cbd9d2';
+   ctx.lineWidth = 1;
    ctx.beginPath();
-   if (ctx.roundRect) ctx.roundRect(18, botY + 2, W - 36, 44, 8);
-   else ctx.rect(18, botY + 2, W - 36, 44);
+   if (ctx.roundRect) ctx.roundRect(18, cY, W - 36, cH, 8);
+   else ctx.rect(18, cY, W - 36, cH);
    ctx.fill(); ctx.stroke();
 
-   drawSwatch(ctx, 32, botY + 14, 20, muG);
-   ctx.font = 'bold 12px Segoe UI, Microsoft YaHei, sans-serif';
-   ctx.fillStyle = '#1c3039';
-   ctx.fillText(`全块总均值 μ_G = ${muG.toFixed(2)}，总方差 σ²_G = ${varG.toFixed(2)}`, 60, botY + 24);
+   const barX = 166, barMaxW = 168;
+   ctx.textAlign = 'left';
+   ctx.font = 'bold 11.5px Segoe UI, Microsoft YaHei, sans-serif';
 
+   // Row 1: Within-group variance
+   ctx.fillStyle = '#1e3a8a';
+   ctx.fillText('组内方差 σ²_W（越小越好）', 28, cY + 26);
+   ctx.fillStyle = '#e2e8f0';
+   ctx.fillRect(barX, cY + 16, barMaxW, 13);
+   ctx.fillStyle = '#2563eb';
+   ctx.fillRect(barX, cY + 16, barMaxW * C.clamp(st.sigmaW / varG, 0, 1), 13);
    ctx.textAlign = 'right';
    ctx.fillStyle = '#1d4ed8';
-   const wTxt = `类内 σ²_W = ${st.sigmaW.toFixed(2)} ↓`;
-   const bTxt = `类间 σ²_B = ${st.sigmaB.toFixed(2)} ↑`;
+   ctx.fillText(st.sigmaW.toFixed(1), W - 26, cY + 26);
+
+   // Row 2: Between-group variance
+   ctx.textAlign = 'left';
+   ctx.fillStyle = '#991b1b';
+   ctx.fillText('组间方差 σ²_B（越大越好）', 28, cY + 56);
+   ctx.fillStyle = '#e2e8f0';
+   ctx.fillRect(barX, cY + 46, barMaxW, 13);
    ctx.fillStyle = '#dc2626';
-   ctx.fillText(bTxt, W - 30, botY + 24);
-   const bw = ctx.measureText(bTxt).width;
-   ctx.fillStyle = '#475569';
-   ctx.fillText('  +  ', W - 30 - bw, botY + 24);
-   const pw2 = ctx.measureText('  +  ').width;
-   ctx.fillStyle = '#1d4ed8';
-   ctx.fillText(wTxt, W - 30 - bw - pw2, botY + 24);
+   ctx.fillRect(barX, cY + 46, barMaxW * C.clamp(st.sigmaB / varG, 0, 1), 13);
+   ctx.textAlign = 'right';
+   ctx.fillStyle = '#b91c1c';
+   ctx.fillText(st.sigmaB.toFixed(1), W - 26, cY + 56);
+
+   // Row 3: Sum = total variance
+   ctx.textAlign = 'center';
+   ctx.font = '11px Segoe UI, Microsoft YaHei, sans-serif';
+   ctx.fillStyle = '#334155';
+   ctx.fillText(`σ²_W + σ²_B = ${st.sigmaW.toFixed(1)} + ${st.sigmaB.toFixed(1)} = ${varG.toFixed(1)}（局部总方差 σ²_G 恒定）`, W / 2, cY + 84);
+  }
+
+  function render() {
+   const st = caseStats[curIdx];
+   root.querySelectorAll('[data-oll-idx]').forEach((btn, idx) => {
+    btn.setAttribute('aria-pressed', idx === curIdx ? 'true' : 'false');
+   });
+   drawPatchPanel(st);
+   drawHistPanel(st);
+   g(root, 'oll-info').textContent =
+    `${st.label}｜暗组均值 μ₁ = ${st.mu1.toFixed(1)}（σ₁² = ${st.sig1Sq.toFixed(1)}），亮组均值 μ₂ = ${st.mu2.toFixed(1)}（σ₂² = ${st.sig2Sq.toFixed(1)}） → ` +
+    `组内方差 σ²_W = ${st.sigmaW.toFixed(1)}，组间方差 σ²_B = ${st.sigmaB.toFixed(1)}。${st.note}`;
+   root.dataset.ready = 'true';
+  }
+
+  root.querySelectorAll('[data-oll-idx]').forEach(btn => {
+   btn.addEventListener('click', () => {
+    curIdx = Number(btn.dataset.ollIdx) || 0;
+    render();
+   });
+  });
+
+  render();
+ };
+
+ /* =========================================================================
+    10-2.1B Otsu 全图阈值扫描与组内/组间方差关系实验 (otsu-patch-variance-lab)
+    ========================================================================= */
+ initializers['otsu-patch-variance-lab'] = async section => {
+  const root = mount(section,
+   `<div class="controls" style="flex-wrap:wrap;gap:10px;align-items:flex-end">` +
+   select('opv-src', '测试图像', [
+    ['ch10-2-lenna', 'Lenna 标准图像（默认）'],
+    ['ch10-2-wiki-otsu-house', 'Wikipedia Otsu 示例图（半木结构建筑）'],
+    ['C10-2-043-01', '课本聚合物囊泡显微图'],
+    ['ch10-2-fingerprint', '课本标准指纹图']
+   ], 'ch10-2-lenna') +
+   range('opv-th', '候选阈值 T', 1, 254, 1, 109) +
+   `<button id="opv-play-btn" type="button" class="primary">▶ 播放扫描</button>` +
+   `<button id="opv-best-btn" type="button">跳至最优阈值 T*</button>` +
+   `</div>` +
+   `<div class="image-pair">` +
+   figure('opv-orig', '① 输入灰度原图 f(x, y)') +
+   figure('opv-seg', '② 按当前阈值 T 的整体二值分割图（黑：f ≤ T，白：f > T）', ' ') +
+   `</div>` +
+   `<div style="margin-top:10px">` +
+   figure('opv-cv-chart', '③ 组内方差 σ²_W(T) 与组间方差 σ²_B(T) 随阈值 T 的变化曲线',
+    '蓝线为组内方差 σ²_W(T)（越小越好），红线为组间方差 σ²_B(T)（越大越好），上方水平虚线为恒定的全图总方差 σ²_G。可直接点击或拖动曲线图切换阈值 T。') +
+   `</div>` +
+   `<div class="result-strip" id="opv-info"></div>`
+  );
+
+  const cvOrig = g(root, 'opv-orig'), cvSeg = g(root, 'opv-seg'), cvChart = g(root, 'opv-cv-chart');
+  const playBtn = g(root, 'opv-play-btn'), thInput = g(root, 'opv-th');
+  const segCap = cvSeg.closest('figure')?.querySelector('figcaption');
+
+  let curKey = '', curIm = null, serial = 0;
+  let curveStats = [], muG = 0, varG = 1, bestT = 120, bestTs = [120], tStart = 1, tEnd = 254;
+  const visited = new Uint8Array(256);
+  let prevT = 109, timer = null;
+
+  function stopPlay() {
+   if (timer) { clearInterval(timer); timer = null; }
+   playBtn.textContent = '▶ 播放扫描';
+  }
+
+  function buildImageStats(im) {
+   const { w, h, gray } = im, N = w * h;
+   const u8 = new Uint8Array(N), hist = new Float64Array(256);
+   for (let i = 0; i < N; i++) {
+    const v = C.clamp(Math.round(gray[i]), 0, 255);
+    u8[i] = v;
+    hist[v]++;
+   }
+   im.u8 = u8;
+
+   let sumG = 0, sumSqG = 0, lo = 255, hi = 0;
+   for (let i = 0; i < 256; i++) {
+    if (hist[i] > 0) { if (i < lo) lo = i; if (i > hi) hi = i; }
+    const p = hist[i] / N;
+    sumG += i * p;
+    sumSqG += i * i * p;
+   }
+   muG = sumG;
+   varG = Math.max(1e-6, sumSqG - muG * muG);
+   tStart = C.clamp(lo, 1, 253);
+   tEnd = C.clamp(hi - 1, tStart + 1, 254);
+
+   curveStats = new Array(256);
+   let cN = 0, cS = 0, cSq = 0;
+   let bestSb = -1;
+   bestTs = [];
+   const totS = sumG * N, totSq = sumSqG * N;
+
+   for (let t = 0; t < 256; t++) {
+    const cnt = hist[t];
+    cN += cnt;
+    cS += t * cnt;
+    cSq += t * t * cnt;
+    const n1 = cN, n2 = N - cN;
+    const P1 = n1 / N, P2 = n2 / N;
+    const mu1 = n1 > 0 ? cS / n1 : 0;
+    const mu2 = n2 > 0 ? (totS - cS) / n2 : 0;
+    const sig1Sq = n1 > 0 ? Math.max(0, cSq / n1 - mu1 * mu1) : 0;
+    const sig2Sq = n2 > 0 ? Math.max(0, (totSq - cSq) / n2 - mu2 * mu2) : 0;
+    const sigmaW = P1 * sig1Sq + P2 * sig2Sq;
+    const sigmaB = P1 * (mu1 - muG) ** 2 + P2 * (mu2 - muG) ** 2;
+    curveStats[t] = { T: t, n1, n2, P1, P2, mu1, mu2, sig1Sq, sig2Sq, sigmaW, sigmaB };
+    if (t >= 1 && t <= 254 && n1 > 0 && n2 > 0) {
+     if (sigmaB > bestSb + 1e-9) { bestSb = sigmaB; bestTs = [t]; }
+     else if (Math.abs(sigmaB - bestSb) <= 1e-9) { bestTs.push(t); }
+    }
+   }
+   bestT = bestTs.length ? Math.round(bestTs.reduce((a, b) => a + b, 0) / bestTs.length) : 128;
   }
 
   function drawVarianceChart(st) {
-   const W = 760, H = 240;
+   const W = 760, H = 250;
    cvChart.width = W; cvChart.height = H;
    const ctx = cvChart.getContext('2d');
    ctx.fillStyle = '#fbfcfa';
    ctx.fillRect(0, 0, W, H);
 
-   const padL = 56, padR = 24, padT = 26, padB = 34;
+   const padL = 58, padR = 24, padT = 26, padB = 34;
    const pw = W - padL - padR, ph = H - padT - padB;
    ctx.fillStyle = '#ffffff';
    ctx.fillRect(padL, padT, pw, ph);
@@ -5569,30 +6020,30 @@ window.registerStructureRevisionLabs = function(A) {
    ctx.lineWidth = 1;
    ctx.strokeRect(padL + 0.5, padT + 0.5, pw - 1, ph - 1);
 
-   const yMax = varG * 1.12;
-   const xOf = t => padL + ((t - T_MIN) / (T_MAX - T_MIN)) * pw;
+   const yMax = varG * 1.13;
+   const xOf = t => padL + (C.clamp(t, 0, 255) / 255) * pw;
    const yOf = v => padT + ph - (C.clamp(v, 0, yMax) / yMax) * ph;
 
    // Horizontal constant total variance line sigma_G^2
    const yTot = yOf(varG);
    ctx.save();
-   ctx.strokeStyle = 'rgba(148, 163, 184, 0.50)';
-   ctx.lineWidth = 1.1;
-   ctx.setLineDash([2, 3]);
+   ctx.strokeStyle = 'rgba(100, 116, 139, 0.55)';
+   ctx.lineWidth = 1.2;
+   ctx.setLineDash([4, 3]);
    ctx.beginPath(); ctx.moveTo(padL, yTot); ctx.lineTo(padL + pw, yTot); ctx.stroke();
    ctx.restore();
-   ctx.fillStyle = '#64748b';
+   ctx.fillStyle = '#475569';
    ctx.font = '11px Segoe UI, Microsoft YaHei, sans-serif';
    ctx.textAlign = 'right';
    ctx.textBaseline = 'bottom';
-   ctx.fillText(`总方差 σ²_G = ${varG.toFixed(1)}（恒定和）`, padL + pw - 6, yTot - 3);
+   ctx.fillText(`全图总方差 σ²_G = ${varG.toFixed(1)}（σ²_W + σ²_B 恒等于此常数）`, padL + pw - 8, yTot - 3);
 
    // Axes ticks
    ctx.fillStyle = '#475952';
    ctx.font = '11px Segoe UI, sans-serif';
    ctx.textAlign = 'center';
    ctx.textBaseline = 'top';
-   for (let tk = T_MIN; tk <= T_MAX; tk += 15) {
+   for (const tk of [0, 50, 100, 150, 200, 255]) {
     const tx = xOf(tk);
     ctx.strokeStyle = '#9fb2aa';
     ctx.beginPath(); ctx.moveTo(tx, padT + ph); ctx.lineTo(tx, padT + ph + 4); ctx.stroke();
@@ -5604,40 +6055,32 @@ window.registerStructureRevisionLabs = function(A) {
     ctx.fillText(String(yv), padL - 6, yOf(yv));
    }
 
-   // 1. Pre-drawn subtle gray dashed full curves for sigma_W^2(T) and sigma_B^2(T)
-   function strokeFullDashed(getter) {
+   // 1. Pre-drawn subtle gray dashed full guide curves across valid non-empty range [tStart..tEnd]
+   function strokeGuide(getter) {
     ctx.save();
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.65)';
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+    ctx.lineWidth = 1.5;
     ctx.setLineDash([5, 4]);
     ctx.beginPath();
-    curveStats.forEach((item, idx) => {
-     const px = xOf(item.T), py = yOf(getter(item));
-     if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-    });
+    for (let t = tStart; t <= tEnd; t++) {
+     const px = xOf(t), py = yOf(getter(curveStats[t]));
+     if (t === tStart) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
     ctx.stroke();
     ctx.restore();
    }
-   strokeFullDashed(d => d.sigmaW);
-   strokeFullDashed(d => d.sigmaB);
+   strokeGuide(d => d.sigmaW);
+   strokeGuide(d => d.sigmaB);
 
-   // Subtle labels on the pre-drawn gray dashed curves
-   ctx.font = '11px Segoe UI, Microsoft YaHei, sans-serif';
-   ctx.textAlign = 'left';
-   ctx.fillStyle = 'rgba(37, 99, 235, 0.78)';
-   ctx.fillText('类内方差 σ²_W(T) 虚线轨迹', xOf(T_MIN + 2), yOf(curveStats[2].sigmaW) + 14);
-   ctx.fillStyle = 'rgba(220, 38, 38, 0.78)';
-   ctx.fillText('类间方差 σ²_B(T) 虚线轨迹', xOf(T_MIN + 2), yOf(curveStats[2].sigmaB) - 10);
-
-   // 2. Highlight segments already swept/visited by student dragging
+   // 2. Solid swept blue & red curves for visited thresholds
    function strokeVisited(getter, col) {
     ctx.strokeStyle = col;
-    ctx.lineWidth = 2.3;
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
     let pen = false;
-    for (let i = 0; i < curveStats.length; i++) {
-     if (visited[i]) {
-      const px = xOf(curveStats[i].T), py = yOf(getter(curveStats[i]));
+    for (let t = tStart; t <= tEnd; t++) {
+     if (visited[t]) {
+      const px = xOf(t), py = yOf(getter(curveStats[t]));
       if (!pen) { ctx.moveTo(px, py); pen = true; }
       else ctx.lineTo(px, py);
      } else {
@@ -5646,16 +6089,29 @@ window.registerStructureRevisionLabs = function(A) {
     }
     ctx.stroke();
    }
-   strokeVisited(d => d.sigmaW, 'rgba(37, 99, 235, 0.82)');
-   strokeVisited(d => d.sigmaB, 'rgba(220, 38, 38, 0.82)');
+   strokeVisited(d => d.sigmaW, '#2563eb');
+   strokeVisited(d => d.sigmaB, '#dc2626');
 
-   // 3. Current threshold vertical cursor & live dots on both curves
+   // Optimal T* subtle vertical marker
+   const xBest = xOf(bestT);
+   ctx.save();
+   ctx.strokeStyle = 'rgba(15, 118, 110, 0.45)';
+   ctx.lineWidth = 1.2;
+   ctx.setLineDash([3, 3]);
+   ctx.beginPath(); ctx.moveTo(xBest, padT); ctx.lineTo(xBest, padT + ph); ctx.stroke();
+   ctx.restore();
+   ctx.fillStyle = '#0f766e';
+   ctx.font = 'bold 10.5px Segoe UI, Microsoft YaHei, sans-serif';
+   ctx.textAlign = 'center';
+   ctx.textBaseline = 'bottom';
+   ctx.fillText(`T* = ${bestT}`, xBest, padT - 3);
+
+   // 3. Current threshold vertical cursor & live dots
    const cx = xOf(st.T), yW = yOf(st.sigmaW), yB = yOf(st.sigmaB);
-   ctx.strokeStyle = '#334155';
-   ctx.lineWidth = 1.5;
+   ctx.strokeStyle = '#1e293b';
+   ctx.lineWidth = 1.6;
    ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, padT + ph); ctx.stroke();
 
-   // Dots
    for (const [py, fillCol] of [[yW, '#2563eb'], [yB, '#dc2626']]) {
     ctx.fillStyle = '#ffffff';
     ctx.beginPath(); ctx.arc(cx, py, 5.5, 0, Math.PI * 2); ctx.fill();
@@ -5663,58 +6119,132 @@ window.registerStructureRevisionLabs = function(A) {
     ctx.beginPath(); ctx.arc(cx, py, 4.0, 0, Math.PI * 2); ctx.fill();
    }
 
-   // Live floating readout pills next to current cursor
-   const onRight = cx < padL + pw * 0.68;
+   const onRight = cx < padL + pw * 0.66;
    const lx = onRight ? cx + 9 : cx - 9;
    ctx.textAlign = onRight ? 'left' : 'right';
+   ctx.textBaseline = 'middle';
    ctx.font = 'bold 11.5px Segoe UI, Microsoft YaHei, sans-serif';
    const sep = Math.abs(yW - yB) < 18 ? 10 : 0;
    const wOff = yW <= yB ? -sep : sep;
    const bOff = yW <= yB ? sep : -sep;
    ctx.fillStyle = '#1d4ed8';
-   ctx.fillText(`σ²_W(${st.T}) = ${st.sigmaW.toFixed(1)}`, lx, C.clamp(yW + wOff, padT + 10, padT + ph - 10));
+   ctx.fillText(`组内 σ²_W(${st.T}) = ${st.sigmaW.toFixed(1)}`, lx, C.clamp(yW + wOff, padT + 12, padT + ph - 12));
    ctx.fillStyle = '#b91c1c';
-   ctx.fillText(`σ²_B(${st.T}) = ${st.sigmaB.toFixed(1)}`, lx, C.clamp(yB + bOff, padT + 10, padT + ph - 10));
+   ctx.fillText(`组间 σ²_B(${st.T}) = ${st.sigmaB.toFixed(1)}`, lx, C.clamp(yB + bOff, padT + 12, padT + ph - 12));
   }
 
-  function render() {
-   const T = num(root, 'opv-th');
+  function renderFrame() {
+   if (!curIm) return;
+   const T = C.clamp(Math.round(num(root, 'opv-th')), 1, 254);
    const lo = Math.min(prevT, T), hi = Math.max(prevT, T);
-   for (let t = lo; t <= hi; t++) visited[t - T_MIN] = 1;
+   for (let t = lo; t <= hi; t++) visited[t] = 1;
    prevT = T;
 
-   const st = curveStats[T - T_MIN];
-   drawSplitStage(st);
+   const { w, h, u8 } = curIm, N = w * h;
+   const bin = new Float64Array(N);
+   for (let i = 0; i < N; i++) bin[i] = u8[i] > T ? 255 : 0;
+   paint(cvSeg, bin, w, h);
+
+   const st = curveStats[T];
+   if (segCap) {
+    segCap.textContent = `T = ${T} ｜ 暗组 (≤ T) 占 ${(st.P1 * 100).toFixed(1)}%（μ₁ = ${st.mu1.toFixed(1)}），亮组 (> T) 占 ${(st.P2 * 100).toFixed(1)}%（μ₂ = ${st.mu2.toFixed(1)}）`;
+   }
    drawVarianceChart(st);
 
-   const eta = varG > 0 ? (st.sigmaB / varG) : 0;
+   const assetMeta = (window.BOOK_ASSETS && window.BOOK_ASSETS[curKey]) || {};
    const isOpt = bestTs.includes(T);
-   g(root, 'opv-info').textContent =
-    `候选阈值 T = ${T}${isOpt ? `（当前已达唯一最优阈值 T* = ${bestT}！）` : `（本块最优阈值 T* = ${bestRangeTxt}）`}｜` +
-    `低灰度组 C₁ (≤ ${T})：P₁ = ${(st.P1 * 100).toFixed(1)}%, μ₁ = ${st.mu1.toFixed(2)}, σ₁² = ${st.sig1Sq.toFixed(2)}；` +
-    `高灰度组 C₂ (> ${T})：P₂ = ${(st.P2 * 100).toFixed(1)}%, μ₂ = ${st.mu2.toFixed(2)}, σ₂² = ${st.sig2Sq.toFixed(2)}｜` +
-    `类内方差 σ²_W = ${st.sigmaW.toFixed(2)}，类间方差 σ²_B = ${st.sigmaB.toFixed(2)}（相加 = ${(st.sigmaW + st.sigmaB).toFixed(2)} ≡ σ²_G，可分离性 η = σ²_B / σ²_G = ${eta.toFixed(3)}）。`;
-   root.dataset.ready = 'true';
+   let html =
+    `候选阈值 T = ${T}${isOpt ? `（已达最优阈值 T* = ${bestT}，组内方差谷底与组间方差峰值精确重合！）` : `（本图最优阈值 T* = ${bestT}）`} ｜ ` +
+    `组内方差 σ²_W = ${st.sigmaW.toFixed(1)}，组间方差 σ²_B = ${st.sigmaB.toFixed(1)}，二者相加 = ${(st.sigmaW + st.sigmaB).toFixed(1)} ≡ 全图总方差 σ²_G。`;
+   if (assetMeta.sourceUrl) {
+    html += ` <span style="opacity:0.86">（测试图来源：<a href="${assetMeta.sourceUrl}" target="_blank" rel="noopener">${assetMeta.sourceName || 'Wikimedia Commons'}</a>）</span>`;
+   }
+   g(root, 'opv-info').innerHTML = html;
+   finish(root, bin);
   }
 
-  g(root, 'opv-best-btn').addEventListener('click', () => {
-   const inp = g(root, 'opv-th');
-   inp.value = String(bestTs[0]);
-   prevT = bestTs[0];
-   visited[bestTs[0] - T_MIN] = 1;
-   inp.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+  async function onSourceOrControlChange(ev) {
+   const srcKey = value(root, 'opv-src');
+   if (srcKey !== curKey || !curIm) {
+    stopPlay();
+    const run = ++serial;
+    const loaded = await imageData(srcKey, 360);
+    if (run !== serial) return;
+    curKey = srcKey;
+    curIm = loaded;
+    paint(cvOrig, loaded.gray, loaded.w, loaded.h);
+    buildImageStats(loaded);
+    visited.fill(0);
+    for (let t = tStart; t <= bestT; t++) visited[t] = 1;
+    thInput.value = String(bestT);
+    const valSpan = thInput.parentElement?.querySelector('output, .val');
+    if (valSpan) valSpan.textContent = String(bestT);
+    prevT = bestT;
+   } else if (ev && ev.target === thInput) {
+    stopPlay();
+   }
+   renderFrame();
+  }
 
-  g(root, 'opv-clear-trail').addEventListener('click', () => {
+  function setSliderT(newT) {
+   const clamped = C.clamp(Math.round(newT), 1, 254);
+   thInput.value = String(clamped);
+   thInput.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  playBtn.addEventListener('click', () => {
+   if (timer) { stopPlay(); return; }
    visited.fill(0);
-   const T = num(root, 'opv-th');
-   visited[T - T_MIN] = 1;
-   prevT = T;
-   render();
+   let curT = tStart;
+   visited[curT] = 1;
+   prevT = curT;
+   thInput.value = String(curT);
+   const outEl = thInput.parentElement?.querySelector('output');
+   if (outEl) outEl.textContent = String(curT);
+   renderFrame();
+
+   playBtn.textContent = '⏸ 暂停扫描';
+   timer = setInterval(() => {
+    curT += 3;
+    if (curT >= tEnd) {
+     curT = tEnd;
+     stopPlay();
+    }
+    thInput.value = String(curT);
+    const o2 = thInput.parentElement?.querySelector('output');
+    if (o2) o2.textContent = String(curT);
+    renderFrame();
+   }, 45);
   });
 
-  onControls(root, render);
-  render();
+  g(root, 'opv-best-btn').addEventListener('click', () => {
+   stopPlay();
+   setSliderT(bestT);
+  });
+
+  // Direct click/drag scrubbing on variance chart canvas
+  cvChart.style.cursor = 'ew-resize';
+  let chartDrag = false;
+  function scrubChart(e) {
+   const rect = cvChart.getBoundingClientRect();
+   const padL = 58, padR = 24, W = 760;
+   const xCanvas = ((e.clientX - rect.left) / Math.max(1, rect.width)) * W;
+   const frac = (xCanvas - padL) / (W - padL - padR);
+   stopPlay();
+   setSliderT(1 + frac * 253);
+  }
+  cvChart.addEventListener('pointerdown', e => {
+   chartDrag = true;
+   try { cvChart.setPointerCapture(e.pointerId); } catch {}
+   scrubChart(e);
+  });
+  cvChart.addEventListener('pointermove', e => { if (chartDrag) scrubChart(e); });
+  const endChartDrag = () => { chartDrag = false; };
+  cvChart.addEventListener('pointerup', endChartDrag);
+  cvChart.addEventListener('pointercancel', endChartDrag);
+
+  onControls(root, onSourceOrControlChange);
+  await onSourceOrControlChange();
  };
 };
 })();

@@ -2396,5 +2396,79 @@
     "height": 592,
     "bytes": 651099,
     "sha256": "aaaa92612fa2f81b2b6018e710bf5ccc455d420bbef101ac5b2cd237b599aa5d"
+  },
+  {
+    "id": "ch10-1-house-gradient-quad",
+    "kind": "image",
+    "file": "ch10-1-house-gradient-quad.png",
+    "mime": "image/png",
+    "format": "png",
+    "label": "四种离散梯度算子在屋顶与砖墙建筑图上的第一方向梯度幅值、第二方向梯度幅值与合成梯度模值 M 对比（暂不二值化）：水平/垂直简单差分、Roberts 交叉算子、Prewitt 算子与 Sobel 算子",
+    "width": 1708,
+    "height": 966,
+    "bytes": 1196048,
+    "sha256": "886896281649f0ca58c9add24c7fb1c7083ebceee53eb1594efffadce44bb5f2"
+  },
+  {
+    "id": "ch10-1-nms-wide-strip",
+    "kind": "image",
+    "file": "ch10-1-nms-wide-strip.png",
+    "mime": "image/png",
+    "format": "png",
+    "label": "局部边缘的宽响应条带、法线梯度场与峰值保留（红色箭头为保留的局部极大值，青色箭头为被抑制像素）：(a) 斜坡强边缘宽亮带内梯度方向基本一致；(b) 屋脊边缘两侧梯度方向相差 180° 共法线",
+    "width": 1343,
+    "height": 910,
+    "bytes": 260999,
+    "sha256": "27e9c26afcfe1b7e97090c3dfccb036b1ef9c668498a49adc5da7163bd897b58"
+  },
+  {
+    "id": "ch10-2-lenna",
+    "kind": "image",
+    "file": "ch10-2-lenna.png",
+    "mime": "image/png",
+    "format": "png",
+    "label": "课程课件第 10-2 章 Otsu 阈值分割标准灰度测试图（Lenna 512×512）",
+    "width": 512,
+    "height": 512,
+    "bytes": 155054,
+    "sha256": "d5f82d98f168cf2ac8ef353f94bc497d0a845145a3d38abdd1ba74db087a30e4"
+  },
+  {
+    "id": "ch10-2-wiki-otsu-house",
+    "kind": "image",
+    "file": "ch10-2-wiki-otsu-house.jpg",
+    "mime": "image/jpeg",
+    "format": "jpeg",
+    "label": "维基百科 Otsu's method（大津算法）条目经典示例原图：明亮天空下的欧洲半木结构建筑",
+    "width": 640,
+    "height": 480,
+    "bytes": 81718,
+    "sha256": "ca23dfdf4ac59a8259f94d83b2f5dabb60bf300b326a42eb5a9354abea224625",
+    "source_url": "https://commons.wikimedia.org/wiki/File:Image_processing_pre_otsus_algorithm.jpg",
+    "source_name": "Wikimedia Commons / freephotos.lu (CC BY 1.0)"
+  },
+  {
+    "id": "ch10-2-unbalanced-spot-otsu",
+    "kind": "image",
+    "file": "ch10-2-unbalanced-spot-otsu.png",
+    "mime": "image/png",
+    "format": "png",
+    "label": "利用高梯度边缘掩膜化解前景与背景极度不平衡（课本微小亮目标案例）：全图直接 Otsu 把大背景一分为二，取梯度前 0.3% 边缘邻域像素统计直方图恢复均衡双峰并准确检出目标",
+    "width": 1573,
+    "height": 944,
+    "bytes": 905898,
+    "sha256": "126bd78120bcd8ad448b60e574a7299d973ab049874e8b788dd5e21394ebf968"
+  },
+  {
+    "id": "ch10-2-unbalanced-yeast-otsu",
+    "kind": "image",
+    "file": "ch10-2-unbalanced-yeast-otsu.png",
+    "mime": "image/png",
+    "format": "png",
+    "label": "利用拉普拉斯高响应边缘掩膜提取酵母细胞内部微小亮斑（课本显微图像案例）：全图 Otsu 仅能切出整颗细胞轮廓，拉普拉斯掩膜内像素 Otsu 准确提取全部细胞内亮斑",
+    "width": 1575,
+    "height": 957,
+    "bytes": 209734,
+    "sha256": "6a7d627f405f626079204272b0f6426d1834b8c515d788e6ac397462094bce17"
   }
 ]
