@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 import shutil
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -274,10 +275,16 @@ def build_web_site(web_dir: Path, include_offline_download: bool = False) -> Pat
 
 
 def main():
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(errors='replace')
     parser = argparse.ArgumentParser(description='构建《数字图像处理》数字教材')
     parser.add_argument('--mode', choices=['web', 'single', 'pages'], default='single', help='构建模式')
     parser.add_argument('--out-dir', type=Path, default=ROOT / 'dist', help='输出根目录（默认 dist/）')
+    parser.add_argument('--banner', action='store_true', help='打印打包引导提示（供一键打包脚本调用）')
     args = parser.parse_args()
+
+    if args.banner and args.mode == 'single':
+        print('正在打包《数字图像处理》单文件完全离线版 HTML...', flush=True)
 
     if args.mode == 'single':
         out = build_single_html(args.out_dir / SINGLE_FILENAME)

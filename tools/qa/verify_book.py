@@ -119,6 +119,12 @@ def check_repo_safety():
         max_mb = 45.0 if rel.startswith('assets/images/') else 5.0
         if size_mb > max_mb:
             fail(f'发现超大单文件（{size_mb:.1f} MiB > {max_mb:.0f} MiB），请勿将打包后的 HTML 或超限大文件放入源码库：{rel}')
+        if path.suffix == '.cmd':
+            raw_cmd = path.read_bytes()
+            if any(b > 127 for b in raw_cmd):
+                fail(f'Windows 批处理脚本 {rel} 含有非 ASCII 字节（在中文 PowerShell / CP936 下易引发乱码），请将中文提示交由 Python 打印')
+            if b'\r\n' not in raw_cmd or b'\n' in raw_cmd.replace(b'\r\n', b''):
+                fail(f'Windows 批处理脚本 {rel} 必须使用 CRLF 换行符')
         if path.suffix in {'.js', '.html', '.md', '.json', '.py', '.yml'} and rel != 'tools/qa/verify_book.py':
             txt = path.read_text(encoding='utf-8', errors='ignore')
             for ctoken in FORBIDDEN_CONTENT_TOKENS:

@@ -5,6 +5,7 @@ import json
 import mimetypes
 import os
 import socket
+import sys
 import tempfile
 import threading
 import uuid
@@ -424,12 +425,19 @@ def pick_port(preferred: int) -> int:
 
 
 def main():
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(errors='replace')
     parser = argparse.ArgumentParser(description='启动《数字图像处理》本地免编译阅读与单用户批注服务')
     parser.add_argument('--notes', type=Path, default=ROOT / 'local-notes' / 'annotations.json', help='本地批注 JSON 文件路径')
     parser.add_argument('--port', type=int, default=8767, help='首选本地端口（若被占用自动顺延）')
     parser.add_argument('--strict-port', action='store_true', help='严格使用指定端口，不自动顺延')
     parser.add_argument('--open', action='store_true', help='启动后自动打开默认浏览器')
+    parser.add_argument('--banner', action='store_true', help='打印启动引导横幅（供一键启动脚本调用）')
     args = parser.parse_args()
+
+    if args.banner:
+        print('正在启动《数字图像处理》本地免编译阅读与批注服务...', flush=True)
+        print('批注将自动保存至 local-notes\\annotations.json（已被 Git 忽略，不会上传 GitHub）。\n', flush=True)
 
     port = args.port if args.strict_port else pick_port(args.port)
     server = make_server(args.notes, port)
