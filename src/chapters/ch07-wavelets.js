@@ -506,17 +506,4 @@ psnr_out = 10 * np.log10(255**2 / np.mean((img - clean)**2))
 print(f"去噪前 PSNR = {psnr_in:.2f} dB -> 2 级 db2 软阈值去噪后 PSNR = {psnr_out:.2f} dB")`
   }
 })}
-
-<h2 data-block-id="b-ch7-pyramid-heading">3. 高斯与拉普拉斯金字塔：多尺度无缝图像融合 *</h2>
-<p data-block-id="b-ch7-pyr-lead">在正交小波诞生之前，Burt 与 Adelson（1983）提出的<strong>高斯金字塔（Gaussian Pyramid）</strong>与<strong>拉普拉斯金字塔（Laplacian Pyramid）</strong>就已经把“先缩出粗概貌、再一层层存下细节差”的思想用活了——它不仅为第 11 章的多尺度特征点检测铺平了道路，还造就了计算机视觉史上最经典的<strong>“半个红苹果 + 半个黄橘子”无缝拼接</strong>实验！</p>
-<p data-block-id="b-ch7-pyr-explain">回顾第 3-1.5 节的渐变遮罩混合，为什么在原图上直接拿一条渐变带融合苹果和橘子总是顾此失彼？因为<strong>过渡带太窄时，红橙两大色块的底色落差太生硬，中间一眼看出接缝；可一旦把过渡带拉得很宽，两边果皮细小的毛孔和斑点又会在宽重叠区叠出模糊的双影！</strong>拉普拉斯金字塔的破局思路既朴素又漂亮——把底色大轮廓和表皮细纹理拆到不同层，各用各的过渡宽度：</p>
-<figure data-block-id="b-ch7-pyr-fig" class="reading-figure"><img data-asset="ch7-laplacian-pyramid-blend" alt="拉普拉斯金字塔各尺度带通层与苹果橘子多频段无缝融合对比"><figcaption>拉普拉斯金字塔多尺度融合（上排：各尺度融合细节差值层 $L_0\sim L_2$ 与顶层低频底色层 $G_3$；下排：直接硬拼接、单尺度窄带羽化与金字塔多尺度无缝融合对比；素材源自 Wikimedia Commons <a href="https://commons.wikimedia.org/wiki/File:Honeycrisp-Apple.jpg" target="_blank" rel="noopener">File:Honeycrisp-Apple.jpg (CC0)</a> 与 <a href="https://commons.wikimedia.org/wiki/File:Orange-fruit-2.jpg" target="_blank" rel="noopener">File:Orange-fruit-2.jpg (Public Domain)</a>）</figcaption></figure>
-<ol data-block-id="b-ch7-pyr-steps">
-  <li><strong>搭起高斯与拉普拉斯两座塔</strong>：对原图 $G_0$ 反复做“高斯平滑 + 隔行隔列缩小一半”，得到一串越来越小的缩略图 $G_0, G_1, \ldots, G_N$（高斯金字塔）；再把小一号的 $G_{k+1}$ 放大回本层尺寸，记下缩小前被抹掉的那层细节差值 $L_k = G_k - \operatorname{Expand}(G_{k+1})$（连同最小底色图 $G_N$ 就组成了拉普拉斯金字塔——从小到大一层层把 $L_k$ 加回去就能分毫不差地还原原图！）；</li>
-  <li><strong>粗层慢过渡融底色，细层快切换保纹理</strong>：把左右二值拼接掩膜 $M$ 也同步缩成一座高斯金字塔 $\{M_k\}$——在最顶层的小底色图 $G_N$ 上，多次模糊缩小后的掩膜相当于在全图拉开了<strong>极宽的柔和渐变带</strong>，红橙底色不知不觉融为一体；而在最底层的精细毛孔层 $L_0$ 上，掩膜保持<strong>极窄的利落交界</strong>，两边果皮纹理干脆衔接、绝不重影；</li>
-  <li><strong>自顶向下叠回成图</strong>：把各层按 $L_k^{\mathrm{blend}} = M_k L_k^{(A)} + (1-M_k) L_k^{(B)}$ 混合后逐级放大相加，一颗浑然天成的“苹橘”便出炉了（今天手机拍全景照片与夜景多帧融合，背后依然活跃着这套金字塔思想）。</li>
-</ol>
 `));
-
-
-// ==================== 第 8 章：图像压缩与数字水印 ====================

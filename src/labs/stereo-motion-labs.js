@@ -2715,5 +2715,610 @@ window.registerStereoMotionLabs = function(A) {
   onControls(root, render);
   render();
  };
+
+ // =========================================================================
+ // 10. 14.1 梯度域泊松无缝图像融合实时对比实验
+ // =========================================================================
+ initializers['poisson-cloning-lab'] = async section => {
+  const W = 280, H = 200;
+  const PW = 68, PH = 68, R = 27;
+  const CX = 34, CY = 34;
+
+  // 预生成具有明显冷暖明暗分区的目标场景 f*(x,y)（暖金晚霞 -> 深蓝夜空 -> 琥珀湖面倒影 + 远山剪影）
+  const dstRgb = new Float32Array(W * H * 3);
+  for (let y = 0; y < H; y++) {
+   const ny = y / (H - 1);
+   for (let x = 0; x < W; x++) {
+    const nx = x / (W - 1);
+    const idx = (y * W + x) * 3;
+    const ridgeY = 0.60 - 0.07 * Math.sin(nx * 7.2) - 0.04 * Math.cos(nx * 15.0);
+    if (ny < ridgeY) {
+     // 天空：左侧暖橙金色晚霞，右侧深靛蓝暮色
+     const tSky = ny / 0.60;
+     const sunGlow = Math.exp(-((nx - 0.24) ** 2 * 5.2 + (ny - 0.34) ** 2 * 10.0));
+     const r = (1 - nx) * (0.86 + 0.12 * tSky) + nx * (0.16 + 0.18 * tSky) + 0.22 * sunGlow;
+     const g0 = (1 - nx) * (0.50 + 0.14 * tSky) + nx * (0.20 + 0.16 * tSky) + 0.16 * sunGlow;
+     const b = (1 - nx) * (0.26 + 0.06 * tSky) + nx * (0.48 + 0.14 * tSky) + 0.05 * sunGlow;
+     dstRgb[idx] = C.clamp(r, 0, 1) * 255;
+     dstRgb[idx + 1] = C.clamp(g0, 0, 1) * 255;
+     dstRgb[idx + 2] = C.clamp(b, 0, 1) * 255;
+    } else if (ny < ridgeY + 0.045) {
+     // 远山深色剪影
+     dstRgb[idx] = 36; dstRgb[idx + 1] = 34; dstRgb[idx + 2] = 44;
+    } else {
+     // 下方湖面波纹倒影
+     const tLake = (ny - 0.64) / 0.36;
+     const ripple = 0.035 * Math.sin(y * 1.35 + x * 0.18);
+     const r = ((1 - nx) * 0.74 + nx * 0.18) * (0.92 - 0.25 * tLake) + ripple;
+     const g0 = ((1 - nx) * 0.44 + nx * 0.22) * (0.90 - 0.25 * tLake) + ripple;
+     const b = ((1 - nx) * 0.25 + nx * 0.44) * (0.92 - 0.20 * tLake) + ripple;
+     dstRgb[idx] = C.clamp(r, 0, 1) * 255;
+     dstRgb[idx + 1] = C.clamp(g0, 0, 1) * 255;
+     dstRgb[idx + 2] = C.clamp(b, 0, 1) * 255;
+    }
+   }
+  }
+
+  // 预生成冷银蓝色底上的高精细月球环形山纹理源贴片 g(x,y)
+  const srcRgb = new Float32Array(PW * PH * 3);
+  const mask = new Uint8Array(PW * PH);
+  const featherW = new Float32Array(PW * PH);
+  const craters = [
+   {x: 24, y: 24, r: 9.5, d: 36},
+   {x: 44, y: 28, r: 7.2, d: 32},
+   {x: 33, y: 44, r: 10.5, d: 40},
+   {x: 21, y: 42, r: 4.8, d: 24},
+   {x: 47, y: 45, r: 5.2, d: 26}
+  ];
+  for (let y = 0; y < PH; y++) {
+   for (let x = 0; x < PW; x++) {
+    const p = y * PW + x;
+    const dist = Math.hypot(x - CX, y - CY);
+    if (dist <= R) {
+     mask[p] = 1;
+     featherW[p] = C.clamp((R - dist) / 10.0, 0, 1);
+    }
+    // 基础微起伏与环形山立体凹凸阴影（左上受光、右下背光，产生鲜明梯度场）
+    let relief = 8 * Math.sin(x * 0.22) * Math.cos(y * 0.20) + 4 * Math.cos((x + y) * 0.45);
+    for (const cr of craters) {
+     const dx = x - cr.x, dy = y - cr.y;
+     const rd = Math.hypot(dx, dy);
+     if (rd < cr.r * 1.35) {
+      const rim = Math.exp(-((rd - cr.r * 0.85) ** 2) / 3.2);
+      const dirShade = (dx * 0.72 + dy * 0.68) / (cr.r + 1e-3);
+      const bowl = rd < cr.r * 0.82 ? -0.35 * (1 - (rd / (cr.r * 0.82)) ** 2) : 0;
+      relief += cr.d * (dirShade * rim + bowl);
+     }
+    }
+    srcRgb[p * 3] = C.clamp(158 + relief * 0.92, 12, 250);
+    srcRgb[p * 3 + 1] = C.clamp(184 + relief * 0.96, 15, 252);
+    srcRgb[p * 3 + 2] = C.clamp(224 + relief * 1.00, 25, 255);
+   }
+  }
+
+  // 预索引掩膜内部像素及其 4-邻域离散拉普拉斯 Δg，实现 2ms 级 SOR 实时泊松求解
+  const intX = [], intY = [];
+  const idxMap = new Int32Array(PW * PH).fill(-1);
+  for (let y = 1; y < PH - 1; y++) {
+   for (let x = 1; x < PW - 1; x++) {
+    const p = y * PW + x;
+    if (mask[p]) {
+     idxMap[p] = intX.length;
+     intX.push(x); intY.push(y);
+    }
+   }
+  }
+  const N = intX.length;
+  const nbIdx = new Int32Array(N * 4);
+  const lapSrc = new Float32Array(N * 3);
+  const DIRS = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+  for (let k = 0; k < N; k++) {
+   const x = intX[k], y = intY[k], p = y * PW + x;
+   for (let d = 0; d < 4; d++) {
+    const nx = x + DIRS[d][0], ny = y + DIRS[d][1];
+    const q = ny * PW + nx;
+    nbIdx[k * 4 + d] = idxMap[q];
+    lapSrc[k * 3] += srcRgb[p * 3] - srcRgb[q * 3];
+    lapSrc[k * 3 + 1] += srcRgb[p * 3 + 1] - srcRgb[q * 3 + 1];
+    lapSrc[k * 3 + 2] += srcRgb[p * 3 + 2] - srcRgb[q * 3 + 2];
+   }
+  }
+
+  let offX = 42, offY = 18; // 默认置于左上方暖金晚霞区（直接粘贴时冷蓝贴片与暖金天空对比极强烈）
+  let dragging = false;
+  const solBuf = new Float32Array(N * 3);
+  const rhsBuf = new Float32Array(N * 3);
+
+  const root = mount(section,
+   `<div class="controls" style="flex-wrap:wrap;gap:12px;align-items:flex-end">` +
+   select('pc-mode', '区域合成方法', [
+    ['direct', '① 直接像素硬粘贴（保留源贴图绝对 RGB，边界色差明显）'],
+    ['feather', '② 边界线性羽化过渡（边缘柔化但中心仍残留异色光晕）'],
+    ['poisson', '③ 泊松梯度域无缝融合（求解 Δf = ∇·v，锁定背景边界）']
+   ], 'direct') +
+   `</div>` +
+   `<div class="image-pair">` +
+   figure('pc-src', '① 冷色调源贴片 g 与引导梯度幅值 |∇g|', '左半为带冷蓝底色的环形山源贴片，右半为泊松方程真正提取并保留的内部明暗起伏梯度场。') +
+   figure('pc-dst', '② 目标场景合成结果（在图中拖动贴片位置）', '将贴片在左上暖金晚霞、右上深蓝夜空与下方湖面之间拖动，切换三种方法对比接缝变化。') +
+   `</div>` +
+   `<div class="result-strip" id="pc-info" aria-live="polite"></div>`
+  );
+
+  const srcCv = g(root, 'pc-src');
+  const dstCv = g(root, 'pc-dst');
+  srcCv.width = W; srcCv.height = H;
+  dstCv.width = W; dstCv.height = H;
+  dstCv.style.cursor = 'grab';
+
+  // 绘制左侧静态源贴片与梯度场对照面板
+  {
+   const sc = srcCv.getContext('2d');
+   sc.fillStyle = '#f8fafc';
+   sc.fillRect(0, 0, W, H);
+   const imgPatch = sc.createImageData(PW, PH);
+   const imgGrad = sc.createImageData(PW, PH);
+   for (let y = 0; y < PH; y++) {
+    for (let x = 0; x < PW; x++) {
+     const p = y * PW + x;
+     imgPatch.data[p * 4] = C.byte(srcRgb[p * 3]);
+     imgPatch.data[p * 4 + 1] = C.byte(srcRgb[p * 3 + 1]);
+     imgPatch.data[p * 4 + 2] = C.byte(srcRgb[p * 3 + 2]);
+     imgPatch.data[p * 4 + 3] = 255;
+
+     const xm = Math.max(0, x - 1), xp = Math.min(PW - 1, x + 1);
+     const ym = Math.max(0, y - 1), yp = Math.min(PH - 1, y + 1);
+     const gx = (srcRgb[(y * PW + xp) * 3] - srcRgb[(y * PW + xm) * 3]) * 0.5;
+     const gy = (srcRgb[(yp * PW + x) * 3] - srcRgb[(ym * PW + x) * 3]) * 0.5;
+     const gm = C.clamp(Math.hypot(gx, gy) * 9.5, 0, 255);
+     // Viridis-like perceptual ramp
+     const t = gm / 255;
+     imgGrad.data[p * 4] = C.byte(68 + 185 * (t ** 1.3));
+     imgGrad.data[p * 4 + 1] = C.byte(1 + 215 * t);
+     imgGrad.data[p * 4 + 2] = C.byte(84 + 120 * Math.sin(t * Math.PI * 0.85));
+     imgGrad.data[p * 4 + 3] = 255;
+    }
+   }
+   // 放大 1.5 倍绘制在左侧面板左右两侧
+   const tmp = document.createElement('canvas');
+   tmp.width = PW; tmp.height = PH;
+   const tc = tmp.getContext('2d');
+   tc.putImageData(imgPatch, 0, 0);
+   sc.drawImage(tmp, 22, 36, 102, 102);
+   tc.putImageData(imgGrad, 0, 0);
+   sc.drawImage(tmp, 156, 36, 102, 102);
+
+   sc.setLineDash([4, 3]);
+   sc.lineWidth = 1.8;
+   sc.strokeStyle = '#e11d48';
+   sc.beginPath(); sc.arc(22 + 51, 36 + 51, R * 1.5, 0, Math.PI * 2); sc.stroke();
+   sc.strokeStyle = '#facc15';
+   sc.beginPath(); sc.arc(156 + 51, 36 + 51, R * 1.5, 0, Math.PI * 2); sc.stroke();
+   sc.setLineDash([]);
+
+   sc.fillStyle = '#1e293b';
+   sc.font = 'bold 11px Segoe UI, Microsoft YaHei, sans-serif';
+   sc.textAlign = 'center';
+   sc.fillText('源贴片 g(x, y)', 73, 158);
+   sc.fillText('引导梯度幅值 |∇g|', 207, 158);
+   sc.fillStyle = '#64748b';
+   sc.font = '10px Segoe UI, Microsoft YaHei, sans-serif';
+   sc.fillText('冷银蓝底色 + 环形山凹凸', 73, 175);
+   sc.fillText('平坦区接近 0，仅环形山边缘显著', 207, 175);
+  }
+
+  function render() {
+   const mode = value(root, 'pc-mode');
+   const dc = dstCv.getContext('2d');
+   const outImg = dc.createImageData(W, H);
+   for (let i = 0, tot = W * H; i < tot; i++) {
+    outImg.data[i * 4] = C.byte(dstRgb[i * 3]);
+    outImg.data[i * 4 + 1] = C.byte(dstRgb[i * 3 + 1]);
+    outImg.data[i * 4 + 2] = C.byte(dstRgb[i * 3 + 2]);
+    outImg.data[i * 4 + 3] = 255;
+   }
+
+   let seamJump = 0, seamCnt = 0;
+
+   if (mode === 'direct' || mode === 'feather') {
+    for (let k = 0; k < N; k++) {
+     const x = intX[k], y = intY[k], p = y * PW + x;
+     const tx = offX + x, ty = offY + y;
+     const dIdx = (ty * W + tx) * 3;
+     const alpha = mode === 'direct' ? 1.0 : featherW[p];
+     for (let c = 0; c < 3; c++) {
+      const val = alpha * srcRgb[p * 3 + c] + (1 - alpha) * dstRgb[dIdx + c];
+      outImg.data[(ty * W + tx) * 4 + c] = C.byte(val);
+     }
+    }
+   } else {
+    // 组装边界狄利克雷条件并用超松弛迭代（SOR, ω = 1.76）实时求解 4*f_p - sum f_q = b_p
+    for (let k = 0; k < N; k++) {
+     const x = intX[k], y = intY[k];
+     const tx = offX + x, ty = offY + y;
+     const baseD = (ty * W + tx) * 3;
+     // 以目标背景加上源局部零均值起伏作为热启动初值，加速收敛
+     solBuf[k * 3] = dstRgb[baseD];
+     solBuf[k * 3 + 1] = dstRgb[baseD + 1];
+     solBuf[k * 3 + 2] = dstRgb[baseD + 2];
+     rhsBuf[k * 3] = lapSrc[k * 3];
+     rhsBuf[k * 3 + 1] = lapSrc[k * 3 + 1];
+     rhsBuf[k * 3 + 2] = lapSrc[k * 3 + 2];
+     for (let d = 0; d < 4; d++) {
+      if (nbIdx[k * 4 + d] < 0) {
+       const bIdx = ((ty + DIRS[d][1]) * W + (tx + DIRS[d][0])) * 3;
+       rhsBuf[k * 3] += dstRgb[bIdx];
+       rhsBuf[k * 3 + 1] += dstRgb[bIdx + 1];
+       rhsBuf[k * 3 + 2] += dstRgb[bIdx + 2];
+      }
+     }
+    }
+    const omega = 1.76;
+    for (let iter = 0; iter < 160; iter++) {
+     for (let k = 0; k < N; k++) {
+      const n0 = nbIdx[k * 4], n1 = nbIdx[k * 4 + 1], n2 = nbIdx[k * 4 + 2], n3 = nbIdx[k * 4 + 3];
+      let sr = rhsBuf[k * 3], sg = rhsBuf[k * 3 + 1], sb = rhsBuf[k * 3 + 2];
+      if (n0 >= 0) { sr += solBuf[n0 * 3]; sg += solBuf[n0 * 3 + 1]; sb += solBuf[n0 * 3 + 2]; }
+      if (n1 >= 0) { sr += solBuf[n1 * 3]; sg += solBuf[n1 * 3 + 1]; sb += solBuf[n1 * 3 + 2]; }
+      if (n2 >= 0) { sr += solBuf[n2 * 3]; sg += solBuf[n2 * 3 + 1]; sb += solBuf[n2 * 3 + 2]; }
+      if (n3 >= 0) { sr += solBuf[n3 * 3]; sg += solBuf[n3 * 3 + 1]; sb += solBuf[n3 * 3 + 2]; }
+      solBuf[k * 3] += omega * (0.25 * sr - solBuf[k * 3]);
+      solBuf[k * 3 + 1] += omega * (0.25 * sg - solBuf[k * 3 + 1]);
+      solBuf[k * 3 + 2] += omega * (0.25 * sb - solBuf[k * 3 + 2]);
+     }
+    }
+    for (let k = 0; k < N; k++) {
+     const tx = offX + intX[k], ty = offY + intY[k];
+     const o4 = (ty * W + tx) * 4;
+     outImg.data[o4] = C.byte(solBuf[k * 3]);
+     outImg.data[o4 + 1] = C.byte(solBuf[k * 3 + 1]);
+     outImg.data[o4 + 2] = C.byte(solBuf[k * 3 + 2]);
+    }
+   }
+
+   // 统计边界 ∂Ω 内外相邻像素的平均 RGB 跳变幅值
+   for (let k = 0; k < N; k++) {
+    const tx = offX + intX[k], ty = offY + intY[k];
+    const o4 = (ty * W + tx) * 4;
+    for (let d = 0; d < 4; d++) {
+     if (nbIdx[k * 4 + d] < 0) {
+      const b4 = ((ty + DIRS[d][1]) * W + (tx + DIRS[d][0])) * 4;
+      const diff = Math.hypot(
+       outImg.data[o4] - outImg.data[b4],
+       outImg.data[o4 + 1] - outImg.data[b4 + 1],
+       outImg.data[o4 + 2] - outImg.data[b4 + 2]
+      );
+      seamJump += diff;
+      seamCnt++;
+     }
+    }
+   }
+   const avgSeam = seamJump / Math.max(1, seamCnt);
+
+   dc.putImageData(outImg, 0, 0);
+   // 仅在鼠标拖拽时画极淡的定位辅助虚线框，松手后完全展示纯净融合图像（仅标小十字拖柄提示）
+   if (dragging) {
+    dc.strokeStyle = 'rgba(255,255,255,0.65)';
+    dc.lineWidth = 1.2;
+    dc.setLineDash([3, 3]);
+    dc.beginPath(); dc.arc(offX + CX, offY + CY, R + 1, 0, Math.PI * 2); dc.stroke();
+    dc.setLineDash([]);
+   }
+
+   const modeDesc = mode === 'direct'
+    ? '直接拷贝源贴图绝对 RGB 值，冷蓝圆盘与目标背景在边界 ∂Ω 处产生剧烈色差阶跃'
+    : (mode === 'feather'
+     ? '边界 10 px 线性混合虽削弱了硬边，但贴片中心仍残留与周围色调脱节的冷蓝团块'
+     : '求解离散泊松方程 4f_p − ∑f_q = ∑(g_p − g_q)，边界严格衔接背景且内部环形山起伏完整保留');
+   g(root, 'pc-info').textContent =
+    `贴片中心坐标 (${offX + CX}, ${offY + CY}) ｜ 边界 ∂Ω 内外平均色彩跳变 ΔRGB = ${fmt(avgSeam, 1)}：${modeDesc}。`;
+   root.dataset.ready = 'true';
+  }
+
+  function movePatch(ev) {
+   const [mx, my] = canvasCoord(dstCv, ev);
+   offX = Math.round(C.clamp(mx - CX, 4, W - PW - 4));
+   offY = Math.round(C.clamp(my - CY, 4, H - PH - 4));
+   render();
+  }
+
+  dstCv.addEventListener('pointerdown', ev => {
+   dragging = true;
+   dstCv.style.cursor = 'grabbing';
+   dstCv.setPointerCapture(ev.pointerId);
+   movePatch(ev);
+  });
+  dstCv.addEventListener('pointermove', ev => {
+   if (!dragging) return;
+   movePatch(ev);
+  });
+  const endDrag = () => {
+   if (!dragging) return;
+   dragging = false;
+   dstCv.style.cursor = 'grab';
+   render();
+  };
+  dstCv.addEventListener('pointerup', endDrag);
+  dstCv.addEventListener('pointercancel', endDrag);
+
+  onControls(root, render);
+  render();
+ };
+
+ // =========================================================================
+ // 11. 14.1 三维曲面三角网格近似、重心坐标插值与 Z-Buffer 消隐实验
+ // =========================================================================
+ initializers['triangle-raster-lab'] = async section => {
+  const W = 320, H = 240;
+  const GX = 20, GY = 15, CELL = 14;
+  const PAD_X = Math.floor((W - GX * CELL) / 2);
+  const PAD_Y = 20;
+
+  let az = -0.72, el = 0.48;
+  let dragging3D = false, sx = 0, sy = 0, saz = 0, sel = 0;
+  let hoverCol = 9, hoverRow = 7;
+
+  const root = mount(section,
+   `<div class="controls" style="flex-wrap:wrap;gap:12px;align-items:flex-end">` +
+   range('tr-n', '左图：三角网格细分密度 N', 3, 16, 1, 5) +
+   range('tr-z1', '右图：青色三角面右顶点深度 Z₁', 2.0, 8.0, 0.2, 6.8) +
+   `</div>` +
+   `<div class="image-pair">` +
+   figure('tr-mesh', '① 三维曲面的平面三角形网格（Triangle Mesh）逼近', '每个子方格剖分为 2 个严格共面的平面三角形；增大 N 观察多面体折面如何收敛至光滑高斯曲面。') +
+   figure('tr-zbuf', '② 屏幕栅格光栅化、重心插值与 Z-Buffer 穿插消隐', '橙色三角面位于深度 Z=5.0；调节青色面右端深度 Z₁ 观察两面相互穿插消隐，移动鼠标读取像素 (α,β,γ) 与 Z_buf。') +
+   `</div>` +
+   `<div class="result-strip" id="tr-info" aria-live="polite"></div>`
+  );
+
+  const meshCv = g(root, 'tr-mesh');
+  const zbufCv = g(root, 'tr-zbuf');
+  meshCv.width = W; meshCv.height = H;
+  zbufCv.width = W; zbufCv.height = H;
+  meshCv.style.cursor = 'grab';
+  zbufCv.style.cursor = 'crosshair';
+
+  function trueSurfZ(x, y) {
+   return 1.05 * Math.exp(-1.35 * (x * x + y * y));
+  }
+
+  function proj3D(x, y, z) {
+   const ca = Math.cos(az), sa = Math.sin(az);
+   const ce = Math.cos(el), se = Math.sin(el);
+   const xr = x * ca - y * sa;
+   const yr = x * sa + y * ca;
+   const sx2 = W * 0.5 + xr * 86;
+   const sy2 = H * 0.68 - ((z - 0.35) * ce - yr * se) * 92;
+   const depth = yr * ce + (z - 0.35) * se;
+   return [sx2, sy2, depth];
+  }
+
+  function render() {
+   const N = Math.round(num(root, 'tr-n'));
+   const z1Right = num(root, 'tr-z1');
+
+   // ---------------- 1. 绘制左侧三维曲面三角网格近似 ----------------
+   const mc = meshCv.getContext('2d');
+   mc.fillStyle = '#fbfcfa';
+   mc.fillRect(0, 0, W, H);
+
+   // 构造 N×N 网格顶点 -> 2*N^2 个平面三角形，并统计中心点最大几何逼近误差
+   const verts = [];
+   for (let j = 0; j <= N; j++) {
+    const y = -1 + (2 * j) / N;
+    const row = [];
+    for (let i = 0; i <= N; i++) {
+     const x = -1 + (2 * i) / N;
+     const z = trueSurfZ(x, y);
+     row.push({x, y, z, p: proj3D(x, y, z)});
+    }
+    verts.push(row);
+   }
+
+   const tris = [];
+   let maxApproxErr = 0;
+   const light = [0.45, -0.52, 0.72];
+   for (let j = 0; j < N; j++) {
+    for (let i = 0; i < N; i++) {
+     const v00 = verts[j][i], v10 = verts[j][i + 1];
+     const v01 = verts[j + 1][i], v11 = verts[j + 1][i + 1];
+     for (const [A0, B0, C0] of [[v00, v10, v11], [v00, v11, v01]]) {
+      const ux = B0.x - A0.x, uy = B0.y - A0.y, uz = B0.z - A0.z;
+      const vx = C0.x - A0.x, vy = C0.y - A0.y, vz = C0.z - A0.z;
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const nl = Math.hypot(nx, ny, nz) + 1e-9;
+      nx /= nl; ny /= nl; nz /= nl;
+      if (nz < 0) { nx = -nx; ny = -ny; nz = -nz; }
+      const ndotl = C.clamp(nx * light[0] + ny * light[1] + nz * light[2], 0.15, 1.0);
+      const cx = (A0.x + B0.x + C0.x) / 3, cy = (A0.y + B0.y + C0.y) / 3, cz = (A0.z + B0.z + C0.z) / 3;
+      maxApproxErr = Math.max(maxApproxErr, Math.abs(trueSurfZ(cx, cy) - cz));
+      const dAvg = (A0.p[2] + B0.p[2] + C0.p[2]) / 3;
+      tris.push({A0, B0, C0, ndotl, cz, dAvg});
+     }
+    }
+   }
+   tris.sort((a, b) => a.dAvg - b.dAvg);
+
+   // 先画真曲面浅灰精细参考底网
+   mc.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+   mc.lineWidth = 0.8;
+   for (let k = -4; k <= 4; k += 2) {
+    const cVal = k / 4;
+    mc.beginPath();
+    for (let s = 0; s <= 40; s++) {
+     const t = -1 + (2 * s) / 40;
+     const [px, py] = proj3D(t, cVal, trueSurfZ(t, cVal));
+     if (s === 0) mc.moveTo(px, py); else mc.lineTo(px, py);
+    }
+    mc.stroke();
+   }
+
+   for (const tr of tris) {
+    const hRatio = C.clamp(tr.cz / 1.05, 0, 1);
+    const r = Math.round((36 + 120 * hRatio) * (0.42 + 0.65 * tr.ndotl));
+    const gCol = Math.round((125 + 95 * hRatio) * (0.42 + 0.65 * tr.ndotl));
+    const b = Math.round((155 + 50 * (1 - hRatio)) * (0.42 + 0.65 * tr.ndotl));
+    mc.fillStyle = `rgb(${C.byte(r)},${C.byte(gCol)},${C.byte(b)})`;
+    mc.strokeStyle = N <= 10 ? 'rgba(15,23,42,0.72)' : 'rgba(15,23,42,0.38)';
+    mc.lineWidth = N <= 8 ? 1.1 : 0.6;
+    mc.beginPath();
+    mc.moveTo(tr.A0.p[0], tr.A0.p[1]);
+    mc.lineTo(tr.B0.p[0], tr.B0.p[1]);
+    mc.lineTo(tr.C0.p[0], tr.C0.p[1]);
+    mc.closePath();
+    mc.fill();
+    mc.stroke();
+   }
+
+   mc.fillStyle = '#1e293b';
+   mc.font = 'bold 10.5px Segoe UI, Microsoft YaHei, sans-serif';
+   mc.fillText(`三角面总数：2 × ${N}² = ${2 * N * N} 个 ｜ 最大曲面逼近误差 Δz = ${fmt(maxApproxErr, 4)}`, 12, 18);
+
+   // ---------------- 2. 绘制右侧屏幕像素栅格重心插值与 Z-Buffer ----------------
+   const zc = zbufCv.getContext('2d');
+   zc.fillStyle = '#fbfcfa';
+   zc.fillRect(0, 0, W, H);
+
+   // 两个在二维屏幕栅格 (20×15) 上的三角形：
+   // 三角形 A（青蓝三原色插值斜穿面）：V0(2.1, 3.2, Z=2.6), V1(18.1, 4.1, Z=z1Right), V2(9.2, 13.4, Z=3.4)
+   // 三角形 B（暖橙背景基准面，恒位于深度 Z=5.0）：U0(4.2, 12.6, Z=5.0), U1(16.8, 11.8, Z=5.0), U2(11.6, 1.8, Z=5.0)
+   const triA = {
+    name: '青彩三角面 A',
+    v: [[2.1, 3.2], [18.1, 4.1], [9.2, 13.4]],
+    z: [2.6, z1Right, 3.4],
+    col: [[32, 196, 178], [59, 130, 246], [16, 145, 118]]
+   };
+   const triB = {
+    name: '橙色三角面 B',
+    v: [[4.2, 12.6], [16.8, 11.8], [11.6, 1.8]],
+    z: [5.0, 5.0, 5.0],
+    col: [[234, 118, 45], [245, 158, 66], [194, 82, 28]]
+   };
+
+   function barycentric(v, px, py) {
+    const [A0, B0, C0] = v;
+    const den = (B0[1] - C0[1]) * (A0[0] - C0[0]) + (C0[0] - B0[0]) * (A0[1] - C0[1]);
+    const w0 = ((B0[1] - C0[1]) * (px - C0[0]) + (C0[0] - B0[0]) * (py - C0[1])) / den;
+    const w1 = ((C0[1] - A0[1]) * (px - C0[0]) + (A0[0] - C0[0]) * (py - C0[1])) / den;
+    const w2 = 1 - w0 - w1;
+    return [w0, w1, w2];
+   }
+
+   let hoverReport = `悬停像素 (${hoverCol}, ${hoverRow})：位于两三角形外部（Z_buf = +∞，保留背景色）`;
+
+   for (let r = 0; r < GY; r++) {
+    for (let c = 0; c < GX; c++) {
+     const px = c + 0.5, py = r + 0.5;
+     let zBuf = Infinity;
+     let rgb = [243, 246, 249];
+     let winInfo = null;
+
+     for (const tr of [triB, triA]) {
+      const [a, b, g2] = barycentric(tr.v, px, py);
+      if (a >= -1e-6 && b >= -1e-6 && g2 >= -1e-6) {
+       // 透视精确逆深度插值 1/Z = a/Z0 + b/Z1 + g/Z2
+       const invZ = a / tr.z[0] + b / tr.z[1] + g2 / tr.z[2];
+       const zVal = 1 / invZ;
+       if (zVal < zBuf) {
+        zBuf = zVal;
+        rgb = [
+         Math.round(a * tr.col[0][0] + b * tr.col[1][0] + g2 * tr.col[2][0]),
+         Math.round(a * tr.col[0][1] + b * tr.col[1][1] + g2 * tr.col[2][1]),
+         Math.round(a * tr.col[0][2] + b * tr.col[1][2] + g2 * tr.col[2][2])
+        ];
+        winInfo = {name: tr.name, a, b, g2, zVal};
+       }
+      }
+     }
+
+     const sx0 = PAD_X + c * CELL, sy0 = PAD_Y + r * CELL;
+     zc.fillStyle = `rgb(${C.byte(rgb[0])},${C.byte(rgb[1])},${C.byte(rgb[2])})`;
+     zc.fillRect(sx0, sy0, CELL, CELL);
+     zc.strokeStyle = '#cbd5e1';
+     zc.lineWidth = 0.7;
+     zc.strokeRect(sx0, sy0, CELL, CELL);
+
+     if (c === hoverCol && r === hoverRow) {
+      const [aA, bA, gA] = barycentric(triA.v, px, py);
+      if (winInfo) {
+       hoverReport =
+        `像素 (${c}, ${r})：由【${winInfo.name}】赢得 Z-Buffer（当前最小深度 Z_buf = ${fmt(winInfo.zVal, 2)} m）；` +
+        `该点对青彩面 A 的重心坐标 (α, β, γ) = (${fmt(aA, 2)}, ${fmt(bA, 2)}, ${fmt(gA, 2)})` +
+        (aA >= 0 && bA >= 0 && gA >= 0 ? '（三项均 ≥ 0，属面 A 内点）' : '（含负分量，位于面 A 外部）') + '。';
+      } else {
+       hoverReport =
+        `像素 (${c}, ${r})：Z_buf = +∞（背景）；对青彩面 A 的重心坐标 (α, β, γ) = (${fmt(aA, 2)}, ${fmt(bA, 2)}, ${fmt(gA, 2)})（含负值，在三角形外）。`;
+      }
+     }
+    }
+   }
+
+   // 叠加连续几何三角形边界框与顶点深度标注
+   function drawTriOutline(tr, strokeCol, dash) {
+    zc.save();
+    zc.strokeStyle = strokeCol;
+    zc.lineWidth = 1.8;
+    zc.setLineDash(dash);
+    zc.beginPath();
+    tr.v.forEach(([vx, vy], idx) => {
+     const x = PAD_X + vx * CELL, y = PAD_Y + vy * CELL;
+     if (idx === 0) zc.moveTo(x, y); else zc.lineTo(x, y);
+    });
+    zc.closePath();
+    zc.stroke();
+    zc.restore();
+    tr.v.forEach(([vx, vy], idx) => {
+     const x = PAD_X + vx * CELL, y = PAD_Y + vy * CELL;
+     zc.fillStyle = strokeCol;
+     zc.beginPath(); zc.arc(x, y, 3.3, 0, Math.PI * 2); zc.fill();
+     zc.font = 'bold 9.5px Segoe UI, Microsoft YaHei, sans-serif';
+     zc.fillText(`Z=${fmt(tr.z[idx], 1)}`, x - 14, vy < 6 ? y - 6 : y + 12);
+    });
+   }
+   drawTriOutline(triB, '#9a3412', [4, 3]);
+   drawTriOutline(triA, '#0f172a', []);
+
+   // 高亮鼠标悬停像素格
+   const hx = PAD_X + hoverCol * CELL, hy = PAD_Y + hoverRow * CELL;
+   zc.strokeStyle = '#facc15';
+   zc.lineWidth = 2.4;
+   zc.strokeRect(hx + 0.5, hy + 0.5, CELL - 1, CELL - 1);
+
+   g(root, 'tr-info').textContent = hoverReport;
+   root.dataset.ready = 'true';
+  }
+
+  meshCv.addEventListener('pointerdown', ev => {
+   dragging3D = true;
+   sx = ev.clientX; sy = ev.clientY;
+   saz = az; sel = el;
+   meshCv.style.cursor = 'grabbing';
+   meshCv.setPointerCapture(ev.pointerId);
+  });
+  meshCv.addEventListener('pointermove', ev => {
+   if (!dragging3D) return;
+   az = saz - (ev.clientX - sx) * 0.011;
+   el = C.clamp(sel + (ev.clientY - sy) * 0.011, 0.12, 1.35);
+   render();
+  });
+  const stop3D = () => { dragging3D = false; meshCv.style.cursor = 'grab'; };
+  meshCv.addEventListener('pointerup', stop3D);
+  meshCv.addEventListener('pointercancel', stop3D);
+
+  function onHoverGrid(ev) {
+   const [mx, my] = canvasCoord(zbufCv, ev);
+   const col = Math.floor((mx - PAD_X) / CELL);
+   const row = Math.floor((my - PAD_Y) / CELL);
+   if (col >= 0 && col < GX && row >= 0 && row < GY) {
+    if (col !== hoverCol || row !== hoverRow) {
+     hoverCol = col; hoverRow = row;
+     render();
+    }
+   }
+  }
+  zbufCv.addEventListener('pointermove', onHoverGrid);
+  zbufCv.addEventListener('pointerdown', onHoverGrid);
+
+  onControls(root, render);
+  render();
+ };
 };
 })();

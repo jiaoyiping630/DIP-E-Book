@@ -906,23 +906,25 @@ window.registerFeaturesCvLabs = function(A) {
    single: [[2, 2]],
    collinear: [[1, 3], [2, 2], [4, 0]],
    twolines: [[-2, 0], [0, 1], [2, 2], [4, 3], [0, 4], [1, 3], [3, 1], [4, 0]],
-   vertical: [[2.0, -1], [2.08, 1], [2.16, 3]]
+   vertical: [[2.0, -1], [2.08, 1], [2.16, 3]],
+   custom: [[1, 3], [2, 2], [4, 0]]
   };
   let pts = presets.single.map(p => [p[0], p[1]]);
   const palette = ['#176d67', '#c96432', '#3d5a80', '#9c3d85', '#2a9d8f', '#e76f51', '#5c6b73', '#b56576', '#457b9d', '#6d597a'];
 
   const root = mount(section,
    `<div class="controls">${
-    select('hs-preset', '分步实验场景（从单点到竖直线困境）', [
-     ['single', '① 单个边缘点 P(2, 2)：旋转过点直线，观察参数落在一条直线上'],
+    select('hs-preset', '分步实验场景（从单点旋转到自由布点）', [
+     ['single', '① 单个边缘点 P(2, 2)：在左图拖拽（或滑块）绕 P 旋转直线'],
      ['collinear', '② 三个共线点 (1,3)、(2,2)、(4,0)：三条参数直线交于唯一解'],
      ['twolines', '③ 两条相交直线的混合点集：参数空间自然浮现两个交汇峰'],
-     ['vertical', '④ 逼近竖直的共线点（Δx → 0）：交点斜率 k* → ∞ 飞出参数表！']
+     ['vertical', '④ 逼近竖直的共线点（Δx → 0）：交点斜率 k* → ∞ 飞出参数表！'],
+     ['custom', '⑤ 自由增删边缘点：点击左图网格自行添加或删除点']
     ], 'single')
    }${
-    range('hs-k', '单点试验斜率 k', -2.5, 2.5, 0.25, 1.0)
+    range('hs-k', '绕 P(2,2) 旋转直线斜率 k', -3.5, 3.5, 0.05, 1.0)
    }</div><div class="image-pair">${
-    figure('hs-xy', '图像空间 xOy（点击网格可增删边缘点）', '方程 y = k x + b：过同一个点的无数条直线对应不同 (k, b)。')
+    figure('hs-xy', '图像空间 xOy（场景 ① 拖拽旋转直线；场景 ⑤ 点击增删点）', '方程 y = k x + b：过同一个点的无数条直线对应不同 (k, b)。')
    }${
     figure('hs-kb', '斜截式参数空间 kOb（对偶直线 b = −xᵢ·k + yᵢ）', '图像空间每 1 个点变成这里的 1 条直线；多条对偶线的交点即公共直线参数 (k*, b*)。')
    }</div><div class="result-strip" id="hs-info" aria-live="polite"></div>`
@@ -1061,7 +1063,7 @@ window.registerFeaturesCvLabs = function(A) {
     c2.font = '600 10.5px Segoe UI, sans-serif'; c2.fillStyle = '#9c3d10';
     c2.fillText(`(k=${fmt(testK,2)}, b=${fmt(bTrial,2)})`, Math.min(W - 125, kx + 8), Math.max(pad + 14, by - 8));
     g(root, 'hs-info').innerHTML =
-     `单点对偶核验：过点 <code>P1(${fmt(x0,1)}, ${fmt(y0,1)})</code>、斜率为 $k=${fmt(testK,2)}$ 的候选直线截距必为 $b = ${fmt(y0,1)} - (${fmt(x0,1)})k = $<strong>${fmt(bTrial,2)}</strong>——拖动滑块改变 $k$，右图橙点始终紧贴对偶直线 $b = -${fmt(x0,1)}k + ${fmt(y0,1)}$ 移动！`;
+     `单点对偶核验：在左图按住鼠标拖拽绕 <code>P1(${fmt(x0,1)}, ${fmt(y0,1)})</code> 旋转直线（或拖动上方滑块），当前斜率 $k=${fmt(testK,2)}$ 时截距必为 $b = ${fmt(y0,1)} - (${fmt(x0,1)})k = $<strong>${fmt(bTrial,2)}</strong>——右图橙色参数点始终紧贴对偶直线 $b = -${fmt(x0,1)}k + ${fmt(y0,1)}$ 移动！`;
    } else if (preset === 'vertical' || peaks.some(pk => Math.abs(pk.k) > KMAX || pk.b < BMIN || pk.b > BMAX)) {
     const pk = peaks[0] || {k: Infinity, b: -Infinity};
     c2.fillStyle = 'rgba(230, 57, 70, 0.12)';
@@ -1080,31 +1082,72 @@ window.registerFeaturesCvLabs = function(A) {
      c2.fillText(`交点 (${fmt(pk.k,2)}, ${fmt(pk.b,2)}) [${pk.votes}票]`, Math.min(W - 140, kx + 8), Math.max(pad + 15, by - 9));
     });
     const desc = peaks.map(pk => `<code>(k*=${fmt(pk.k,2)}, b*=${fmt(pk.b,2)})</code>（共 ${pk.votes} 条对偶线交汇，对应直线 $y = ${fmt(pk.k,2)}x + ${fmt(pk.b,2)}$）`).join('；');
-    g(root, 'hs-info').innerHTML = `当前共 ${pts.length} 个边缘点，参数空间交汇峰值：${desc}。你也可以在左图整数格点附近点击继续添加或删去点！`;
+    const tailHint = preset === 'custom' ? '你可以在左图网格点击继续添加或删去边缘点。' : '如需自行点击增删边缘点，请切换至场景 ⑤。';
+    g(root, 'hs-info').innerHTML = `当前共 ${pts.length} 个边缘点，参数空间交汇峰值：${desc}。${tailHint}`;
    } else {
     g(root, 'hs-info').innerHTML = `当前共 ${pts.length} 个点；在左图点击共线位置凑齐 3 个及以上共线点，观察右图多条对偶直线汇聚成峰。`;
    }
    if (window.renderMathInElement) window.renderMathInElement(g(root, 'hs-info'), {delimiters:[{left:'$',right:'$',display:false}],throwOnError:false});
   }
 
-  g(root, 'hs-preset').addEventListener('change', () => {
-   const key = value(root, 'hs-preset');
-   pts = (presets[key] || presets.single).map(p => [p[0], p[1]]);
-   update();
-  });
-  xyCv.onclick = e => {
+  function pointerToXY(e) {
    const r = xyCv.getBoundingClientRect();
    const scale = Math.min(r.width / xyCv.width, r.height / xyCv.height);
    const ox = (r.width - scale * xyCv.width) / 2, oy = (r.height - scale * xyCv.height) / 2;
    const m1 = makeMapper(xyCv.width, xyCv.height, 26, XMIN, XMAX, YMIN, YMAX);
-   const gx = Math.round(m1.fromX((e.clientX - r.left - ox) / scale) * 2) / 2;
-   const gy = Math.round(m1.fromY((e.clientY - r.top - oy) / scale) * 2) / 2;
-   if (gx < XMIN || gx > XMAX || gy < YMIN || gy > YMAX) return;
-   const hit = pts.findIndex(p => Math.hypot(p[0] - gx, p[1] - gy) < 0.4);
-   if (hit >= 0 && pts.length > 1) pts.splice(hit, 1);
-   else if (hit < 0 && pts.length < 12) pts.push([gx, gy]);
+   return [
+    m1.fromX((e.clientX - r.left - ox) / scale),
+    m1.fromY((e.clientY - r.top - oy) / scale)
+   ];
+  }
+
+  function rotateSingleLineTo(e) {
+   if (value(root, 'hs-preset') !== 'single' || pts.length !== 1) return;
+   const [mx, my] = pointerToXY(e);
+   const [x0, y0] = pts[0];
+   const dx = mx - x0, dy = my - y0;
+   if (Math.hypot(dx, dy) < 0.12) return;
+   let kNew = Math.abs(dx) < 0.08 ? (dy * (dx >= 0 ? 1 : -1) >= 0 ? 3.5 : -3.5) : (dy / dx);
+   kNew = Math.max(-3.5, Math.min(3.5, Math.round(kNew * 20) / 20));
+   const kInput = g(root, 'hs-k');
+   if (kInput) {
+    kInput.value = String(kNew);
+    ranges(root);
+    update();
+   }
+  }
+
+  let draggingSingle = false;
+  xyCv.addEventListener('pointerdown', e => {
+   const preset = value(root, 'hs-preset');
+   if (preset === 'single') {
+    draggingSingle = true;
+    if (xyCv.setPointerCapture) xyCv.setPointerCapture(e.pointerId);
+    rotateSingleLineTo(e);
+   } else if (preset === 'custom') {
+    const [rawX, rawY] = pointerToXY(e);
+    const gx = Math.round(rawX * 2) / 2;
+    const gy = Math.round(rawY * 2) / 2;
+    if (gx < XMIN || gx > XMAX || gy < YMIN || gy > YMAX) return;
+    const hit = pts.findIndex(p => Math.hypot(p[0] - gx, p[1] - gy) < 0.4);
+    if (hit >= 0 && pts.length > 1) pts.splice(hit, 1);
+    else if (hit < 0 && pts.length < 12) pts.push([gx, gy]);
+    update();
+   }
+  });
+  xyCv.addEventListener('pointermove', e => {
+   if (draggingSingle) rotateSingleLineTo(e);
+  });
+  xyCv.addEventListener('pointerup', () => { draggingSingle = false; });
+  xyCv.addEventListener('pointercancel', () => { draggingSingle = false; });
+
+  g(root, 'hs-preset').addEventListener('change', () => {
+   const key = value(root, 'hs-preset');
+   pts = (presets[key] || presets.single).map(p => [p[0], p[1]]);
+   xyCv.style.cursor = (key === 'single') ? 'grab' : (key === 'custom' ? 'crosshair' : 'default');
    update();
-  };
+  });
+  xyCv.style.cursor = 'grab';
   onControls(root, update);
   ranges(root);
   update();

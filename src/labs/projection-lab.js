@@ -29,6 +29,71 @@ function drawDiscreteBars(canvas,values,min,max,posCol='#176d67',negCol='#d96b27
  ctx.fillText(String(n-1),left+W,h-8);
 }
 
+initializers['dft-gt-synthesis-lab']=async section=>{
+ const N=P.N;
+ const cases=[
+  {
+   key:'s1',
+   btn:'实验信号 ①：单频余弦 (k = 2)',
+   recipe:'真值配方：仅含 1 支余弦基 —— 1.0 × cos(2π·2n/24)（在 24 个时间步内完整震荡 2 个周期，对应下文第 1 小节）',
+   parts:[
+    {label:'1.0·cos(2π·2n/24) [k=2]',color:'#176d67',values:Float64Array.from({length:N},(_,n)=>Math.cos(2*Math.PI*2*n/N))}
+   ]
+  },
+  {
+   key:'s2',
+   btn:'实验信号 ②：平移余弦 (k = 2, 初相 π/3)',
+   recipe:'真值配方：cos(2π·2n/24 + π/3) = 0.5 × cos(2π·2n/24) + (√3/2) × [−sin(2π·2n/24)]（同频率余弦基与负正弦基线性合成平移相位，对应下文第 2 小节）',
+   parts:[
+    {label:'0.5·cos(2π·2n/24) [k=2 余弦基]',color:'#176d67',values:Float64Array.from({length:N},(_,n)=>0.5*Math.cos(2*Math.PI*2*n/N))},
+    {label:'0.866·[−sin(2π·2n/24)] [k=2 负正弦基]',color:'#d96b27',values:Float64Array.from({length:N},(_,n)=>-0.5*Math.sqrt(3)*Math.sin(2*Math.PI*2*n/N))}
+   ]
+  },
+  {
+   key:'s3',
+   btn:'实验信号 ③：含直流双频信号 (k = 0, 1, 3)',
+   recipe:'真值配方：0.4 × 1 [直流基 k=0] + 1.1 × cos(2π·1n/24) [1 周期基] + 0.7 × cos(2π·3n/24) [3 周期基]',
+   parts:[
+    {label:'0.4 [k=0 直流基]',color:'#6b7c74',values:Float64Array.from({length:N},()=>0.4)},
+    {label:'1.1·cos(2π·1n/24) [k=1]',color:'#176d67',values:Float64Array.from({length:N},(_,n)=>1.1*Math.cos(2*Math.PI*1*n/N))},
+    {label:'0.7·cos(2π·3n/24) [k=3]',color:'#3d5a80',values:Float64Array.from({length:N},(_,n)=>0.7*Math.cos(2*Math.PI*3*n/N))}
+   ]
+  },
+  {
+   key:'s4',
+   btn:'实验信号 ④：三分量混合信号 (k = 2, 4, 5)',
+   recipe:'真值配方：cos(2π·2n/24 + π/3) [k=2] + 2·sin(2π·4n/24) [k=4] + 0.5·cos(2π·5n/24) [k=5]（对应下文第 3 小节）',
+   parts:[
+    {label:'分量 1 (k=2, 初相 π/3)',color:'#176d67',values:P.components[0]},
+    {label:'分量 2 (k=4, 2sin)',color:'#d96b27',values:P.components[1]},
+    {label:'分量 3 (k=5, 0.5cos)',color:'#3d5a80',values:P.components[2]}
+   ]
+  }
+ ];
+ const root=mount(section,
+  `<div class="projection-shortcuts no-print" aria-label="选择实验信号" style="margin:0 0 10px;display:flex;flex-wrap:wrap;gap:6px">`+
+   cases.map((c,i)=>`<button type="button" data-gtsig="${i}">${c.btn}</button>`).join('')+
+  `</div>`+
+  `<div class="plots">${plot('gt-composite','观测到的合成实验信号 x[n]（长度 N = 24）')}${plot('gt-bases','构成该实验信号的真实基分量（Ground Truth）')}</div>`+
+  `<div id="gt-info" class="result-strip" aria-live="polite"></div>`
+ );
+ let idx=0;
+ function render(){
+  const cur=cases[idx];
+  const sum=Float64Array.from({length:N},(_,n)=>cur.parts.reduce((s,p)=>s+p.values[n],0));
+  const peak=Math.max(1.25,...Array.from(sum,v=>Math.abs(v)),...cur.parts.flatMap(p=>Array.from(p.values,v=>Math.abs(v))))*1.12;
+  drawDiscreteBars(g(root,'gt-composite'),sum,-peak,peak,'#1c5d7d','#c96432');
+  chart(g(root,'gt-bases'),cur.parts.map(p=>({values:p.values,label:p.label,color:p.color})),{min:-peak,max:peak});
+  g(root,'gt-info').textContent=cur.recipe;
+  root.querySelectorAll('[data-gtsig]').forEach((b,i)=>b.classList.toggle('primary',i===idx));
+  root.dataset.ready='true';
+ }
+ root.querySelectorAll('[data-gtsig]').forEach(btn=>{
+  btn.onclick=()=>{idx=Number(btn.dataset.gtsig);render();};
+ });
+ render();
+};
+
 initializers['projection-lab']=async section=>{
  const kOpts=Array.from({length:P.N},(_,k)=>{
   const tag=k===0?' · 直流项':k===2?' · 分量 1 (cos, 初相 π/3)':k===4?' · 分量 2 (2sin)':k===5?' · 分量 3 (0.5cos)':k===22?' · k=2 的共轭对称项':k===20?' · k=4 的共轭对称项':k===19?' · k=5 的共轭对称项':'';
@@ -36,11 +101,14 @@ initializers['projection-lab']=async section=>{
  });
  const root=mount(section,
   `<div class="plots">${plot('proj-components','三个独立分量（N = 24，横轴 n = 0 ~ 23）')}${plot('proj-signal','混合后的 24 点信号 x[n]')}</div>`+
-  `<div class="projection-shortcuts no-print" aria-label="常用探测频率" style="margin:12px 0 8px">快捷探测频率：`+
+  `<div class="projection-shortcuts no-print" aria-label="常用探测频率" style="margin:12px 0 8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center">快捷探测频率：`+
+   `<button type="button" data-pk="0">k = 0</button>`+
+   `<button type="button" data-pk="1">k = 1</button>`+
    `<button type="button" data-pk="2">k = 2（分量 1）</button>`+
+   `<button type="button" data-pk="3">k = 3</button>`+
    `<button type="button" data-pk="4">k = 4（分量 2）</button>`+
    `<button type="button" data-pk="5">k = 5（分量 3）</button>`+
-   `<button type="button" data-pk="3">k = 3（无此分量）</button>`+
+   `<button type="button" data-pk="6">k = 6</button>`+
    `<button type="button" data-pk="22">k = 22（共轭对称）</button>`+
   `</div>`+
   `<div class="controls">`+
@@ -50,7 +118,7 @@ initializers['projection-lab']=async section=>{
   `<div class="plots">${plot('proj-basis','当前探测基函数（横轴 n = 0 ~ 23）')}${plot('proj-products','逐点乘积 x[n] × 基函数（正绿负橙，总和即投影值）')}</div>`+
   `<div id="proj-result" class="result-strip" aria-live="polite"></div>`+
   `<div class="plots">${plot('proj-real-spectrum','全频段余弦投影 Re X[k]（点击谱柱可切换 k）')}${plot('proj-imag-spectrum','全频段负正弦投影 Im X[k]（点击谱柱可切换 k）')}</div>`+
-  `<details class="projection-ledger"><summary>展开查看当前频率 k 下全部 24 个采样点的逐点乘积明细</summary><div class="data-wrap projection-scroll"><table class="data-table"><thead><tr><th>n</th><th>x[n]</th><th id="proj-basis-head">基函数</th><th>逐点乘积</th><th>前 n+1 项累计和</th></tr></thead><tbody id="proj-rows"></tbody></table></div></details>`
+  `<details class="projection-ledger"><summary>展开查看当前频率 k 下全部 24 个采样点的余弦与负正弦逐点乘积明细</summary><div class="data-wrap projection-scroll"><table class="data-table"><thead><tr><th>n</th><th>x[n]</th><th id="proj-cos-head">余弦基</th><th>余弦逐点乘积</th><th id="proj-sin-head">负正弦基</th><th>负正弦逐点乘积</th></tr></thead><tbody id="proj-rows"></tbody></table></div></details>`
  );
 
  let k=2,branch='cos';
@@ -76,9 +144,15 @@ initializers['projection-lab']=async section=>{
    `当前 k = ${k}：${part} = ${f(data.total)} ｜ 合成为复数 X[${k}] = ${complex(sp.re,sp.im)}${conjNote} ｜ `+
    `模长 |X[${k}]| = ${f(sp.mag)}（对应单边振幅 ${isEdge?'|X|/24':'|X|/12'} = ${f(amp)}），相角 φ = ${phasePretty(sp.phase)}。`;
 
-  g(root,'proj-basis-head').textContent=`${basisName}(2π·${k}n/24)`;
-  g(root,'proj-rows').innerHTML=Array.from({length:P.N},(_,i)=>
-   `<tr><td>${i}</td><td>${f(P.signal[i])}</td><td>${f(data.basis[i])}</td><td>${f(data.products[i])}</td><td><strong>${f(data.prefix[i+1])}</strong></td></tr>`
+  const cosData=P.projection(k,'cos'),sinData=P.projection(k,'sin');
+  const sumSig=P.signal.reduce((s,v)=>s+v,0);
+  const sumCosB=cosData.basis.reduce((s,v)=>s+v,0);
+  const sumSinB=sinData.basis.reduce((s,v)=>s+v,0);
+  g(root,'proj-cos-head').textContent=`cos(2π·${k}n/24)`;
+  g(root,'proj-sin-head').textContent=`−sin(2π·${k}n/24)`;
+  const sumRow=`<tr style="background:#edf6f3"><td><strong>总和</strong></td><td><strong>${f(sumSig)}</strong></td><td><strong>${f(sumCosB)}</strong></td><td><strong>${f(cosData.total)}（Re X[${k}]）</strong></td><td><strong>${f(sumSinB)}</strong></td><td><strong>${f(sinData.total)}（Im X[${k}]）</strong></td></tr>`;
+  g(root,'proj-rows').innerHTML=sumRow+Array.from({length:P.N},(_,i)=>
+   `<tr><td>${i}</td><td>${f(P.signal[i])}</td><td>${f(cosData.basis[i])}</td><td>${f(cosData.products[i])}</td><td>${f(sinData.basis[i])}</td><td>${f(sinData.products[i])}</td></tr>`
   ).join('');
 
   root.querySelectorAll('[data-pk]').forEach(btn=>btn.classList.toggle('primary',Number(btn.dataset.pk)===k));

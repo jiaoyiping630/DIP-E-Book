@@ -140,48 +140,46 @@ ${exercise('ch11-3-glcm-hand-ex', {
 })}
 `));
 
-cp('11-3','2','hog-deep-features','结构朝向与学习表征：HOG 与深度特征','无符号梯度与 Cell 方向投票 · Block 局部归一化与维数计算 · 预训练深度特征提取与可视化',reading(H`
-<p data-block-id="b-ch11-3-hog-hook">11-3.1 节的 GLCM 与 Gabor 擅长分辨“这是砖墙、草地还是木纹”；但如果任务换成在街景窗口里判断“这里有没有一名直立行走的行人或一辆汽车”，行人今天穿白衬衫还是黑风衣、衣服上是纯色还是格子纹都无关紧要，真正稳定不变的是<strong>“头肩、躯干与双腿在各个局部网格里勾勒出的边缘走向”</strong>！Dalal 与 Triggs 在 CVPR 2005 提出的<strong>方向梯度直方图（Histogram of Oriented Gradients, HOG）</strong>正是抓住了“局部边缘方向分布 + 空间网格排布”这一本质，成为传统目标检测最成功的结构型全局特征，也直接启发我们理解后来深度卷积网络究竟在学什么。</p>
-${cf('b-ch11-3-hog-deep-fig','ch11-3-hog-and-deep','上排：实拍人物窗口的 HOG 网格划分、全窗口梯度朝向玫瑰图与单个 Cell 的 9 柱无符号方向直方图；下排：预训练深度网络从浅层边缘到深层全局平均池化（GAP）特征向量的提取路径与降维聚类可视化')}
+cp('11-3','2','hog-deep-features','方向梯度直方图（HOG）与全局结构特征','无符号梯度与 Cell 方向投票 · 重叠 Block 局部归一化与维数计算 · PHOG 空间金字塔与 GIST 场景包络',reading(H`
+<p data-block-id="b-ch11-3-hog-hook">11-3.1 节的 GLCM 与 Gabor 擅长分辨“这是砖墙、草地还是木纹”；但如果任务换成在街景窗口里判断“这里有没有一名直立行走的行人或一辆汽车”，行人今天穿白衬衫还是黑风衣、衣服上是纯色还是格子纹都无关紧要，真正稳定不变的是<strong>“头肩、躯干与双腿在各个局部网格里勾勒出的边缘走向”</strong>。Dalal 与 Triggs 在 CVPR 2005 提出的<strong>方向梯度直方图（Histogram of Oriented Gradients, HOG）</strong>正是抓住了“局部梯度方向统计 + 规则空间网格拼接”这一核心机制，成为传统目标检测最具代表性的全局结构特征；沿此思路在多尺度层级网格上统计边缘或滤波能量的<strong>金字塔方向梯度直方图（PHOG）</strong>与 <strong>GIST 场景包络特征</strong>，也构成了同一谱系的经典全局结构描述方法。</p>
+${cf('b-ch11-3-hog-deep-fig','ch11-3-hog-overview','方向梯度直方图（HOG）核心步骤：(a) 实拍人物窗口的 8×8 Cell 与重叠 2×2 Block 划分；(b) 全窗口无符号梯度朝向玫瑰图；(c) 选中局部 Cell 的 9 柱幅值加权方向直方图')}
 
 <h2 data-block-id="b-ch11-3-hog-h2">1. 方向梯度直方图（HOG）：用稠密网格锁定刚体轮廓</h2>
-<p data-block-id="b-ch11-3-hog-lead">对比 <a href="#sift-features">11-2.3 节</a>的 SIFT，HOG 同样统计局部梯度方向直方图，但定位完全不同：SIFT 只围绕少数稀疏关键点旋转对齐提取局部片，而 <strong>HOG 不做旋转对齐、直接铺满整个检测窗口的规则网格</strong>（因为直立行人与横躺物体的绝对朝向本身就是关键判据！）。标准 HOG 分四步一气呵成：</p>
+<p data-block-id="b-ch11-3-hog-lead">对比 <a href="#sift-features">11-2.3 节</a>的 SIFT，HOG 同样统计局部梯度方向直方图，但定位完全不同：SIFT 只围绕少数稀疏关键点旋转对齐提取局部片，而 <strong>HOG 不做主方向旋转对齐、直接铺满整个检测窗口的规则网格</strong>（因为直立行人与横躺物体的绝对朝向本身就是关键判据）。标准 HOG 分四步完成：</p>
 <ol data-block-id="b-ch11-3-hog-steps">
-  <li><strong>计算梯度幅值与无符号方向角（$0^\circ \sim 180^\circ$）</strong>：（可选对原图做平方根 Gamma 压缩后）用最简洁的一维中心差分核 $[-1, 0, 1]$ 与 $[-1, 0, 1]^T$ 算出每个像素的水平梯度 $G_x$ 和垂直梯度 $G_y$（实验证明不加额外平滑比大核梯度更能保留锐利轮廓），求梯度幅值 $M = \sqrt{G_x^2 + G_y^2}$ 与方向角。注意一个精妙设计——HOG 默认采用<strong>无符号梯度方向 $\theta \in [0^\circ, 180^\circ)$</strong>（把相差 $180^\circ$ 的相反方向视为同一个方向）：因为深色背景前的浅色大衣（梯度向外）与浅色墙面前的深色大衣（梯度向内）勾勒的是完全相同的人体竖直轮廓！</li>
-  <li><strong>划分单元格（Cell）进行 9 柱加权投票</strong>：把检测窗口切成互不重叠的 $8 \times 8$ 像素小方格（<strong>Cell</strong>，上图 a 青色小格），将 $0^\circ \sim 180^\circ$ 均分为 <strong>$9$ 个方向柱（每柱宽 $20^\circ$）</strong>。Cell 内的 64 个像素不再平起平坐，而是<strong>拿各自的梯度幅值 $M$ 当选票权重</strong>（平坦噪点票重近乎 $0$，强轮廓边缘一票顶百票！），按角度距离向相邻两个方向柱做线性分摊投票，浓缩成一条 9 维方向直方图（上图 c）。</li>
-  <li><strong>组成重叠块（Block）做局部对比度归一化</strong>：假如行人左半身处在阳光下、右半身处在树影里，左右两侧的梯度幅值会相差好几倍。为此将相邻 $2 \times 2$ 个 Cell（即 $16\times 16$ 像素，上图 a 橙框）合并为一个<strong>块（Block）</strong>，把 4 个 Cell 的直方图拼成 $4 \times 9 = 36$ 维向量 $\mathbf{v}$，并在块内做 $L_2$ 归一化 $\hat{\mathbf{v}} = \mathbf{v} / \sqrt{\|\mathbf{v}\|_2^2 + \epsilon^2}$——阴影区和强光区的相对方向比例立刻拉回同一起跑线！</li>
-  <li><strong>重叠滑窗拼接成整图全局向量</strong>：让 $2 \times 2$ 的 Block 以 <strong>$1$ 个 Cell（$8$ 像素）为步长</strong>在窗口上横向、纵向滑动（使绝大多数内部 Cell 在四个不同相邻 Block 里各参与一次归一化，过渡更稳健），将所有位置上的 36 维归一化块向量首尾拼接！<br>
-  <strong>经典维数核算（以 Dalal-Triggs 标准 $64 \times 128$ 行人窗口为例）</strong>：横向有 $64 / 8 = 8$ 个 Cell，纵向有 $128 / 8 = 16$ 个 Cell；$2\times 2$ 的 Block 以 1 个 Cell 为步长滑动，横向可停靠 $8 - 2 + 1 = 7$ 个位置，纵向可停靠 $16 - 2 + 1 = 15$ 个位置，共计 $7 \times 15 = 105$ 个重叠 Block，最终输出一条固定为 <strong>$105 \times (2\times 2\times 9) = \mathbf{3780}$ 维</strong>的全局特征向量！</li>
+  <li><strong>计算梯度幅值与无符号方向角（$0^\circ \sim 180^\circ$）</strong>：（可选对原图做平方根 Gamma 压缩后）用简洁的一维中心差分核 $[-1, 0, 1]$ 与 $[-1, 0, 1]^T$ 算出每个像素的水平梯度 $G_x$ 和垂直梯度 $G_y$（实验表明不加额外平滑比大核梯度更能保留锐利轮廓；对于三通道 RGB 彩色图，通常分别计算 R、G、B 三个通道的梯度并在每个像素处取梯度幅值最大的那一通道作为该点梯度），求梯度幅值 $M = \sqrt{G_x^2 + G_y^2}$ 与方向角。HOG 默认采用<strong>无符号梯度方向 $\theta \in [0^\circ, 180^\circ)$</strong>（把相差 $180^\circ$ 的相反方向归为同一方向）：因为深色背景前的浅色大衣（梯度向外）与浅色墙面前的深色大衣（梯度向内）勾勒的是完全相同的人体竖直轮廓。</li>
+  <li><strong>划分单元格（Cell）进行 9 柱加权投票</strong>：把检测窗口切成互不重叠的 $8 \times 8$ 像素小方格（<strong>Cell</strong>，上图 a 青色小格），将 $0^\circ \sim 180^\circ$ 均分为 <strong>$9$ 个方向柱（每柱宽 $20^\circ$）</strong>。Cell 内的 64 个像素<strong>以各自的梯度幅值 $M$ 作为投票权重</strong>（平坦噪点票重近乎 $0$，强轮廓边缘权重显著），按角度距离向相邻两个方向柱做双线性分摊投票，浓缩成一条 9 维方向直方图（上图 c）。</li>
+  <li><strong>组成重叠块（Block）做局部对比度归一化</strong>：假如行人左半身处在阳光下、右半身处在树影里，左右两侧的梯度幅值会相差数倍。为此将相邻 $2 \times 2$ 个 Cell（即 $16\times 16$ 像素，上图 a 橙框）合并为一个<strong>块（Block）</strong>，把 4 个 Cell 的直方图拼成 $4 \times 9 = 36$ 维向量 $\mathbf{v}$，并在块内做 $L_2$ 归一化 $\hat{\mathbf{v}} = \mathbf{v} / \sqrt{\|\mathbf{v}\|_2^2 + \epsilon^2}$（或截断后再归一化的 L2-Hys），将阴影区和强光区的相对方向比例拉回同一尺度。</li>
+  <li><strong>重叠滑窗拼接成整图全局向量</strong>：让 $2 \times 2$ 的 Block 以 <strong>$1$ 个 Cell（$8$ 像素）为步长</strong>在窗口上横向、纵向滑动（使绝大多数内部 Cell 在四个不同相邻 Block 里各参与一次归一化，空间过渡更稳健），将所有位置上的 36 维归一化块向量首尾拼接并送入线性支持向量机（SVM）等分类器。<br>
+  <strong>经典维数核算（以 Dalal-Triggs 标准 $64 \times 128$ 行人窗口为例）</strong>：横向有 $64 / 8 = 8$ 个 Cell，纵向有 $128 / 8 = 16$ 个 Cell；$2\times 2$ 的 Block 以 1 个 Cell 为步长滑动，横向可停靠 $8 - 2 + 1 = 7$ 个位置，纵向可停靠 $16 - 2 + 1 = 15$ 个位置，共计 $7 \times 15 = 105$ 个重叠 Block，最终输出一条固定为 <strong>$105 \times (2\times 2\times 9) = \mathbf{3780}$ 维</strong>的全局特征向量。</li>
 </ol>
 <p data-block-id="b-ch11-3-hog-lab-lead">在下方交互实验中点击建筑或猫咪图像的任意 $8 \times 8$ Cell，实时查看该小格内部的像素梯度场、9 柱无符号方向投票直方图以及 $2\times 2$ Block 的归一化能量：</p>
 `)+lab('hog-cell-lab','HOG 单元格梯度投票与朝向玫瑰图实验','点击左图任意 8×8 Cell 小格，在右侧查看该格内 64 个像素的梯度方向短线及加权投票生成的 9 柱（0°~180°）方向直方图；切换叠加模式可单独观察纯 HOG 边缘骨架。')+reading(H`
-<h2 data-block-id="b-ch11-3-deep-h2">2. 深度特征（Deep Features）：从手工设计特征到端到端表示学习</h2>
-<p data-block-id="b-ch11-3-deep-p1">回顾从 GLCM、Gabor 到 HOG 的发展历程，它们统称为<strong>手工设计特征（Handcrafted Features）</strong>——由人类专家凭物理直觉预先规定死“先算什么滤波、再按什么网格做怎样的直方图统计”。这种范式透明优雅，但面对品种繁多的猫咪、病变形态微妙的医学影像或复杂多变的自然光照，手工公式很难兼顾高层语义。2012 年深度卷积神经网络（CNN）与随后的视觉 Transformer（ViT）彻底改变了游戏规则：不再由人手写特征公式，而是让多层网络在百万乃至上亿张图像上通过任务驱动（如分类或图文对比学习 CLIP）<strong>端到端自动习得最有效的层次化特征表示</strong>。</p>
-<p data-block-id="b-ch11-3-deep-bridge">有趣的是，当我们把训练好的深度网络拆开观察时，发现它与传统数字图像处理并非割裂，而是一脉相承的升华：<strong>第一层卷积核自动学出来的权重图案，恰恰就是一组不同倾角、不同频率的类 Gabor 边缘与颜色斑块滤波器！</strong>随着层数加深，浅层的边缘与纹理响应在后续层被逐步组合为局部部件（如眼睛、车轮、窗格），最终在网络末端汇聚成对姿态、背景变化高度鲁棒的高层语义概念。</p>
-<ul data-block-id="b-ch11-3-deep-list">
-  <li><strong>从预训练网络的哪个位置取出“深度全局特征”？</strong>如前图 (d) 所示，拿来一个在大规模数据集（如 ImageNet）上预训练好的视觉主干网络（如 ResNet、VGG、ConvNeXt、ViT 或自编码器 AutoEncoder），<strong>砍掉最末端专门针对旧数据集类别的分类输出层（Softmax 全连接头），直接截取倒数第二层的全局平均池化层（Global Average Pooling, GAP）、展平层（Flatten）或编码器瓶颈层输出的一维紧凑实数向量</strong>（例如 ResNet-18 输出 $512$ 维、ResNet-50 输出 $2048$ 维），这就是整幅图像的深度全局特征（常称图像嵌入向量 Image Embedding）！</li>
-  <li><strong>工程中如何使用深度全局特征？</strong>① <strong>冻结提取 + 轻量机器学习模型</strong>（在工业表面缺陷或医学罕见病等仅几百张样本的小数据场景中，无需昂贵显卡重新训练大模型，直接用冻结的预训练网络把每张图变成 512 维向量，后接线性 SVM、逻辑回归或直接算余弦相似度做以图搜图，往往就能取得极高起点）；② <strong>预训练 + 下游微调（Fine-tuning）</strong>；③ <strong>手工特征与深度特征融合</strong>（例如在晶圆缺陷或病理切片分析中，将深度语义特征与第 11-1 章的精确几何面积/圆度、11-3.1 章的 GLCM/Gabor 高频纹理特征拼接融合，兼顾宏观语义与精密物理可解释性）。</li>
-  <li><strong>如何直观检验高维深度特征学得好不好？</strong>面对几百上千维的抽象数字，常用两把可视化手术刀：① <strong>高维降维投影</strong>——用主成分分析（PCA）、流形学习（Isomap / LLE）或最常用的 <strong>t-SNE / UMAP</strong> 将一批图像的 $512$ 维特征投影到二维平面画散点图（前图 e）：若不同语义类别自然聚成界限分明的簇，说明特征极具判别力；② <strong>神经元激活与类激活热力图（如 Grad-CAM）</strong>——反投回原图空间查看网络究竟聚焦在目标主体还是背景伪相关上。</li>
-</ul>
+<h2 data-block-id="b-ch11-3-phog-gist-h2">2. 同族传统全局结构特征：PHOG 空间金字塔与 GIST 场景包络</h2>
+<p data-block-id="b-ch11-3-phog-gist-lead">标准 HOG 采用单一固定尺度的细密 Cell 网格，要求目标大致对齐在固定宽高比的检测框内；若要描述整幅任意场景或兼顾从宏观轮廓到局部细节的多层级空间布局，传统计算机视觉沿同一“局部方向统计 + 空间划分拼接”脉络发展出两类广泛应用的全局结构特征：</p>
+
+<h3 data-block-id="b-ch11-3-phog-sub">（1）金字塔方向梯度直方图（Pyramid HOG, PHOG）</h3>
+<p data-block-id="b-ch11-3-phog-gist-list">Bosch 等人（2007）引入空间金字塔思想（如下图所示）——先提取图像的 Canny 轮廓边缘与梯度方向，随后按多级分辨率依次划分空间网格：第 $0$ 层（$L=0$）将整幅图视作 $1\times 1$ 单格统计一条 $K$ 柱梯度方向直方图，刻画最宏观的整体朝向比例；第 $1$ 层（$L=1$）四等分为 $2\times 2 = 4$ 个象限子格分别统计方向分布；第 $2$ 层（$L=2$）细分为 $4\times 4 = 16$ 个子格统计局部结构……直至第 $L$ 层，把所有层级的子格直方图首尾归一化拼接，总维数为 $K\sum_{l=0}^{L} 4^l$（例如下图取 $K=8, L=2$ 时共 $8 \times (1 + 4 + 16) = 168$ 维），在目标形状分类与商标检索中兼顾了整体轮廓与局部空间方位：</p>
+${cf('b-ch11-3-phog-fig','ch11-3-phog-demo','金字塔方向梯度直方图（PHOG）原理与实测运行效果：(a) 输入图像与 Canny 边缘；(b)–(d) L = 0 (1×1)、L = 1 (2×2)、L = 2 (4×4) 三级空间金字塔各子格内的边缘朝向玫瑰图；(e) 首尾拼接并归一化得到的 168 维 PHOG 全局形状特征向量')}
+
+<h3 data-block-id="b-ch11-3-gist-sub">（2）GIST 场景空间包络特征（Spatial Envelope）</h3>
+<p data-block-id="b-ch11-3-gist-p">心理物理学实验表明，人类瞥一眼照片不到 $100\text{ ms}$、尚未来得及看清任何单个物体，就能瞬间分辨出“开阔山水海岸”还是“城市高楼建筑”。Oliva 与 Torralba（2001）提出的 <strong>GIST</strong> 特征正是对此宏观场景感知机制的建模（如下图所示）：先用一组多尺度多方向二维 Gabor 滤波器（如 $4$ 个空间频率尺度 $\times 8$ 个方向 $= 32$ 个通道）对整幅图像滤波，再将每张响应幅值图划分为 $4\times 4 = 16$ 个粗空间网格求区块平均能量，首尾拼接为 $32 \times 16 = 512$ 维定长向量。对比下图上下两行可见，它无需分割任何单个物体，便能清晰区分“开阔自然山水以横向地平线能量为主”与“城市建筑立面满屏强横纵正交结构”的空间频率—朝向包络差异：</p>
+${cf('b-ch11-3-gist-fig','ch11-3-gist-demo','GIST 场景空间包络特征在两类典型场景上的运行效果对比：上排开阔山水场景与下排城市建筑场景经多尺度多方向 Gabor 滤波后，在 4×4 粗空间网格上统计出的方向能量极坐标包络谱呈现出截然不同的宏观空间结构')}
 
 ${codeExample('b-ch11-3-hog-deep-code', {
   kind: 'library',
-  title: '提取 HOG 全局梯度特征与预训练 ResNet 全局平均池化（GAP）深度特征',
+  title: '在标准 64×128 窗口上提取 3780 维 HOG 全局结构特征并可视化方向玫瑰图',
   matlab: {
-    filename: 'hog_and_deep_features.m',
-    env: 'HOG 需要 Computer Vision Toolbox；深度特征示例需要 Deep Learning Toolbox 及预训练模型支持包。',
-    key: H`% 1. 标准 HOG 全局特征（64×128 窗口，8×8 Cell，2×2 Block，重叠步长 1 Cell → 3780 维）
+    filename: 'hog_global_features.m',
+    env: '需要 MATLAB Computer Vision Toolbox（提供 extractHOGFeatures）。',
+    key: H`% 标准 HOG 全局特征（64×128 窗口，8×8 Cell，2×2 Block，重叠步长 1 Cell → 3780 维）
 I_win = imresize(I, [128, 64]);
-[hogVec, hogVis] = extractHOGFeatures(I_win, 'CellSize', [8 8], 'BlockSize', [2 2], 'NumBins', 9);
-
-% 2. 从预训练深度网络（如 ResNet-18）的全局平均池化层 'pool5' 提取 512 维深度特征
-net = resnet18;
-I_rgb = imresize(repmat(I, [1 1 3]), net.Layers(1).InputSize(1:2));
-deepVec = squeeze(activations(net, I_rgb, 'pool5'))';   % 1 × 512 全局语义特征向量`,
+[hogVec, hogVis] = extractHOGFeatures(I_win, 'CellSize', [8 8], ...
+                                      'BlockSize', [2 2], 'BlockOverlap', [1 1], 'NumBins', 9);`,
     full: H`clear; clc; close all;
 I = imread('cameraman.tif');
 
-% 1. 提取 HOG 特征并可视化方向玫瑰图
+% 提取 64×128 标准行人检测窗 HOG 特征并可视化方向玫瑰图
 I_win = imresize(I, [128, 64]);
 [hogVec, hogVis] = extractHOGFeatures(I_win, 'CellSize', [8 8], ...
                                       'BlockSize', [2 2], 'BlockOverlap', [1 1], 'NumBins', 9);
@@ -192,13 +190,12 @@ subplot(1, 2, 1); imshow(I_win); title('64×128 归一化窗口');
 subplot(1, 2, 2); imshow(I_win); hold on; plot(hogVis); title('HOG 梯度朝向玫瑰图');`
   },
   python: {
-    filename: 'hog_and_deep_features.py',
-    env: 'HOG 依赖 scikit-image；深度特征可选安装 PyTorch：pip install numpy scikit-image matplotlib torch torchvision',
+    filename: 'hog_global_features.py',
+    env: '依赖 numpy, scikit-image, matplotlib：pip install numpy scikit-image matplotlib',
     key: H`from skimage.feature import hog
 hog_vec, hog_img = hog(I_win, orientations=9, pixels_per_cell=(8, 8),
-                       cells_per_block=(2, 2), visualize=True, feature_vector=True)
-# PyTorch 预训练 ResNet-18：去掉末端 fc 分类头，直接输出 GAP 后的 512 维深度特征
-# backbone = torch.nn.Sequential(*list(models.resnet18(weights='DEFAULT').children())[:-1])`,
+                       cells_per_block=(2, 2), block_norm='L2-Hys',
+                       visualize=True, feature_vector=True)`,
     full: H`import numpy as np
 from skimage import data, transform
 from skimage.feature import hog
@@ -207,28 +204,13 @@ import matplotlib.pyplot as plt
 plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
 plt.rcParams['axes.unicode_minus'] = False
 
-# 1. 标准 64×128 (宽 64, 高 128) 窗口 HOG 特征提取与 3780 维核验
+# 标准 64×128 (宽 64, 高 128) 窗口 HOG 特征提取与 3780 维核验
 I = data.camera()
 I_win = transform.resize(I, (128, 64), anti_aliasing=True)
 hog_vec, hog_img = hog(I_win, orientations=9, pixels_per_cell=(8, 8),
                        cells_per_block=(2, 2), block_norm='L2-Hys',
                        visualize=True, feature_vector=True)
 print('HOG 特征向量形状:', hog_vec.shape)   # (3780,)
-
-# 2. 若已安装 torchvision，演示截取预训练 ResNet-18 的 GAP 层提取 512 维深度全局特征
-try:
-    import torch
-    from torchvision import models, transforms
-    weights = models.ResNet18_Weights.DEFAULT
-    net = models.resnet18(weights=weights).eval()
-    backbone = torch.nn.Sequential(*list(net.children())[:-1])  # 保留至 AdaptiveAvgPool2d (GAP)
-    rgb_pil = transforms.ToPILImage()(np.stack([I]*3, axis=-1))
-    inp = weights.transforms()(rgb_pil).unsqueeze(0)
-    with torch.no_grad():
-        deep_vec = backbone(inp).flatten().numpy()
-    print('ResNet-18 GAP 深度全局特征形状:', deep_vec.shape)     # (512,)
-except Exception as e:
-    print('(提示：未安装或未联网加载 torchvision 权重，跳过深度特征提取演示)', e)
 
 fig, axes = plt.subplots(1, 2, figsize=(6.5, 4.2))
 axes[0].imshow(I_win, cmap='gray'); axes[0].set_title('128×64 输入窗口'); axes[0].axis('off')
@@ -238,4 +220,149 @@ plt.tight_layout(); plt.show()`
 })}
 ${reviewHeading('b-ch11-3-2-review')}
 ${quiz('hog-dim-quiz',H`对一幅 $64 \times 64$ 像素的交通标志检测窗口提取 HOG 特征，设定单元格（Cell）尺寸为 $8 \times 8$ 像素，每个 Cell 统计 $9$ 柱无符号梯度方向直方图；块（Block）由 $2 \times 2$ 个 Cell 组成，并以 $1$ 个 Cell（$8$ 像素）为步长在窗口内横向、纵向滑动拼接。最终得到的 HOG 全局特征向量共有多少维？`,['1764 维','2304 维','576 维'],0,H`分三步心算：① 窗口包含 $(64/8) \times (64/8) = 8 \times 8$ 个 Cell；② $2\times 2$ 的 Block 以 $1$ 个 Cell 为步长滑动，横向与纵向各有 $8 - 2 + 1 = 7$ 个有效停靠位置，共 $7 \times 7 = 49$ 个重叠 Block；③ 每个 Block 含 $2 \times 2 \times 9 = 36$ 维，因此总维数为 $49 \times 36 = \mathbf{1764}$ 维。`)}
+`));
+
+cp('11-3','3','deep-global-features','深度全局特征与模型可解释性 *','四类典型网络的特征提取位置 · 迁移与特征融合应用 · 降维投影、激活最大化与 CAM/Grad-CAM 可解释性',reading(H`
+<p data-block-id="b-ch11-3-deep-p1">回顾前两节的 CCV、GLCM、Gabor 与 HOG，它们统称为<strong>手工设计特征（Handcrafted Features）</strong>——由人类研究者依据物理与几何直觉预先设定“算什么滤波器、按什么网格做怎样的直方图统计”。这种范式透明清晰，但面对类内姿态多变的自然物种、形态微妙的医学病灶或复杂剧烈的室外光照，固定公式难以兼顾高层语义抽象。随着深度卷积神经网络（CNN）与视觉 Transformer（ViT）的兴起，现代视觉系统转而让深层网络在大规模图像库上通过端到端优化<strong>自动习得层次化的全局特征表征（Deep Global Features / Image Embeddings）</strong>。</p>
+<p data-block-id="b-ch11-3-deep-bridge">当我们剖析训练完毕的深度视觉模型时，会发现它与前几章的传统图像处理并非割裂：<strong>第一层卷积核自动学出的权重图案，往往正是一组不同倾角、不同频率的类 Gabor 边缘探针与色彩对立斑块滤波器</strong>；随着网络层数加深，浅层的边缘与纹理响应逐级组合为局部部件（如车轮、窗户、眼睛），最终在网络深层汇聚成对平移、尺度与背景干扰高度稳健的高层语义向量。</p>
+
+<h2 data-block-id="b-ch11-3-deep-where-h2">1. 通常从深度网络的哪些位置提取全局特征？</h2>
+<p data-block-id="b-ch11-3-deep-where-lead">在实际工程中，我们极少从零设计并训练一个全新的特征提取器，而是针对已有深度网络架构截取其<strong>已完成高层语义浓缩、且尚未退化为原训练任务特定类别概率</strong>的紧凑张量层。如下图所示，四类主流深度学习架构各自对应着明确的特征截取位置：</p>
+${cf('b-ch11-3-deep-arch-fig','ch11-3-deep-arch-extraction','四类主流深度模型原论文架构及全局特征截取位置（红色/青色虚线框标注）：(a1) 有监督 CNN（VGG 截取末端 fc 4096 展平全连接层，ResNet 去掉 fc 1000 分类头直接截取 avg pool 全局平均池化层）；(a2) 视觉 Transformer（ViT 截取 Transformer Encoder 顶部输出的 [class] 全局汇聚向量）；(b) 自监督无标注预训练网络 DINO（截取动量教师主干 teacher 在投影头与 softmax 之前的输出）；(c) 自编码器结构（截取编码器与解码器之间最紧凑的 1×1 中间瓶颈层）；(d) 含编码器分支的生成对抗网络 BiGAN（截取编码器 E(x) 输出的潜特征向量）')}
+<ul data-block-id="b-ch11-3-deep-list">
+  <li><strong>有监督预训练主干网络（如 ResNet、VGG、ViT）</strong>：在大规模标注数据集（如 ImageNet）上训练好的分类网络中，最末端的全连接 Softmax 层（如 <code>fc 1000</code> 或 <code>MLP Head</code>）专门绑定了旧数据集的类别体系，迁移时应直接去掉。在 <strong>ResNet、ConvNeXt 等现代卷积网络</strong>中（上图 a1 右列），标准做法是<strong>截取分类头前紧邻的全局平均池化层（Global Average Pooling, <code>avg pool</code> / GAP）输出的一维向量</strong>（如 ResNet-18 输出 $512$ 维、ResNet-50 输出 $2048$ 维；早期含多层全连接头的 VGG-19 则常截取展平后的 <code>fc 4096</code> 激活向量）。在 <strong>Vision Transformer（ViT，上图 a2）</strong>中，输入图像块序列开头拼接了一个可学习的全局汇聚标记 <code>0*</code>（<code>[class]</code> token），经过多层自注意力全局交互后，<strong>直接截取 <code>Transformer Encoder</code> 顶部输出的 <code>[class]</code> 对应向量</strong>（或对全部图像块输出向量做全局平均池化）作为整幅图像的全局特征。</li>
+  <li><strong>自监督与跨模态预训练网络（如 DINO、MAE、CLIP）</strong>：有监督分类标签容易丢失细粒度几何与背景上下文，而自监督学习无需任何人工标注即可在海量图像上习得更丰富的通用表征。以无标签自蒸馏框架 <strong>DINO</strong>（Caron et al., ICCV 2021，上图 b）为例，同一图像的两个随机增强视图分别送入学生网络与动量更新的教师网络对齐分布；训练完成后<strong>舍弃训练期专用的投影头（Projection Head）与温度 <code>softmax</code> 层，直接提取教师主干（<code>teacher</code> ViT 的 <code>[CLS]</code> 向量或 ResNet 的 GAP 向量）</strong>，仅配合无需训练的 $k$ 近邻（$k$-NN）检索即可展现极强的类别可分性（图文对比预训练模型 CLIP 同理提取其图像编码器输出的归一化全局嵌入向量）。</li>
+  <li><strong>自编码器结构的中间瓶颈层（AutoEncoder / VAE Bottleneck）</strong>：在无标签场景下，<strong>自编码器（上图 c）</strong>采用对称的“编码器（Encoder）—瓶颈层—解码器（Decoder）”沙漏结构，训练目标是让解码器仅凭中间最窄处的低维表示尽可能无损地重建输入原图。由于通道与空间尺寸在<strong>中间瓶颈层（Bottleneck，如图中央 <code>1×1</code> 紧凑潜张量）</strong>被急剧压缩，冗余背景噪点被滤除，唯有决定全图结构与外观的核心全局信息才能通过该信息窄道，因此工程上直接截取<strong>瓶颈层输出的紧凑张量（展平为一维向量）</strong>作为全局特征。</li>
+  <li><strong>含编码器结构的生成模型编码器输出（如 BiGAN 与 GAN 反演编码器）</strong>：原始 GAN 仅包含从随机噪声 $\mathbf{z}$ 生成图像 $\hat{\mathbf{x}}$ 的生成器 $\mathcal{G}(\mathbf{z})$，缺乏将真实图像反向映射为特征向量的通道。<strong>双向生成对抗网络（BiGAN，Donahue et al., ICLR 2017，上图 d）</strong>（以及对抗自编码器 AAE、StyleGAN 反演编码器 pSp / e4e 等）与生成器并列引入了一个<strong>编码器分支 $\mathcal{E}(\mathbf{x})$</strong>，将真实图像映射至潜空间 $\hat{\mathbf{z}} = \mathcal{E}(\mathbf{x})$，并让判别器 $\mathcal{D}$ 在联合空间中分辨 $(\mathbf{x}, \mathcal{E}(\mathbf{x}))$ 与 $(\mathcal{G}(\mathbf{z}), \mathbf{z})$。博弈收敛后，<strong>编码器 $\mathcal{E}(\mathbf{x})$ 输出的潜向量 $\hat{\mathbf{z}}$</strong> 便天然成为解耦高层语义属性的紧凑全局特征。</li>
+</ul>
+
+<h2 data-block-id="b-ch11-3-deep-use-h2">2. 深度全局特征的三种典型工程范式</h2>
+<p data-block-id="b-ch11-3-deep-use-lead">取出定长深度特征向量后，下游视觉系统通常按样本规模与可解释性需求采用以下三种落地方式：</p>
+<ul data-block-id="b-ch11-3-deep-use-list">
+  <li><strong>冻结主干提取特征 + 轻量分类或向量检索</strong>：在工业表面瑕疵检测、罕见医学影像筛查等仅有数百张标注样本的小数据场景中，冻结预训练主干参数直接将每幅图像转换为 $512$ 或 $768$ 维特征向量，后接线性 SVM、逻辑回归，或直接计算<strong>余弦相似度</strong>构建“以图搜图”向量检索库，无需昂贵算力即可避免小样本过拟合。</li>
+  <li><strong>预训练权重迁移 + 端到端微调（Fine-tuning）</strong>：当下游目标域（如卫星遥感、内窥镜影像）拥有数千至数万张样本时，以预训练主干作为参数初始化起点，换上新任务的轻量输出头并以较小学习率联合微调深层权重，使特征空间进一步贴合目标域特性。</li>
+  <li><strong>深度语义特征与传统手工特征 / 多模态特征融合</strong>：深度特征擅长宏观语义概括，但在亚像素几何尺寸计量或特定周期微纹理量化上未必比得过确定性数学公式。因此现代精密工业与医学研究常采用<strong>双流特征融合</strong>——例如在晶圆缺陷分类与机械磨粒磨损检测中将 CNN 深度特征同空频域 Gabor/GLCM 纹理特征及第 11-1 章的几何形状矩拼接，或在肿瘤预后分析中将病理切片深度图像特征与基因组学特征跨模态融合。</li>
+</ul>
+
+<h2 data-block-id="b-ch11-3-interp-h2">3. 深度模型的可视化与可解释性</h2>
+<p data-block-id="b-ch11-3-interp-lead">与每一维物理意义透明的 GLCM 或 HOG 不同，深度网络输出的成百上千维浮点数常被视作难以直接读懂的“黑盒”。为了检验模型学到的特征空间是否合理、弄清内部神经元究竟响应何种视觉结构、并排查模型是否依赖错误的背景伪相关做决策，研究者发展出一套系统的<strong>深度模型可视化与可解释性（Visualization &amp; Interpretability）</strong>技术：</p>
+
+<h3 data-block-id="b-ch11-3-interp-sub1">（1）深度特征降维可视化</h3>
+<p data-block-id="b-ch11-3-interp-p1">面对一批图像提取出的 $512$ 维或 $2048$ 维特征向量，最直观的全局检验手段是将其投影到二维或三维空间绘制散点图，并以样本真实类别着色（如下图所示）。<strong>线性降维方法</strong>如主成分分析（PCA，寻找全局方差最大的正交投影轴）和线性判别分析（LDA，有监督最大化类间散度与类内散度之比）计算极快，但当高维特征分布在高度弯曲的非线性流形上时，线性投影容易使不同类别的样本云团相互重叠。现代深度特征分析更常采用<strong>非线性流形降维</strong>：早期有保持测地线距离的 Isomap 与保持局部线性重构关系的 LLE；当前最主流的则是 <strong>t-SNE</strong>（将高维欧氏距离转化为条件概率并用二维学生 $t$ 分布匹配局部邻域亲和度）与 <strong>UMAP</strong>（基于黎曼几何与模糊单纯复形拓扑构建图布局——相比 t-SNE，UMAP 不仅在大规模样本上计算更快，还能在聚拢同类局部簇的同时更好地保持不同语义簇之间的全局相对距离）。若降维散点图中同类样本紧密成簇、异类边界清晰，即直接印证了所提取深度特征的判别质量：</p>
+${cf('b-ch11-3-interp-fig','ch11-3-interp-dimred','高维深度特征经线性 PCA 与非线性流形 t-SNE、UMAP、LargeVis 降维后的二维语义簇散点对比')}
+
+<h3 data-block-id="b-ch11-3-interp-sub2">（2）调优输入图像最大化神经元激活（Activation Maximization）</h3>
+<p data-block-id="b-ch11-3-interp-p2">降维散点图看的是“样本之间的关系”，而如果我们想追问<strong>“网络第 $l$ 层第 $j$ 个神经元本身最喜欢看什么样的图案”</strong>，就需要反过来把网络全部权重固定不动，将<strong>输入图像 $\mathbf{x}$ 当作待优化的变量</strong>：从一张随机高斯白噪声图像 $\mathbf{x}^{(0)}$ 起步，计算目标神经元激活值 $a_j(\mathbf{x})$ 对输入图像每个像素的偏导数，通过<strong>梯度上升（Gradient Ascent）</strong>不断修改输入像素以推高该神经元的响应（同时施加总变分平滑、高频衰减或随机抖动正则项 $R(\mathbf{x})$，防止演化出无视觉意义的高频对抗噪点）：</p>
+${formula('b-ch11-3-actmax-eq',H`\mathbf{x}^* = \arg\max_{\mathbf{x}}\;\bigl(a_j(\mathbf{x}) - \lambda\,R(\mathbf{x})\bigr),\qquad \mathbf{x}^{(t+1)} = \mathbf{x}^{(t)} + \eta\,\frac{\partial\bigl(a_j(\mathbf{x}^{(t)}) - \lambda\,R(\mathbf{x}^{(t)})\bigr)}{\partial \mathbf{x}^{(t)}}`)}
+${cf('b-ch11-3-actmax-fig','ch11-3-interp-actmax','固定网络权重、从白噪声调优输入图像最大化目标神经元激活的迭代演化过程（上排）与深层类别视觉原型（下排，Olah et al., Distill 2017）')}
+<p data-block-id="b-ch11-3-interp-p2b">如上图上排所示，从毫无结构的 <code>Step 0</code> 白噪声出发，历经 <code>Step 4 → Step 48 → Step 2048</code> 梯度上升调优后，该神经元偏好的立体几何网格结构清晰浮现；对不同深度的神经元执行激活最大化，可以直观看到浅层卷积核偏爱定向边缘与色彩条纹，中层偏爱蜂窝、毛发与车轮部件，而末端类别输出节点则浮现出蜡烛火苗、球体缝线、铜管乐器与红绿灯等高度凝练的类别视觉原型（上图下排）。</p>
+
+<h3 data-block-id="b-ch11-3-interp-sub3">（3）CAM 与 Grad-CAM 系列的热点区域定位</h3>
+<p data-block-id="b-ch11-3-interp-p3">激活最大化展示的是模型记住的“通用概念原型”；而在面对一张具体输入照片时，工程与医疗诊断更关心<strong>“模型究竟是依据图中哪一块空间区域做出了当前预测”</strong>。围绕卷积特征图空间保留特性的<strong>类激活映射（Class Activation Mapping, CAM）</strong>系列正是解决这一问题的标准工具：</p>
+${cf('b-ch11-3-gradcam-fig','ch11-3-interp-gradcam','Grad-CAM 梯度加权类激活映射原论文架构（a）及同一幅猫狗图像针对不同目标类别的热点定位与遮挡归因对比（b，Selvaraju et al., ICCV 2017）')}
+<ul data-block-id="b-ch11-3-cam-list">
+  <li><strong>从 CAM 到通用免改结构的 Grad-CAM</strong>：Zhou 等人（CVPR 2016）提出的早期 <strong>CAM</strong> 要求网络末端必须严格采用“最后一层卷积特征图 $A^k \to$ 全局平均池化 GAP $\to$ 单层线性分类器”的特定拓扑，直接取目标类别 $c$ 的全连接权重 $w_k^c$ 对各通道二维特征图加权求和，因而无法直接应用于含多层全连接头、图像描述（Image Captioning）或视觉问答（VQA）的一般网络。Selvaraju 等人（ICCV 2017）提出的 <strong>Grad-CAM</strong>（上图 a）用<strong>反向传播梯度</strong>巧妙替代了固定线性头权重：任取网络末端富含高层语义且仍保留空间网格的最后一层卷积特征图 $\{A^k\}_{k=1}^K$，计算目标类别得分 $y^c$（Softmax 之前）对第 $k$ 张特征图各空间位置 $(i,j)$ 的偏导数，并在宽高维度上做全局平均（共 $Z = H\times W$ 个位置），即得第 $k$ 个特征通道对判定类别 $c$ 的重要性权重 $\alpha_k^c$；再对各通道特征图加权求和并经 $\operatorname{ReLU}$ 截断：
+  ${formula('b-ch11-3-gradcam-eq',H`\alpha_k^c = \frac{1}{Z}\sum_{i}\sum_{j}\frac{\partial y^c}{\partial A_{ij}^k},\qquad L_{\mathrm{Grad\text{-}CAM}}^c = \operatorname{ReLU}\!\left(\sum_{k=1}^{K} \alpha_k^c\, A^k\right)`)}
+  式外包裹 $\operatorname{ReLU}$ 是因为我们只关心<strong>对提升目标类别 $c$ 得分起正向支撑作用</strong>的特征区域（负值像素多属于其他竞争类别）；当网络恰为“卷积 + GAP + 单层线性分类头”结构时，$\alpha_k^c$ 在数学上严格退化为 CAM 的分类权重 $w_k^c$，可见 CAM 正是 Grad-CAM 的特例。</li>
+  <li><strong>类别判别性与模型偏差诊断（及后续演进）</strong>：观察上图 (b) 的猫狗同框原图，输入同一张图像，当查询类别设为 <code>'Cat'</code> 时（上排 c、f），Grad-CAM 红色高热区精准锁定右下方的虎斑猫；当查询类别改为 <code>'Dog'</code> 时（下排 i、l），高热区立即切换至左上方的斗牛犬。在工程实践中，Grad-CAM 常用于揪出数据集偏差导致的“捷径作弊”——例如分类器以高置信度将图片判为“狼”，Grad-CAM 却显示热点全落在背景白雪而非动物躯干上，从而及时预警模型学到了“有雪即是狼”的伪相关。针对同一图像中存在多个同类实例或梯度饱和问题，后续工作进一步提出了二阶/三阶偏导加权的 <strong>Grad-CAM++</strong>，以及无需反向梯度、直接将归一化特征图作为掩膜送入前向传播测量目标得分增量的 <strong>Score-CAM / Eigen-CAM</strong>。</li>
+</ul>
+
+<h3 data-block-id="b-ch11-3-interp-sub4">（4）其他重要的可解释性与可视化技术</h3>
+<ul data-block-id="b-ch11-3-other-interp">
+  <li><strong>输入像素显著图与积分梯度（Saliency Maps / Guided Backprop / Integrated Gradients）</strong>：直接求类别得分对原始输入像素的梯度 $|\partial y^c / \partial \mathbf{x}|$，或沿全黑基线图 $\mathbf{x}'$ 到真实输入图 $\mathbf{x}$ 的直线路径对输入梯度做路径积分（Sundararajan et al., ICML 2017 积分梯度，满足归因完备性公理）。这类方法空间分辨率精细到单像素边缘（见上一幅图 b 第 2 列 Guided Backprop），但单独使用时对不同类别的高亮轮廓几乎相同，故常与粗粒度的 Grad-CAM 逐像素相乘（第 4 列 Guided Grad-CAM），兼取细粒度边缘与类别区分性。</li>
+  <li><strong>黑盒遮挡与扰动归因（Occlusion Sensitivity / LIME / SHAP）</strong>：当无法读取模型内部特征图或梯度时，可用一块灰色滑窗依次遮挡输入图像的不同位置并记录目标类别概率的跌幅（见上一幅图 b 第 5 列 Occlusion map：遮住猫脸时 <code>'Cat'</code> 得分骤降呈深蓝热点，结果与一次反向传播的 Grad-CAM 高度吻合，但计算开销大一个数量级以上）；更一般的 LIME 与 SHAP 则通过对超像素子集做随机掩码采样来拟合局部代理线性模型或计算博弈论 Shapley 贡献值。</li>
+  <li><strong>视觉 Transformer 的自注意力图（Self-Attention Maps）</strong>：在 ViT 架构中，每一层的多头自注意力矩阵显式刻画了全局 <code>[CLS]</code> 标记与各局部图像块之间的交互权重。如下图所示，经自监督 DINO 训练的 ViT 无需任何像素级标注或框标注，其最后一层 <code>[CLS]</code> 标记的自注意力热力图便自动分离出飞鸟、长颈鹿、帆船与宠物狗的完整前景轮廓，成为理解现代视觉基础模型内部空间组织机制的重要窗口：</li>
+</ul>
+${cf('b-ch11-3-attn-fig','ch11-3-interp-attn','自监督 DINO 训练后视觉 Transformer（ViT）末端 [CLS] 自注意力图自动涌现前景物体分割轮廓（Caron et al., ICCV 2021）')}
+
+${codeExample('b-ch11-3-deep-gradcam-code', {
+  kind: 'library',
+  title: '截取预训练 ResNet 全局平均池化（GAP）深度特征并计算 Grad-CAM 判别热力图',
+  matlab: {
+    filename: 'deep_feature_and_gradcam.m',
+    env: '需要 MATLAB Deep Learning Toolbox 及 ResNet-18 预训练模型支持包（R2020b+ 内置 gradCAM）。',
+    key: H`net = resnet18;
+I_in = imresize(I_rgb, net.Layers(1).InputSize(1:2));
+% 1. 截取末端分类头前的全局平均池化层 'pool5'，获得 1×512 深度全局特征向量
+deepVec = squeeze(activations(net, I_in, 'pool5'))';
+% 2. 计算预测类别对应的 Grad-CAM 空间判别热力图
+label = classify(net, I_in);
+scoreMap = gradCAM(net, I_in, label);`,
+    full: H`clear; clc; close all;
+net = resnet18;
+I_rgb = imread('peppers.png');
+inSize = net.Layers(1).InputSize(1:2);
+I_in = imresize(I_rgb, inSize);
+
+% 1. 提取全局平均池化层 'pool5' 的 512 维深度全局特征并做 L2 归一化
+deepVec = squeeze(activations(net, I_in, 'pool5'))';
+deepVecNorm = deepVec / norm(deepVec);
+fprintf('ResNet-18 GAP 深度全局特征维度: 1 × %d\\n', numel(deepVecNorm));
+
+% 2. 计算并叠加显示 Grad-CAM 热点区域
+[predLabel, scores] = classify(net, I_in);
+camMap = gradCAM(net, I_in, predLabel);
+
+figure('Position', [100, 100, 680, 320]);
+subplot(1, 2, 1); imshow(I_in); title('输入彩色图像');
+subplot(1, 2, 2); imshow(I_in); hold on;
+imagesc(camMap, 'AlphaData', 0.48); colormap jet; colorbar;
+title(sprintf('Grad-CAM 热点定位 (%s)', string(predLabel)));`
+  },
+  python: {
+    filename: 'deep_feature_and_gradcam.py',
+    env: '依赖 numpy, matplotlib, scikit-image, torch, torchvision：pip install numpy matplotlib scikit-image torch torchvision',
+    key: H`# 1. 预训练 ResNet-18：在 avgpool 层截取 512 维全局特征；在 layer4 挂载钩子计算 Grad-CAM
+feat_gap = backbone_to_avgpool(inp).flatten(1)          # (1, 512) 深度全局特征
+score = logits[0, target_cls]; score.backward()         # 对目标类别得分反向传播
+alpha = grads.mean(dim=(2, 3), keepdim=True)            # 全局平均池化梯度得通道权重 α_k^c
+grad_cam = torch.relu((alpha * acts).sum(dim=1))        # ReLU(∑ α_k^c A^k)`,
+    full: H`import numpy as np
+import matplotlib.pyplot as plt
+from skimage import data, transform
+import torch
+from torchvision import models, transforms
+
+plt.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei']
+plt.rcParams['axes.unicode_minus'] = False
+
+img_np = data.chelsea()                                 # 300×451×3 真实猫咪彩色图
+weights = models.ResNet18_Weights.DEFAULT
+net = models.resnet18(weights=weights).eval()
+
+# 注册前向与反向钩子：捕获最后一层卷积 layer4 的特征图 A^k 及其梯度 ∂y^c/∂A^k
+saved = {}
+net.layer4.register_forward_hook(lambda m, i, o: saved.setdefault('act', o))
+net.layer4.register_full_backward_hook(lambda m, gi, go: saved.setdefault('grad', go[0]))
+net.avgpool.register_forward_hook(lambda m, i, o: saved.setdefault('gap', o.detach().flatten()))
+
+inp = weights.transforms()(transforms.ToPILImage()(img_np)).unsqueeze(0)
+logits = net(inp)
+top_cls = int(logits.argmax(dim=1).item())
+cls_name = weights.meta['categories'][top_cls]
+
+net.zero_grad()
+logits[0, top_cls].backward()
+
+# 1. 提取 512 维 GAP 深度全局特征
+deep_vec = saved['gap'].numpy()
+print(f'预测类别: {cls_name} | GAP 深度全局特征维度: {deep_vec.shape}')
+
+# 2. 按公式计算 Grad-CAM: ReLU(sum_k alpha_k * A^k)
+acts = saved['act'][0]                                  # (512, 7, 7)
+grads = saved['grad'][0]                                # (512, 7, 7)
+alpha = grads.mean(dim=(1, 2), keepdim=True)            # (512, 1, 1)
+cam = torch.relu((alpha * acts).sum(dim=0)).detach().numpy()
+cam = (cam - cam.min()) / (cam.max() - cam.min() + 1e-8)
+cam_up = transform.resize(cam, img_np.shape[:2], order=1, anti_aliasing=True)
+
+fig, axes = plt.subplots(1, 2, figsize=(7.6, 3.4))
+axes[0].imshow(img_np); axes[0].set_title('输入图像'); axes[0].axis('off')
+axes[1].imshow(img_np); axes[1].imshow(cam_up, cmap='jet', alpha=0.46)
+axes[1].set_title(f'Grad-CAM 判别热点 ({cls_name})'); axes[1].axis('off')
+plt.tight_layout(); plt.show()`
+  }
+})}
+${reviewHeading('b-ch11-3-3-review')}
+${quiz('deep-feat-gradcam-quiz',H`关于深度全局特征的提取位置与深度模型可解释性方法，下列说法<strong>正确</strong>的是：`,['将 ImageNet 预训练 ResNet-50 迁移用于医学细胞图像检索时，最合理的做法是保留最末端的 1000 维 Softmax 类别概率输出作为通用全局特征','激活最大化（Activation Maximization）是在保持单张测试照片不变的前提下微调网络卷积核权重；而 Grad-CAM 必须先把网络末端改造成“GAP + 单层全连接”才能计算','通常应去掉绑定原任务的末端分类头，从 ResNet 的全局平均池化（GAP）层、ViT 的 [class] 汇聚向量、自编码器中间瓶颈层或 BiGAN 的编码器输出端提取紧凑特征；Grad-CAM 则通过对目标类别得分关于末端卷积特征图的偏导数做空间平均加权并经 ReLU 定位正向判别热点'],2,H`预训练网络最末端的 1000 类 Softmax 输出已高度坍缩至旧数据集特定类别，通用全局特征应当在分类头之前截取（如 CNN 的 GAP 层、ViT 的 <code>[class]</code> 标记输出、自编码器紧凑瓶颈层或 BiGAN 的编码器 $\mathcal{E}(\mathbf{x})$ 输出）。激活最大化是<strong>固定网络权重、通过梯度上升调优输入图像像素</strong>以合成神经元偏好的视觉模式；而 Grad-CAM 借助反向梯度求通道权重 $\alpha_k^c$，无需像早期 CAM 那样强行修改或重训网络结构。`)}
 `));

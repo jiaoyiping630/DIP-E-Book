@@ -1,7 +1,7 @@
 /* 第 10-1 章：点、线与边缘 */
 'use strict';
 
-cp('10','0','ch10-intro','图像分割导读','第10-1章 点、线与边缘（导数灰度变化检测与 Hough 直线检测） · 第10-2章 区域分割（阈值与 Otsu、分水岭、区域生长与 K-means 聚类）',reading(H`
+cp('10','0','ch10-intro','图像分割导读','第10-1章 点、线与边缘（导数灰度变化检测与 Hough 直线检测） · 第10-2章 区域分割（阈值与 Otsu、分水岭、区域生长、聚类与语义分割） · 第10-3章 目标检测与实例分割（现代检测/实例分割任务头与病理细胞实例分割）',reading(H`
 <p data-block-id="b-ch10-intro-lead">回顾第 2 章到第 9 章，无论是空间滤波、频域复原还是形态学顶帽校正，算法的输入是一幅图像，输出依然是一幅图像（属于低层图像处理）；从<strong>图像分割（Image Segmentation）</strong>开始，我们正式跨入“把像素变成对象”的中层视觉阶段——把整幅像素网格 $R$ 拆分成若干互不重叠、各自连通且内部属性一致的子区域 $R_1, R_2, \ldots, R_n$，从而回答“目标在哪里、边界长什么样”。小到把局部颜色相近的像素聚成紧凑小块的<strong>超像素（Superpixels）</strong>，大到按对象类别逐像素划定归属的<strong>语义分割（Semantic Segmentation）</strong>，本质上都是在做这种区域划分：</p>
 <figure data-block-id="b-ch10-1-seg-concept-fig" data-block-kind="object" class="reading-figure"><img data-asset="ch10-1-seg-concept-triple" alt="图像分割区域划分概念三联图：原始桌面场景、SLIC超像素分割与多类别语义分割"><figcaption>图像分割的区域划分概念示例：(a) 原始真实桌面图像 $R$；(b) 超像素分割按局部颜色与空间邻近性将画面拆分为约 180 个紧贴边缘的均匀小块 $R_1,\dots,R_n$；(c) 语义分割按高层对象类别将画面划分为笔记本电脑、水杯、桌面、墙面与电源线五个语义子区域（原图与语义掩膜源自 <a href="https://commons.wikimedia.org/wiki/File:Image-segmentation-example.jpg" target="_blank" rel="noopener">Wikimedia Commons / Martin Thoma</a>，CC0 公有领域）</figcaption></figure>
 <p data-block-id="b-ch10-1-cues-lead">怎样让计算机自动完成这种切分？本章按两条互补的技术路线展开：</p>
@@ -12,13 +12,16 @@ cp('10','0','ch10-intro','图像分割导读','第10-1章 点、线与边缘（�
 <figure data-block-id="b-ch10-1-two-routes-fig" data-block-kind="object" class="reading-figure"><img data-asset="ch10-1-two-routes-examples" alt="图像分割两条技术路线的真实实例对比：上排车头边缘与直线检测定位车牌，下排显微镜血细胞直方图阈值直接分割区域"><figcaption>两条分割路线的真实场景对照：上排对应第 10-1 章“点、线、边缘 → 直线”路线——从实拍车头图像（a）提取梯度边缘线（b），再检测车牌四条边界直线交汇定位出牌照位置（c，原图源自 <a href="https://commons.wikimedia.org/wiki/File:Volkswagen_Golf_Alltrack_(2020)_1X7A0289.jpg" target="_blank" rel="noopener">Wikimedia Commons / Alexander Migl</a>，CC BY-SA 4.0）；下排对应第 10-2 章“区域相似性”路线——针对前景细胞与明亮玻片背景反差鲜明的显微镜血细胞图像（d），直接依据双峰灰度直方图求取 Otsu 最优阈值 $T$（e）一步切分出全部细胞区域（f，原图源自 <a href="https://commons.wikimedia.org/wiki/File:Blood_cells_under_the_microscope_01.jpg" target="_blank" rel="noopener">Wikimedia Commons / Sadia Afrin</a>，CC BY 4.0）</figcaption></figure>
 
 <figure data-block-id="b-ch10-intro-svg" data-block-kind="object" class="reading-figure">
-<svg viewBox="0 0 750 226" style="width:100%;max-width:740px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="第10章图像分割双分支体系总览图">
+<svg viewBox="0 0 750 332" style="width:100%;max-width:740px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="第10章图像分割三分支体系总览图">
   <defs>
     <marker id="ch10u-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M1 1L9 5L1 9Z" fill="#176d67"/>
     </marker>
     <marker id="ch10u-arro" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M1 1L9 5L1 9Z" fill="#a8592e"/>
+    </marker>
+    <marker id="ch10u-arrp" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M1 1L9 5L1 9Z" fill="#5b4398"/>
     </marker>
   </defs>
   <g font-family="Segoe UI, Microsoft YaHei, sans-serif" text-anchor="middle">
@@ -37,12 +40,12 @@ cp('10','0','ch10-intro','图像分割导读','第10-1章 点、线与边缘（�
     <line x1="252" y1="67" x2="720" y2="67" stroke="#e2ece8"/>
     <text x="486" y="87" font-size="11" fill="#223e37"><tspan font-weight="700">10-1.3 二阶边缘</tspan>：LoG 墨西哥草帽过零点与 DoG 近似 ｜ <tspan font-weight="700">10-1.4 直线检测</tspan>：Hough 变换参数投票</text>
 
-    <!-- Bottom Branch: 10-2 Region Segmentation -->
+    <!-- Middle Branch: 10-2 Region Segmentation -->
     <rect x="14" y="118" width="198" height="92" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.7"/>
     <text x="113" y="143" font-size="12.8" font-weight="700" fill="#9c4c27">第 10-2 章 · 区域分割</text>
     <text x="113" y="163" font-size="10.8" fill="#473226">直接输出图像的一个区域</text>
     <text x="113" y="181" font-size="10.1" fill="#6f5344">从灰度阈值与空间连通生长</text>
-    <text x="113" y="196" font-size="10.1" fill="#6f5344">到以像素 RGB 为特征的聚类</text>
+    <text x="113" y="196" font-size="10.1" fill="#6f5344">到像素聚类、图割与语义分割</text>
 
     <path d="M212,164 L232,164" fill="none" stroke="#a8592e" stroke-width="1.7" marker-end="url(#ch10u-arro)"/>
 
@@ -50,15 +53,31 @@ cp('10','0','ch10-intro','图像分割导读','第10-1章 点、线与边缘（�
     <text x="486" y="141" font-size="11.4" font-weight="700" fill="#9c4c27">10-2.1 灰度阈值与 Otsu 最优切分 → 10-2.2 分水岭分割 → 10-2.3 区域生长与分裂合并</text>
     <text x="486" y="161" font-size="10.5" fill="#5e4537">前景背景显著差异图的类间方差最大化 · 粘连目标浸没筑坝切分 · 种子扩张与四叉树并集检验</text>
     <line x1="252" y1="173" x2="720" y2="173" stroke="#eee2d8"/>
-    <text x="486" y="194" font-size="11" fill="#473226"><tspan font-weight="700" fill="#176d67">10-2.4 像素特征聚类</tspan>：把每个像素的 RGB 视作特征向量，直接运用经典 K-means 聚类实现分割</text>
+    <text x="486" y="194" font-size="10.7" fill="#473226"><tspan font-weight="700" fill="#176d67">10-2.4*</tspan> K-means 像素聚类 ｜ <tspan font-weight="700" fill="#176d67">10-2.5*</tspan> 图割与 GrabCut ｜ <tspan font-weight="700" fill="#176d67">10-2.6*</tspan> 有监督语义分割与 SAM</text>
+
+    <!-- Bottom Branch: 10-3 Object Detection & Instance Segmentation -->
+    <rect x="14" y="226" width="198" height="92" rx="7" fill="#f3effa" stroke="#6b52ae" stroke-width="1.7"/>
+    <text x="113" y="251" font-size="12.2" font-weight="700" fill="#523a96">第 10-3 章 · 目标检测与实例分割</text>
+    <text x="113" y="271" font-size="10.8" fill="#322653">从语义掩膜走向独立个体</text>
+    <text x="113" y="289" font-size="10.1" fill="#56477e">现代网络任务头与损失设计</text>
+    <text x="113" y="304" font-size="10.1" fill="#56477e">及高密度病理细胞实例分割</text>
+
+    <path d="M212,272 L232,272" fill="none" stroke="#5b4398" stroke-width="1.7" marker-end="url(#ch10u-arrp)"/>
+
+    <rect x="236" y="226" width="500" height="92" rx="7" fill="#ffffff" stroke="#d5cce9" stroke-width="1.4"/>
+    <text x="486" y="249" font-size="11.3" font-weight="700" fill="#523a96">10-3.1* 实例/全景分割与 GIoU / Focal Loss → 10-3.2* R-CNN 与 YOLO 系列任务头</text>
+    <text x="486" y="269" font-size="10.4" fill="#433666">RoIAlign 与类解耦二值掩膜头 · YOLO 分类/回归解耦头 · YOLACT / YOLO-Seg 原型线性组合头</text>
+    <line x1="252" y1="281" x2="720" y2="281" stroke="#e6e0f3"/>
+    <text x="486" y="302" font-size="10.6" fill="#322653"><tspan font-weight="700" fill="#523a96">10-3.3*</tspan> DETR 匈牙利集合损失与 Mask2Former ｜ <tspan font-weight="700" fill="#523a96">10-3.4*</tspan> 病理实例分割（HoVer / Cellpose / CellSAM）</text>
   </g>
 </svg>
-<figcaption>第 10 章图像分割全貌：第 10-1 章借导数捕捉灰度变化以检测点、线、边缘与直线；第 10-2 章直接划分出图像的各个目标区域</figcaption>
+<figcaption>第 10 章图像分割与目标实例解析全貌：第 10-1 章借导数检测点、线、边缘与直线；第 10-2 章按区域属性做经典分割与语义分割；第 10-3 章延伸解读现代目标检测、实例分割与病理细胞实例分割的任务头设计</figcaption>
 </figure>
 
-<h2 data-block-id="b-ch10-intro-story">两条分支路线各自解决什么工程问题？</h2>
+<h2 data-block-id="b-ch10-intro-story">三条分支路线各自解决什么工程问题？</h2>
 <p data-block-id="b-ch10-intro-p1"><strong>第一分支（第 10-1 章 点、线与边缘）</strong>从“导数能够检测出灰度的变化”这一基本事实出发——图像中灰度发生剧烈变化的位置恰恰对应于孤立点、线与边缘，导数正是检测这些局部模式的基础。<a href="#point-line">10-1.1 节</a>先厘清一阶与二阶导数在灰阶变化剖面上的响应特点，给出孤立点检测核与四方向细线检测核；<a href="#edge-detectors">10-1.2 节</a>展开 Roberts、Prewitt、Sobel 一阶梯度检测，并引出融合高斯平滑、沿梯度方向非极大值抑制（NMS）与高低双阈值滞后连接的 <strong>Canny 边缘检测算法</strong>；<a href="#log-dog">10-1.3 节</a>介绍“先高斯平滑再找二阶零交叉”的 <strong>LoG 与 DoG</strong> 体系；<a href="#hough">10-1.4 节</a>进一步通过斜截式与极坐标法线式 <strong>Hough 变换</strong>在参数空间投票寻峰，检测图像中的几何直线。</p>
-<p data-block-id="b-ch10-2-intro-p1"><strong>第二分支（第 10-2 章 区域分割）</strong>直接输出图像的一个区域：我们从最简单的阈值法来区分前景与背景灰度差异明显的图像开始（<a href="#thresholding">10-2.1 节</a>），通过 <strong>Otsu 最大类间方差法</strong>寻求数学意义上的最优切分；当多个目标彼此挨擦粘连时，<a href="#watershed">10-2.2 节</a>利用<strong>分水岭算法</strong>在粘连处筑坝切开；<a href="#region-growing">10-2.3 节</a>结合空间邻接关系实现种子<strong>区域生长与四叉树分裂合并</strong>；进一步到了彩色图像（<a href="#clustering-segmentation">10-2.4 节</a>），我们简单地将像素的 RGB 视作特征，就可以开始使用 <strong>K-means</strong> 这样经典的机器学习算法实现图像分割。</p>
+<p data-block-id="b-ch10-2-intro-p1"><strong>第二分支（第 10-2 章 区域分割）</strong>直接输出图像的一个区域：我们从最简单的阈值法来区分前景与背景灰度差异明显的图像开始（<a href="#thresholding">10-2.1 节</a>），通过 <strong>Otsu 最大类间方差法</strong>寻求数学意义上的最优切分；当多个目标彼此挨擦粘连时，<a href="#watershed">10-2.2 节</a>利用<strong>分水岭算法</strong>在粘连处筑坝切开；<a href="#region-growing">10-2.3 节</a>结合空间邻接关系实现种子<strong>区域生长与四叉树分裂合并</strong>；进一步到了彩色图像（<a href="#clustering-segmentation">10-2.4 节</a>），我们简单地将像素的 RGB 视作特征，就可以开始使用 <strong>K-means</strong> 这样经典的机器学习算法实现图像分割；选读拓展则延伸至交互式图割 <strong>GrabCut</strong>（<a href="#graphcut-grabcut">10-2.5 节</a>）与以 U-Net、<strong>SAM</strong> 为代表的有监督语义分割与分割大模型（<a href="#supervised-sam-segmentation">10-2.6 节</a>）。</p>
+<p data-block-id="b-ch10-3-intro-p1"><strong>第三分支（第 10-3 章 目标检测与实例分割，高阶延伸选读）</strong>承接 10-2.6 节的语义分割与 SAM，聚焦“无需人工点击提示，网络如何自动区分同类别的不同个体”这一现代视觉核心命题，重点剖析各流派<strong>任务头（Task Head）与损失函数（Loss）的设计思想</strong>：<a href="#detection-instance-basics">10-3.1 节</a>界定语义/检测/实例/全景分割及 PQ 指标，推导 GIoU/DIoU 框回归损失、Focal Loss 与贪心 NMS 的边界；<a href="#rcnn-yolo-task-heads">10-3.2 节</a>对照两阶段 <strong>Mask R-CNN</strong>（<code>RoIAlign</code> 与类解耦二值掩膜头）与单阶段 <strong>YOLO / YOLO-Seg</strong>（分类回归解耦头与全图原型线性组合头）；<a href="#vit-detr-query-heads">10-3.3 节</a>解析基于 Transformer 可学习查询与二分图匈牙利一对一匹配损失的免 NMS 集合预测体系（<strong>DETR</strong> 与 <strong>Mask2Former</strong> 统一分割头）；<a href="#pathology-instance-segmentation">10-3.4 节</a>深入高密度<strong>计算病理与细胞实例分割</strong>前沿，系统梳理 <strong>HoVer-Net、HoVer-NeXt、Cerberus、CellViT、Cellpose 与 CellSAM</strong> 如何以质心距离梯度场、拓扑热扩散流场与自动检测框提示攻克严重粘连与非凸细胞形态。</p>
 
 <h2 data-block-id="b-ch10-intro-goals">本章核心掌握目标</h2>
 <ul>
@@ -67,6 +86,7 @@ cp('10','0','ch10-intro','图像分割导读','第10-1章 点、线与边缘（�
   <li data-block-id="b-ch10-goal-3">理解直线的斜截式对偶困境与极坐标法线式 $\rho = x\cos\theta + y\sin\theta$ Hough 变换检测直线的投票原理，了解 LoG 零交叉边缘定位与 DoG 近似的思想。</li>
   <li data-block-id="b-ch10-2-goal-1">掌握基础全局迭代阈值法与 Otsu 最大类间方差准则 $\sigma_B^2(T) = \omega_0\omega_1(\mu_0-\mu_1)^2$，理解噪声与光照变化对阈值分割的影响及平滑预处理、局部阈值的应对思路。</li>
   <li data-block-id="b-ch10-2-goal-2">理解分水岭浸没水位上升时的筑坝条件、种子区域生长与四叉树分裂合并规则，以及将像素 RGB 视作特征向量的 K-means 聚类分割思想。</li>
+  <li data-block-id="b-ch10-3-goal-1">（延伸选读）理解现代目标检测与实例分割的核心任务头与损失演进：GIoU/DIoU 框损失与 Focal Loss、Mask R-CNN 的 RoIAlign 与类解耦掩膜头、YOLO 解耦头与原型线性组合、DETR/Mask2Former 匈牙利集合匹配，以及病理细胞实例分割中 HoVer 距离梯度场与 Cellpose 拓扑流场的设计逻辑。</li>
 </ul>
 
 <h2 data-block-id="b-ch10-qp-heading">要点速览</h2>
@@ -77,6 +97,7 @@ cp('10','0','ch10-intro','图像分割导读','第10-1章 点、线与边缘（�
   <li><strong>Otsu 阈值准则、平滑预处理与局部阈值</strong>：Otsu <strong>仅需灰度直方图即可计算</strong>，准则是<strong>最大化类间方差 $\sigma_B^2(k)$（等价于最小化类内方差）</strong>；强高斯噪声下先做空间平滑反而能使宽缓单峰直方图重新裂变为尖锐双峰（说明<strong>空间平滑并不总会使灰度直方图变得更平滑</strong>）；<strong>非均匀光照或阴影文档</strong>须改用<strong>局部自适应阈值</strong>。<a class="qp-ref" href="#thresholding">10-2.1 节</a></li>
   <li><strong>分水岭筑坝条件与区域生长/分裂合并</strong>：浸没升水位时，<strong>仅当两个不同的已有集水盆地即将相遇合并时</strong>才构筑堤坝；切分粘连圆盘常对前景内部欧氏距离取负号并配合填谷标记抑制过分割；四叉树相邻块合并必须检验<strong>并集 $R_j \cup R_k$ 整体</strong>是否满足均匀性谓词。<a class="qp-ref" href="#watershed">10-2.2 节</a><a class="qp-ref" href="#region-growing">10-2.3 节</a></li>
   <li><strong>像素 RGB 特征与 K-means 聚类分割</strong>：将每个像素的颜色值（如 $(R,G,B)$）视作特征空间中的样本点，即可直接运用 K-means 迭代“按最近均值中心归类 $\to$ 重算各簇均值”完成区域聚类分割（需预先指定簇数 $K$）。<a class="qp-ref" href="#clustering-segmentation">10-2.4 节</a></li>
+  <li><strong>目标检测与实例分割任务头演进（延伸）</strong>：两阶段 <strong>Mask R-CNN</strong> 用双线性插值 <code>RoIAlign</code> 与类解耦 $K\times m\times m$ Sigmoid BCE 掩膜头精准抠图；单阶段 <strong>YOLO / YOLO-Seg</strong> 采用分类回归双支路解耦头并以“$32$ 张全图原型 $\times$ $32$ 维框系数”高速组装实例掩膜；<strong>DETR / Mask2Former</strong> 以可学习查询配合二分图匈牙利一对一匹配损失免除手工 NMS；高密度<strong>病理与细胞分割</strong>则弃用重叠严重的外接框，以质心距离梯度断崖（HoVer-Net）、三分类 BCB 图（HoVer-NeXt）、掩膜内热扩散拓扑流场（Cellpose）或 DETR 自动框提示赋能 SAM（CellSAM）实现密集个体分离。<a class="qp-ref" href="#detection-instance-basics">10-3.1～10-3.4 节</a></li>
 </ul>
 `));
 
@@ -616,7 +637,7 @@ ${cf('b-ch10-lap-terrain','laplacian-valley-peak','真实建筑屋檐边缘处�
 <h2 data-block-id="ch10-2-log-dog">1. Marr-Hildreth 算法：二阶边缘检测原理与零交叉门限</h2>
 <p data-block-id="b-ch10-mh-intro">经典的 <strong>Marr-Hildreth 算法</strong>正是完全基于上面的原理，其过程可概括为三步：</p>
 <ol data-block-id="b-ch10-mh-steps">
-  <li><strong>高斯平滑抑噪</strong>：由于二阶导数对噪声极为敏感，先用标准差为 $\sigma$ 的二维高斯核 $G_\sigma$ 对输入图像 $f$ 做平滑滤波以抑制噪声，得到 $G_\sigma * f$；</li>
+  <li><strong>高斯平滑抑噪</strong>：正如 <a href="#point-line">10-1.1 节</a>一维导数剖面所展示的，二阶导数对噪声极为敏感，因此先用标准差为 $\sigma$ 的二维高斯核 $G_\sigma$ 对输入图像 $f$ 做平滑滤波以抑制噪声，得到 $G_\sigma * f$；</li>
   <li><strong>计算拉普拉斯二阶响应</strong>：对平滑图像求二维拉普拉斯响应 $L(x,y) = \nabla^2(G_\sigma * f)$；</li>
   <li><strong>零交叉检测与幅值门限</strong>：检查每个像素 $3\times 3$ 邻域内四组相对方向（左/右、上/下、两条对角线）是否存在符号相反的像素对。此外，由于平坦背景中极微弱的噪声抖动也会在 $0$ 附近反复变号，必须附加<strong>跨零幅值差门限</strong>（如 $|L_+ - L_-| \ge T$，工程上常取峰值的 $4\%\sim 10\%$）过滤微弱伪影。</li>
 </ol>
@@ -644,6 +665,14 @@ ${formula('b-ch10-dog-sigma-eq',H`\sigma_{\mathrm{eq}}^2 = \frac{\sigma_1^2\,\si
 ${disclosure('延伸阅读：为什么 k = 1.6 常被称为经典视网膜比例？',H`<p>这一经验比例同时源于<strong>生物视觉生理建模</strong>与<strong>工程差分信噪比折中</strong>两方面：</p><ul><li><strong>视网膜拮抗感受野的 DoG 模型</strong>：生理学家 Kuffler（1953）发现哺乳动物视网膜神经节细胞具有同心圆状的“中心兴奋—周边抑制”（或中心抑制—周边兴奋）拮抗感受野；Rodieck 与 Stone（1965）及 Enroth-Cugell 与 Robson（1966）进一步指出，这类感受野的空间灵敏度分布恰好可以用“窄高斯兴奋中心（$\sigma_1$）减去宽高斯抑制周边（$\sigma_2$）”的 DoG 函数刻画（生理实测周边与中心的尺度比约为 $1.75:1$ 至 $5:1$）。</li><li><strong>Marr-Hildreth 逼近精度与抗抵消折中</strong>：从数学上看，二维归一化高斯函数满足热传导方程 $\frac{\partial G_\sigma}{\partial \sigma} = \sigma \nabla^2 G_\sigma$。记 $\sigma_2 = k\sigma_1$，当尺度比 $k \to 1$ 时有 $\frac{G_{k\sigma_1} - G_{\sigma_1}}{(k - 1)\sigma_1} \to \sigma_1 \nabla^2 G_{\sigma_1}$，即单纯论归一化波形形状，$k$ 越趋近于 $1$，DoG 与 $-\text{LoG}$ 就越完全重合。然而若真取 $k \approx 1$（即 $\sigma_2 \approx \sigma_1$），两个几乎相同的模糊图像相减会使差分信号幅值趋近于零，极易被量化误差或神经噪声淹没；反之若 $k$ 过大，频带过宽又会偏离 LoG 波形。Marr 与 Hildreth（1980）综合空间频带带宽、波形拟合度与差分响应强度指出，<strong>$\sigma_2 / \sigma_1 \approx 1.6$</strong> 是用 DoG 模拟生物视觉 LoG 算子最理想的折中比例，课本与后续多尺度视觉算法（如 SIFT）均沿用了这一经典参考值。</li></ul>`,'b-ch10-dog-retina-note')}
 <p data-block-id="b-ch10-dog-lab-lead">真的这么像吗？在下方核形态对比实验中调节基准尺度 $\sigma_1$ 与尺度比 $k = \sigma_2 / \sigma_1$（可对比经典视网膜比例 <code>k = 1.6</code> 与 <code>k = 1.1</code>），直接核对一维墨西哥草帽曲线的重合度、二维核外观以及皮尔逊相关系数 $r$：</p>
 ${lab('dog-approx-log-lab','交互验证：高斯差分（DoG）如何精准逼近 LoG 墨西哥草帽','调节基准尺度 σ₁ 与尺度比 k = σ₂ / σ₁，左侧观察两个高斯钟形 G_{σ₁} 与 G_{σ₂} 的形态，右侧同轴叠加归一化 DoG 与等效尺度 LoG 剖面，下方并排对比两者的二维核图与相关系数 r。')}
+<p data-block-id="b-ch10-dog-summary">回顾本节脉络，二阶边缘检测本质上始终围绕着拉普拉斯算子展开：<strong>Marr-Hildreth 算法</strong>按部就班地依次执行高斯平滑、求拉普拉斯二阶响应与高响应过零点检测；<strong>LoG 算子</strong>利用卷积结合律，发现可以把“平滑”与“求拉普拉斯”合并在一步单核卷积中完成；而 <strong>DoG 算子</strong>则进一步用两个不同尺度高斯核的差分来近似 LoG。</p>
+${disclosure('工程拓展：既然 LoG 可以合并为单核卷积，为什么实际视觉算法仍偏爱 DoG？',H`
+<p data-block-id="b-ch10-dog-why-lead">既然 $\nabla^2(G_\sigma * f) = (\nabla^2 G_\sigma) * f$ 已经能用一个预先算好的二维 LoG 核一步卷积完成，为什么工业界和许多经典视觉算法还要绕道用两个高斯核相减（DoG）去近似它？核心原因在于<strong>大尺度可分离加速</strong>与<strong>多尺度金字塔零开销复用</strong>两项工程红利：</p>
+<ul data-block-id="b-ch10-dog-why-list">
+  <li><strong>大尺度核下的可分离计算量优势</strong>：对于 $5\times 5$ 这类单一小尺度核，直接做二维 LoG 卷积每像素只需 $25$ 次乘加，计算开销本就可接受；但正如前文自测题所验证的，<strong>二维 LoG 核不可分离为单个列核与行核的外积</strong>，一旦平滑尺度增大（例如取 $\sigma = 4$，核宽约 $K = 25$），直接二维 LoG 卷积每像素高达 $K^2 = 625$ 次乘加。反观 DoG 所用的两个二维高斯核 $G_{\sigma_1}, G_{\sigma_2}$ 均<strong>严格可分离</strong>，各自拆成一维行卷积加一维列卷积再相减，每像素仅需 $2K + 2K + 1 = 101$ 次运算，核尺寸越大加速比越显著。</li>
+  <li><strong>多尺度高斯金字塔中的“顺手相减、零额外卷积”</strong>：在斑点检测与局部特征提取（典型如第 <a href="#sift-surf">11-2.3 节</a>的 SIFT 算法）中，为了同时寻找不同大小的图像结构，算法原本就必须用可分离高斯核连续平滑图像，构建一整套尺度按比例递增的高斯尺度空间 $\{G_{k^i\sigma} * f\}$。在此框架下，根本无需再额外设计任何二阶导数核去做卷积——<strong>直接将金字塔中相邻两层现成的高斯平滑图像逐像素相减</strong>，仅花每像素 $1$ 次减法的极低代价，就能顺带拿齐所有尺度上的二阶带通响应！</li>
+</ul>
+`,'b-ch10-dog-why-disc')}
 ${codeExample('b-second-edges-core', {
   kind: 'library',
   title: 'LoG 零交叉与 DoG 近似边缘响应',
@@ -707,42 +736,64 @@ ${formula('b-ch10-4-kb-duality',H`y_i = k x_i + b \;\Longleftrightarrow\; b = -x
   <li>图像空间 $(x, y)$ 里<strong>穿过同一个点 $(x_i, y_i)$ 的无穷多条不同斜率直线</strong>，对应参数空间 $(k, b)$ 里的<strong>同一条直线 $b = -x_i k + y_i$</strong>；</li>
   <li>反过来，如果图像空间里有三个边缘点 $(x_1,y_1), (x_2,y_2), (x_3,y_3)$ 恰好<strong>共线</strong>（同处一条真实直线 $y = k^* x + b^*$ 上），那么它们各自在 $(k, b)$ 参数空间里画出的三条直线，就必定<strong>精准相交于同一个公共参数点 $(k^*, b^*)$</strong>！若图像中有两条不同的直线，参数空间里就会出现两个多线交汇的投票高峰。</li>
 </ul>
-<p data-block-id="b-ch10-4-kb-lab-lead">先别急着背后面的三角函数公式！在下方斜截式交互实验中按顺序点击四个预设场景：① 先看穿过单点 $P_1(2,2)$ 的束线如何随斜率 $k$ 旋转并在右图扫出直线 $b = -2k + 2$；② 再看三个共线点如何在 $(k, b)$ 平面三线交于一点；③ 看两条直线如何形成双交点；④ 最后点击“逼近竖直线”，亲眼看看斜截式会撞上什么麻烦：</p>
-${lab('hough-slope-lab','斜截式 y = kx + b 的点—线对偶与参数空间交汇实验','按 ① 单点旋转斜率 k → ② 三共线点交汇 → ③ 双直线双峰 → ④ 逼近竖直线斜率爆炸 四步切换预设（或直接在左图网格点击增删点），直观理解图像点如何变成 (k, b) 参数直线并交汇投票。')}
+<p data-block-id="b-ch10-4-kb-lab-lead">先别急着背后面的三角函数公式！在下方斜截式交互实验中按顺序切换五个场景：① 先在左图拖拽（或拖动滑块）让候选直线绕单点 $P_1(2,2)$ 旋转，观察其参数 $(k,b)$ 如何在右图扫出对偶直线 $b = -2k + 2$；② 再看三个共线点如何在 $(k, b)$ 平面三线交于唯一解；③ 看两条直线如何形成双交点；④ 切换到“逼近竖直线”，亲眼看看斜截式会撞上什么麻烦；⑤ 最后也可切到自由布点模式，自行点击网格增删边缘点验证多线交汇：</p>
+${lab('hough-slope-lab','斜截式 y = kx + b 的点—线对偶与参数空间交汇实验','按 ① 绕单点 P(2,2) 旋转直线 → ② 三共线点交汇 → ③ 双直线双峰 → ④ 逼近竖直线斜率发散 → ⑤ 自由增删边缘点 五步切换场景，直观理解图像点如何变成 (k, b) 参数直线并交汇投票。')}
 
 <h2 data-block-id="b-ch10-4-normal-h2">2. 为什么还要引入极坐标法线式 $\rho = x\cos\theta + y\sin\theta$？</h2>
-<p data-block-id="b-8b5c4256b8b54ebd">在上方实验点击第 ④ 个预设“逼近竖直线”时，你已经亲眼看到了斜截式的唯一致命软肋：当图像里的边缘越来越接近竖直（如建筑墙角、电线杆 $x = c$）时，斜率 $k \to \pm\infty$、截距 $b \to \mp\infty$，交点直接飞出了画布之外，计算机根本无法在内存里开辟一张覆盖 $(-\infty, +\infty)$ 的二维数组来统计票数！为了彻底消除“竖直线斜率无穷大”的奇异性，Duda 与 Hart（1972）改用直线的<strong>极坐标法线方程（Normal Representation）</strong>：</p>
+<p data-block-id="b-8b5c4256b8b54ebd">在上方实验切换到第 ④ 个场景“逼近竖直线”时，你已经亲眼看到了斜截式的唯一致命软肋：当图像里的边缘越来越接近竖直（如建筑墙角、电线杆 $x = c$）时，斜率 $k \to \pm\infty$、截距 $b \to \mp\infty$，交点直接飞出了画布之外，计算机根本无法在内存里开辟一张覆盖 $(-\infty, +\infty)$ 的二维数组来统计票数！为了彻底消除“竖直线斜率无穷大”的奇异性，Duda 与 Hart（1972）改用直线的<strong>极坐标法线方程（Normal Representation）</strong>。参照下图左侧的几何关系：从坐标原点向直线作垂线（法线），设法线长度为 $\rho$、法线与 $x$ 轴的夹角为 $\theta$，则在两个直角三角形中可立即读出直线在 $x$ 轴与 $y$ 轴上的截距分别为 $x_0 = \frac{\rho}{\cos\theta}$ 和 $y_0 = \frac{\rho}{\sin\theta}$；代入直线的截距式方程 $\frac{x}{x_0} + \frac{y}{y_0} = 1$ 并两边同乘 $\rho$，便得到法线方程：</p>
 ${formula('b-6a36903b47ae4d4a',H`\rho = x\cos\theta + y\sin\theta`)}
-<p data-block-id="ch10-3-normal-meaning">式中 $\theta$ 是从坐标原点向直线所作垂线（法线）与 $x$ 轴的夹角，$\rho$ 是原点沿该法线到直线的有向距离。这样一换，$\theta \in [-90^\circ, 90^\circ)$、$|\rho| \le \sqrt{M^2 + N^2}$（不超过图像对角线长度）<strong>全部严格有界</strong>！对偶投票的逻辑与刚才的斜截式完全一致，只不过图像空间中的每一个边缘点 $(x_i, y_i)$ 在 $(\theta, \rho)$ 参数平面上画出的轨迹从“直线”变成了一道有界的<strong>正弦曲线</strong>；而图像里共线的若干边缘点画出的多条正弦曲线，依然会在代表那条公共直线的 $(\theta^*, \rho^*)$ 处汇聚相交！</p>
-${cf('b-cde0959f0300486a','C10-1-093-00','富含平行与正交直线边缘的建筑场景图像')}
+${cf('b-ch10-1-hough-norm-fig','ch10-1-hough-normal-principle','直线的极坐标法线表示与参数空间对偶曲线：(左) 由原点到直线的法线距离 ρ 与法线角 θ 确定唯一一条直线；(中) 图像空间共线两点 (xᵢ, yᵢ) 与 (xⱼ, yⱼ) 在 (θ, ρ) 参数平面映射为两条余弦曲线并交于公共直线参数 (θ′, ρ′)；(右) 严格有界的离散累加器网格')}
+<p data-block-id="ch10-3-normal-meaning">为什么固定图像中的一个边缘点 $(x_i, y_i)$ 后，它在 $(\theta, \rho)$ 参数平面上画出的轨迹恰好是一条<strong>余弦曲线</strong>？不妨令该点到原点的距离为 $R = \sqrt{x_i^2 + y_i^2}$（非原点处 $R \gt 0$），由于 $\left(\frac{x_i}{R}\right)^2 + \left(\frac{y_i}{R}\right)^2 = 1$，总能找到唯一的辅助角 $\phi = \operatorname{atan2}(y_i, x_i)$ 使得 $\cos\phi = \frac{x_i}{R}$、$\sin\phi = \frac{y_i}{R}$，利用两角差的余弦公式化简即可一目了然：</p>
+${formula('b-ch10-4-rho-cos-proof',H`\rho(\theta) = x_i\cos\theta + y_i\sin\theta = R\bigl(\cos\phi\cos\theta + \sin\phi\sin\theta\bigr) = \sqrt{x_i^2 + y_i^2}\,\cos(\theta - \phi)`)}
+<p data-block-id="b-ch10-4-normal-bounded">这说明对任意给定的边缘点 $(x_i, y_i)$，$\rho$ 关于 $\theta$ 确实是振幅为 $\sqrt{x_i^2 + y_i^2}$、初相偏移为 $\phi$ 的严格余弦函数！更关键的是，此时 $\theta \in [-90^\circ, 90^\circ)$、$|\rho| \le \sqrt{M^2 + N^2}$（不超过图像对角线长度）<strong>全部严格有界</strong>。如上图中间所示，图像空间中每一个边缘点映射为参数平面上的一条有界余弦曲线，而共线的若干边缘点画出的多条余弦曲线，必定在代表那条公共直线的 $(\theta', \rho')$ 处汇聚相交！</p>
 
 <h2 data-block-id="b-c44310c5a66f4431">3. 离散累加器投票与有限线段提取</h2>
-<p data-block-id="b-second-hough-example">在计算机实现中，我们将 $(\theta, \rho)$ 平面划分成离散网格，称为<strong>累加器数组 $H(\theta, \rho)$</strong>（初值全为 $0$）。对每个边缘点 $(x_i, y_i)$，遍历所有离散角度 $\theta_k$ 算出 $\rho_k = x_i\cos\theta_k + y_i\sin\theta_k$，给对应的格子投上一票（$H(\theta_k, \rho_k) \leftarrow H + 1$）。不妨手算检验竖直线上的三个断开点 $(20, 10)$、$(20, 30)$、$(20, 50)$：当遍历到法线水平角 $\theta = 0^\circ$ 时，三点算出的 $\rho = x\cos 0^\circ + y\sin 0^\circ$ 全都等于 $20$，于是累加器格子 $(0^\circ, 20)$ 连收三票形成高亮峰值；而在其他角度下三票分散在不同格子里。点击下方实验逐步加入边缘点，观察正弦曲线束如何在累加器中叠出亮峰，并点击亮峰反查图像中的对应直线：</p>
-${lab('hough-voting-lab','边缘点怎样投票','从一个边缘点开始逐渐加入其余点，观察正弦曲线交汇成峰；点击累加器亮峰查看对应图像直线。')}
-<p data-block-id="b-92729955fb6f49df">实际工程中使用 Hough 变换还需兼顾两点：一是<strong>网格分辨率</strong>——格子太细会让原本共线的带噪点把票投散到邻格，格子太粗又会把相近的两条平行线混为一谈；二是<strong>从无限直线回到有限线段</strong>——累加器峰值 $(\theta^*, \rho^*)$ 只给出了一条贯穿全图的数学直线方程，后续需回到二值边缘图（如 MATLAB 的 <code>houghlines</code> 或 Python 的 <code>probabilistic_hough_line</code> / <code>cv2.HoughLinesP</code>），沿着该直线找出真正有边缘点支撑的起止端点，填补小于阈值的小缺口并剔除过短碎片。</p>
-${disclosure('拓展：圆的 Hough 变换与广义 Hough 变换',H`<p data-block-id="b-ad03aaba58b84acc">只要目标轮廓能写成参数方程，投票思想就能照搬。例如圆方程 $(x - a)^2 + (y - b)^2 = r^2$ 含有圆心 $(a,b)$ 与半径 $r$ 三个未知参数：若半径 $r$ 已知，每个边缘点在二维 $(a,b)$ 累加器上画一个圆来投票；若半径未知，则在三维累加器 $H(a, b, r)$ 中画圆锥面投票（计算量随参数维数指数增长，常结合边缘梯度方向来缩减搜索范围）。对于没有解析方程的任意刚性形状，还可以预先建立一张记录“边界梯度方向 $\to$ 参考中心相对位移”的 R-table，这就是<strong>广义 Hough 变换</strong>。</p>`)}
+<p data-block-id="b-second-hough-example">在计算机实现中，先对灰度原图执行边缘检测（如 Canny 算子）获得二值边缘点集，再如上图右侧所示将有界的 $(\theta, \rho)$ 平面划分为离散网格，称为<strong>累加器数组 $H(\theta, \rho)$</strong>（初值全为 $0$）。对每个边缘点 $(x_i, y_i)$，遍历所有离散角度 $\theta_k$ 算出 $\rho_k = x_i\cos\theta_k + y_i\sin\theta_k$ 并给对应格子投上一票（$H(\theta_k, \rho_k) \leftarrow H + 1$）；所有边缘点投完票后，票数高耸的局部极大值就对应画面中最显著的共线直线。在下方建筑图像实验中观察“原图 $\to$ Canny 边缘与检出直线叠加 $\to$ Hough 累加器”的完整流程，拖动滑块由最强峰值逐步放宽至前 $100$ 个较强峰值，对照累加器亮点与图像中的直线：</p>
+${lab('hough-voting-lab','Hough 累加器峰值筛选与直线检出','完整展示“输入灰度原图 → Canny 边缘与前 K 条直线叠加 → Hough 累加器热力图与峰值点”；拖动滑块调节提取的最强峰值数 Top-K（1～100），或点击累加器峰值点高亮对应直线。')}
+<p data-block-id="b-92729955fb6f49df">实际工程中使用 Hough 变换还需兼顾两项关键细节：一是<strong>累加器网格分辨率</strong>——格子太细会让原本共线的带噪边缘点把票投散到邻格，格子太粗又会把相近的平行线混为一谈；二是<strong>从无限直线回到有限线段</strong>——累加器峰值 $(\theta^*, \rho^*)$ 只给出了贯穿全图的无限长数学直线（见下图 a），而真实建筑窗框与墙棱都是有起止边界的有限线段。为此，工程上在寻峰后还需结合二值边缘图提取有效线段（例如 MATLAB 中的 <code>houghlines(E, theta, rho, P, 'FillGap', 5, 'MinLength', 7)</code>，或 Python 中的 <code>probabilistic_hough_line</code> / <code>cv2.HoughLinesP</code>）：沿着每条峰值直线扫描真正有边缘像素支撑的区间，将间隔不超过 <code>FillGap</code> 的断开小缺口自动桥接合并，同时剔除总长度短于 <code>MinLength</code> 的零碎杂波段，最终输出每条线段的精确起止端点 <code>point1</code> 与 <code>point2</code>（见下图 b）：</p>
+${cf('b-ch10-1-houghlines-fig','ch10-1-houghlines-segments','从累加器峰值无限延伸直线到有限线段提取（建筑场景前 10 个峰值）：(a) 峰值参数直接绘出的贯穿全图无限直线；(b) 结合 Canny 边缘经 houghlines（FillGap = 5, MinLength = 7）恢复出的真实有限线段，黄 × 与红 × 分别标出每段起点与终点，青色高亮全图最长线段')}
+${disclosure('拓展：圆、椭圆的 Hough 变换与任意形状的广义 Hough 变换',H`<p data-block-id="b-ad03aaba58b84acc">只要目标轮廓能写成参数方程，“边缘点向参数空间累加器投票寻峰”的思想就能直接推广：例如<strong>圆方程</strong> $(x - a)^2 + (y - b)^2 = r^2$ 含圆心 $(a,b)$ 与半径 $r$ 三个参数，可在三维累加器 $H(a,b,r)$ 中投票检出不同大小的圆（下图 a）；倾斜视角下的圆口在透视投影中会变形为含 $5$ 个参数的<strong>椭圆</strong>，同样可通过边缘点配对结合边缘梯度方向约束高效拟合（下图 b）。甚至对于<strong>完全写不出解析方程的任意非参数化刚性形状</strong>（下图 c），Ballard（1981）提出的<strong>广义 Hough 变换（Generalized Hough Transform, GHT）</strong>只需在模板轮廓上任选一个参考中心 $\mathbf{x}_c$，预先按边界梯度方向角 $\phi$ 建好一张记录“边缘点指向参考中心的相对位移向量 $\mathbf{r}(\phi)$”的查找表（<strong>R-table</strong>）；检测时每个边缘点按自身梯度方向查表向候选中心 $(x + \Delta x, y + \Delta y)$ 投票，即便画面存在其他形状干扰或局部遮挡缺口，累加器 $H(x_c, y_c)$ 依然能在真实目标中心激发出清晰的尖峰。</p>
+${cf('b-ch10-1-hough-shapes-fig','ch10-1-hough-shapes-ght','Hough 投票思想从直线向其他参数化曲线与非参数化任意形状的推广：(a) 圆 Hough 变换自动检出实拍图像中不同面额与半径的硬币；(b) 椭圆 Hough 变换拟合倾斜视角下的咖啡杯口边缘；(c) 广义 Hough 变换利用 R-table 边界梯度位移表在多物体干扰与局部缺口下精准投票定位无解析方程的不规则形状')}`)}
 ${codeExample('b-second-hough-core', {
   kind: 'library',
-  title: 'Canny 边缘 + Hough 累加器寻峰与线段恢复',
+  title: 'Canny 边缘 + Hough 累加器寻峰与有限线段端点提取',
   matlab: {
     filename: 'hough_demo.m',
     key: H`E = edge(I, 'canny');
 [H, theta, rho] = hough(E);
-P = houghpeaks(H, 5);   % 提取票数最高的前 5 个参数峰
-lines = houghlines(E, theta, rho, P, 'FillGap', 5, 'MinLength', 15);`,
+P = houghpeaks(H, 10, 'threshold', ceil(0.3 * max(H(:))));
+lines = houghlines(E, theta, rho, P, 'FillGap', 5, 'MinLength', 7);`,
     full: H`clear; close all;
 file = '输入图片.png'; % 修改为自己的图片路径
-I = im2double(imread(file));
+I = imread(file);
 if size(I, 3) == 3, I = rgb2gray(I); end
 E = edge(I, 'canny');
+
+% 1. 计算霍夫累加器并提取前 10 个显著峰值
 [H, theta, rho] = hough(E);
-P = houghpeaks(H, 5);
-lines = houghlines(E, theta, rho, P, 'FillGap', 5, 'MinLength', 15);
-imshow(I); hold on;
-for k = 1:numel(lines)
+P = houghpeaks(H, 10, 'threshold', ceil(0.3 * max(H(:))));
+
+% 2. 沿峰值直线回查 Canny 边缘图：桥接 <=5 像素小缺口，剔除 <7 像素短碎片
+lines = houghlines(E, theta, rho, P, 'FillGap', 5, 'MinLength', 7);
+
+% 3. 在边缘图上绘制有限线段、起止端点（黄× / 红×）并高亮最长线段
+figure; imshow(E); hold on;
+max_len = 0; xy_long = [];
+for k = 1:length(lines)
     xy = [lines(k).point1; lines(k).point2];
-    plot(xy(:, 1), xy(:, 2), 'g-', 'LineWidth', 2);
-end`,
+    plot(xy(:, 1), xy(:, 2), 'LineWidth', 2, 'Color', 'green');
+    plot(xy(1, 1), xy(1, 2), 'x', 'LineWidth', 2, 'Color', 'yellow'); % 起点
+    plot(xy(2, 1), xy(2, 2), 'x', 'LineWidth', 2, 'Color', 'red');    % 终点
+    len = norm(lines(k).point1 - lines(k).point2);
+    if len > max_len
+        max_len = len;
+        xy_long = xy;
+    end
+end
+if ~isempty(xy_long)
+    plot(xy_long(:, 1), xy_long(:, 2), 'LineWidth', 2.5, 'Color', 'cyan');
+end
+title('提取的有限直线段与起止端点');`,
     env: '代码需要 Image Processing Toolbox。'
   },
   python: {

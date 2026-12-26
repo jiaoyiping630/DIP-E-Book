@@ -30,7 +30,8 @@ const COURSE_TREE = [
     title: '图像分割',
     subchapters: [
       { id: '10-1', title: '点、线与边缘' },
-      { id: '10-2', title: '区域分割' }
+      { id: '10-2', title: '区域分割' },
+      { id: '10-3', title: '目标检测与实例分割' }
     ]
   },
   {
@@ -44,7 +45,8 @@ const COURSE_TREE = [
     ]
   },
   { id: '12', title: '相机模型与立体视觉基础' },
-  { id: '13', title: '视频与运动分析' }
+  { id: '13', title: '视频与运动分析' },
+  { id: '14', title: '图像生成基础' }
 ];
 
 const COURSE_CHAPTERS = [];

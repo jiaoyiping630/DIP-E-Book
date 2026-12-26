@@ -32,7 +32,7 @@ cp('9','0','ch9-intro','形态学运算导读','结构元几何探测 · 二值�
     <rect x="398" y="24" width="164" height="100" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.6"/>
     <text x="480" y="48" font-size="12.5" font-weight="700" fill="#176d67">9.4–9.6 连通与测地重建</text>
     <text x="480" y="70" font-size="11" fill="#35584f">9.4 边界 · 连通域 · 单点填孔</text>
-    <text x="480" y="88" font-size="11" fill="#35584f">9.6 测地膨胀/腐蚀与自动填孔</text>
+    <text x="480" y="88" font-size="10.4" fill="#6b7c74">9.6* 测地膨胀/腐蚀与自动填孔</text>
     <text x="480" y="108" font-size="10.2" fill="#6b7c74">9.5* 凸包、细化粗化与骨架</text>
 
     <line x1="562" y1="74" x2="586" y2="74" stroke="#176d67" stroke-width="1.8" marker-end="url(#ch9-arr)"/>
@@ -929,7 +929,7 @@ plt.show()`
 })}
 `));
 
-cp('9','6','geodesic-morphology','测地膨胀与测地腐蚀','标记与掩膜双图像约束 · 测地膨胀与测地腐蚀 · 形态学重建与全自动孔洞填充',reading(H`
+cp('9','6','geodesic-morphology','测地膨胀与测地腐蚀 *','标记与掩膜双图像约束 · 测地膨胀与测地腐蚀 · 形态学重建与全自动孔洞填充',reading(H`
 <p data-block-id="b-ch9-6-hook">前面各节介绍的基本腐蚀、膨胀、开运算与闭运算，每次都只接收<strong>一幅输入图像</strong>和<strong>一个结构元 $B$</strong>。然而回顾 <a href="#reconstruction">9.4 节</a>的连通分量抽取与单点孔洞填充，可以发现它们其实共享着同一种更强大的双图像协作机制：一幅图像提供生长或收缩的起始区域，称为<strong>标记图像（Marker）$F$</strong>；另一幅图像充当限制范围的边界护栏，称为<strong>掩膜图像（Mask）$G$</strong>。将这类受掩膜约束的形态学运算系统提炼出来，便是<strong>测地膨胀（Geodesic Dilation）</strong>、<strong>测地腐蚀（Geodesic Erosion）</strong>与<strong>形态学重建（Morphological Reconstruction）</strong>。</p>
 ${disclosure('为什么叫“测地”与“形态学重建”？',H`
 <ul data-block-id="b-ch9-6-name-origin-list">
@@ -967,6 +967,58 @@ ${lab('geodesic-hole-fill-lab','全自动孔洞填充：四周边框测地漫灌
   <li data-block-id="b-ch9-6-flood-3"><strong>整体取补集一步完成填孔</strong>：对重建结果取补集 $H = \bigl[R_{I^c}^D(F)\bigr]^c$，所有被漫灌到的外部背景翻转为黑色 <code>0</code>，而所有未被触及的位置（原白色前景墙壁 + 全部封闭孔洞）一次性变为白色前景 <code>1</code>：</li>
 </ul>
 ${formula('b-ch9-6-auto-hole-eq',H`F(x,y) = \begin{cases} 1 - I(x,y), & (x,y)\text{ 位于图像四条外边框上}\\ 0, & \text{其他内部位置} \end{cases},\qquad H = \bigl[R_{I^c}^D(F)\bigr]^c`)}
+${reviewHeading('b-ch9-6-review')}
+${exercise('ch9-hole-border-init-exam', {
+  badge: '原理辨析题',
+  title: '全自动孔洞填充的外边框初始化辨析',
+  prompt: H`<p>利用测地膨胀可以实现对二值图像 $I$（前景为 <code>1</code>、背景为 <code>0</code>）中所有封闭孔洞的全自动填充：记背景补集掩膜为 $I^c = 1 - I$，标准步骤先将起始标记初始化为四条外边框上的背景像素：</p>
+    ${formula('b-ex-ch9-hole-f0',H`F^{(0)}(x,y) = \begin{cases} 1 - I(x,y), & (x,y)\text{ 位于图像四条外边框上}\\ 0, & \text{其他内部位置} \end{cases}`)}
+    <p>随后使用中心原点的连通结构元 $B$（如 $3\times 3$ 十字核）反复执行测地膨胀 $F^{(k)} = \bigl(F^{(k-1)} \oplus B\bigr) \cap I^c$ 直至收敛为 $F^{(\infty)}$，最终取补集 $\bigl[F^{(\infty)}\bigr]^c$（等价于 $I \cup \bigl(I^c - F^{(\infty)}\bigr)$）完成填孔。</p>
+    <p>若在初始化时直接将图像四条外边框上的<strong>所有像素</strong>一律置为 <code>1</code>（即外边框处 $F^{(0)}(x,y) = 1$，其余内部位置为 <code>0</code>），该算法是否仍能正常运行？请给出你的分析或构造反例说明。（2023-2024学年 B卷）</p>`,
+  hint: H`不要被每一步末尾的“$\cap\, I^c$”迷惑——仔细核对第一步 $F^{(1)} = (F^{(0)} \oplus B) \cap I^c$ 中“先膨胀 $\oplus B$”与“后同 $I^c$ 求交”的运算先后顺序，设想某个紧贴图像外边框的前景目标内部有一个距外边框仅 $1$ 像素的孔洞。`,
+  answer: H`<p><strong>不能保证正常运行</strong>：当某个白色前景对象紧贴图像外边框、且内部存在<strong>距离图像外边框仅 $1$ 个像素的封闭孔洞</strong>时，该孔洞将无法被填充。</p>
+    <p><strong>易错点剖析</strong>：直觉上很容易误以为“既然每一步都要与背景补集 $I^c$ 取交集，外边框上误设为 <code>1</code> 的前景点在第一步求交时就会被抹掉，后续并无差别”。然而测地膨胀的第 $1$ 步 $F^{(1)} = (F^{(0)} \oplus B) \cap I^c$ 是<strong>先做普通膨胀 $F^{(0)} \oplus B$，再与 $I^c$ 取交集</strong>！在求交集拦截之前，外边框上被误置为 <code>1</code> 的前景像素已经向内膨胀了 $1$ 格，一步跨过厚度仅 $1$ 像素的前景外壁直接渗入了内部孔洞；而孔洞本身属于背景 $I^c$，随后的 $\cap\, I^c$ 会把渗入孔洞的 <code>1</code> 原样保留下来，导致该孔洞被误认作与外边框连通的外部背景而漏填。</p>
+    <p><strong>极简反例</strong>：考察下图所示的 $3\times 3$ 二值图像 $I$（外围一圈全为前景 <code>1</code>，仅中心格 $(1,1)$ 为背景 <code>0</code>，构成一个标准的单像素封闭孔洞），取 4-连通十字结构元 $B$：</p>
+    <figure class="reading-figure">
+      <svg viewBox="0 0 600 156" style="width:100%;max-width:590px;display:block;margin:8px auto 4px;background:#fbfcfa;border:1px solid #dce4de;border-radius:7px" role="img" aria-label="3x3贴边单像素孔洞在外边框全置1初始化下的第1步穿墙漏填反例">
+        <g font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="11" text-anchor="middle">
+          ${[
+            ['① 原图 I（中心为孔洞）', [[1,1,1],[1,0,1],[1,1,1]], 'I'],
+            ['② 错误初始化 F⁽⁰⁾（边框全 1）', [[1,1,1],[1,0,1],[1,1,1]], 'F0'],
+            ['③ 先膨胀 F⁽⁰⁾ ⊕ B（穿入中心）', [[1,1,1],[1,1,1],[1,1,1]], 'DIL'],
+            ['④ 再求交 ∩ Iᶜ（孔洞被标 1）', [[0,0,0],[0,1,0],[0,0,0]], 'CAP']
+          ].map(([ttl, mat, mode], idx) => {
+            const ox = 38 + idx * 144, oy = 42, cs = 26;
+            let g = `<text x="${ox + 1.5*cs}" y="24" font-weight="700" fill="#1c3039" font-size="10.5">${ttl}</text>`;
+            for (let r = 0; r < 3; r++) {
+              for (let c = 0; c < 3; c++) {
+                const v = mat[r][c], x = ox + c * cs, y = oy + r * cs;
+                let fill = '#1e293b', txt = '0', tfill = '#cbd5e1', stroke = '#64748b';
+                if (mode === 'I') {
+                  if (v === 1) { fill = '#f8fafc'; txt = '1'; tfill = '#0f172a'; }
+                  else { fill = '#1e293b'; txt = '0'; tfill = '#fbbf24'; }
+                } else if (mode === 'F0') {
+                  if (v === 1) { fill = '#fee2e2'; txt = '1'; tfill = '#b91c1c'; stroke = '#ef4444'; }
+                } else if (mode === 'DIL') {
+                  fill = (r===1 && c===1) ? '#fca5a5' : '#fee2e2';
+                  txt = '1'; tfill = '#991b1b'; stroke = '#dc2626';
+                } else if (mode === 'CAP') {
+                  if (v === 1) { fill = '#ef4444'; txt = '1'; tfill = '#ffffff'; stroke = '#b91c1c'; }
+                }
+                g += `<rect x="${x}" y="${y}" width="${cs}" height="${cs}" fill="${fill}" stroke="${stroke}" stroke-width="1"/>`;
+                g += `<text x="${x + cs/2}" y="${y + cs/2 + 4}" font-weight="700" fill="${tfill}">${txt}</text>`;
+              }
+            }
+            if (idx < 3) {
+              g += `<text x="${ox + 3*cs + 33}" y="${oy + 1.5*cs + 4}" font-size="15" font-weight="700" fill="#64748b">→</text>`;
+            }
+            return g;
+          }).join('')}
+          <text x="300" y="141" font-size="10.5" fill="#475569">最终取补集 [F⁽¹⁾]ᶜ 后中心格仍为 0，紧贴边界的内部孔洞未能被填充</text>
+        </g>
+      </svg>
+    </figure>`
+})}
 `));
 
 cp('9','7','gray-morphology','灰度形态学与背景校正','三维灰度地形削峰填谷 · 白顶帽与黑底帽背景校正 · 形态学粒度测定',reading(H`

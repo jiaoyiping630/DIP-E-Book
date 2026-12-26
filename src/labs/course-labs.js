@@ -832,8 +832,90 @@ initializers['threshold-lab']=async section=>{
  async function update(){const run=++serial,im=await imageData(value(r,'th-source'),420);if(run!==serial)return;const mode=value(r,'th-mode'),dark=value(r,'th-polarity')==='dark',o=X.otsu(im.gray),t=mode==='manual'?num(r,'th-value'):o.threshold,mean=mode==='local'?X.localMean(im.gray,im.w,im.h,num(r,'th-radius')):null,out=Uint8Array.from(im.gray,(v,i)=>mean?(dark?v<mean[i]*num(r,'th-gamma'):v>mean[i]*num(r,'th-gamma')):(dark?v<=t:v>t));paint(g(r,'th-in'),im.gray,im.w,im.h);paint(g(r,'th-out'),binary(out),im.w,im.h);chart(g(r,'th-hist'),[{values:C.histogram(im.gray),label:'灰度频数'}],{bars:true,selected:mode==='local'?-1:t});chart(g(r,'th-score'),[{values:o.scores,label:'类间方差'}],{selected:o.threshold});g(r,'th-credit').textContent=credit(im);g(r,'th-info').textContent=`${mode==='local'?'局部阈值随位置变化。':'全局阈值 T='+t+'。'} Otsu 并列最大值取最低阈值；空类不参与候选。前景占比 ${(100*out.reduce((s,v)=>s+v,0)/out.length).toFixed(1)}%。`;for(const [id,on] of [['th-value',mode==='manual'],['th-radius',mode==='local'],['th-gamma',mode==='local']])r.querySelector('[data-control="'+id+'"]').hidden=!on;finish(r,out);}onControls(r,update);await update();};
 
 initializers['region-lab']=async section=>{
- const r=mount(section,`<div class="controls">${range('region-tol','相对种子的灰度容差',0,100,1,20)}${select('region-conn','邻接',[['4','4 邻接'],['8','8 邻接']],'8')}</div><div class="image-triple">${figure('region-in','摄影师原图','点击选择种子。')}${figure('region-mask','满足灰度条件的全部像素')}${figure('region-out','与种子连通的部分')}</div><div class="source-credit" id="region-credit"></div><div class="result-strip" id="region-info"></div>`),im=await imageData('C10-2-064-00',256);let p={x:Math.floor(im.w*.4),y:Math.floor(im.h*.5)};
- function update(){const seed=p.y*im.w+p.x,res=X.region(im.gray,im.w,im.h,seed,num(r,'region-tol'),num(r,'region-conn'));paint(g(r,'region-in'),im.gray,im.w,im.h,p);paint(g(r,'region-mask'),binary(res.mask),im.w,im.h);paint(g(r,'region-out'),binary(res.values),im.w,im.h);g(r,'region-credit').textContent=credit(im);g(r,'region-info').textContent=`种子（列${p.x}，行${p.y}），灰度 ${im.gray[seed]}。允许掩膜 ${res.mask.reduce((s,v)=>s+v,0)} 个像素，其中与种子连通 ${res.count} 个。灰度比较始终以初始种子为参考，未动态更新区域均值。`;finish(r,res.values);}pixelClick(g(r,'region-in'),im,(x,y)=>{p={x,y};update();});g(r,'region-in').classList.add('clickable');onControls(r,update);update();};
+ const im=await imageData('C10-2-064-00',224),N=im.w*im.h;
+ const r=mount(section,
+  `<div class="controls">${range('region-tol','灰度差阈值 T',2,60,1,18)}<button id="region-run" type="button" class="primary">▶ 运行动态生长</button>${range('region-prog','生长推进进度（%）',0,100,1,100)}</div>`+
+  `<div class="image-quad">`+
+   `${figure('region-in','① 摄影师原图（点击选取起始点）')}`+
+   `${figure('region-c1','② 准则一：相对固定种子 |f(p)−f(p₀)| ≤ T')}`+
+   `${figure('region-c2','③ 准则二：相对动态均值 |f(p)−f̄_R| ≤ T')}`+
+   `${figure('region-c3','④ 准则三：相对相邻像素 |f(p)−f(q)| ≤ T')}`+
+  `</div><div class="source-credit" id="region-credit"></div><div class="result-strip" id="region-info"></div>`
+ );
+ g(r,'region-credit').textContent=credit(im);
+ let p={x:Math.floor(im.w*.38),y:Math.floor(im.h*.58)},timer=null,cached=null;
+ const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+ function computeGrowth(){
+  const seed=p.y*im.w+p.x,tol=num(r,'region-tol'),sVal=im.gray[seed];
+  function runBFS(mode){
+   const layer=new Int32Array(N).fill(-1),q=new Int32Array(N);
+   let head=0,tail=1,sum=sVal,cnt=1,maxL=0;
+   q[0]=seed;layer[seed]=0;
+   while(head<tail){
+    const cur=q[head++],cx=cur%im.w,cy=(cur/im.w)|0,nextL=layer[cur]+1;
+    for(const [dx,dy] of dirs){
+     const nx=cx+dx,ny=cy+dy;
+     if(nx<0||nx>=im.w||ny<0||ny>=im.h)continue;
+     const j=ny*im.w+nx;
+     if(layer[j]>=0)continue;
+     const v=im.gray[j];
+     const ok=mode===1?(Math.abs(v-sVal)<=tol):mode===2?(Math.abs(v-(sum/cnt))<=tol):(Math.abs(v-im.gray[cur])<=tol);
+     if(ok){
+      layer[j]=nextL;if(nextL>maxL)maxL=nextL;
+      q[tail++]=j;sum+=v;cnt++;
+     }
+    }
+   }
+   return {layer,count:cnt,maxL,finalMean:sum/cnt};
+  }
+  const c1=runBFS(1),c2=runBFS(2),c3=runBFS(3);
+  cached={seed,sVal,tol,c1,c2,c3,maxL:Math.max(1,c1.maxL,c2.maxL,c3.maxL)};
+ }
+ function paintCriterion(canvasId,res,curStep,isAnim){
+  const out=new Uint8ClampedArray(N*4);
+  for(let i=0;i<N;i++){
+   const gVal=im.gray[i],L=res.layer[i];
+   if(L>=0&&L<=curStep){
+    const isFront=isAnim&&curStep>0&&(curStep-L<=3);
+    if(isFront){out[i*4]=249;out[i*4+1]=115;out[i*4+2]=22;}
+    else{out[i*4]=Math.round(gVal*0.28+20);out[i*4+1]=Math.round(gVal*0.32+158);out[i*4+2]=Math.round(gVal*0.30+138);}
+   }else{
+    const d=Math.round(gVal*0.58+16);
+    out[i*4]=d;out[i*4+1]=d;out[i*4+2]=d;
+   }
+   out[i*4+3]=255;
+  }
+  paint(g(r,canvasId),out,im.w,im.h,p,true);
+ }
+ function stopAnim(){if(timer){clearInterval(timer);timer=null;}g(r,'region-run').textContent='▶ 运行动态生长';}
+ function renderFrame(){
+  if(!cached)computeGrowth();
+  const prog=num(r,'region-prog'),curStep=Math.round((prog/100)*cached.maxL),isAnim=prog<100;
+  paint(g(r,'region-in'),im.gray,im.w,im.h,p);
+  paintCriterion('region-c1',cached.c1,curStep,isAnim);
+  paintCriterion('region-c2',cached.c2,curStep,isAnim);
+  paintCriterion('region-c3',cached.c3,curStep,isAnim);
+  g(r,'region-info').textContent=`4-邻接生长｜种子 (${p.x}, ${p.y}) 灰度 ${Math.round(cached.sVal)}，容差 T = ${cached.tol}｜最终吸纳像素数 —— 准则一（固定种子）：${cached.c1.count} 个；准则二（动态均值，终态均值 ${cached.c2.finalMean.toFixed(1)}）：${cached.c2.count} 个；准则三（相邻像素差）：${cached.c3.count} 个${cached.c3.count>cached.c1.count*1.5?'（沿平缓灰度过渡区发生明显渐变泄漏！）':''}。`;
+  finish(r,[cached.c1.count,cached.c2.count,cached.c3.count,prog]);
+ }
+ function startAnim(){
+  stopAnim();computeGrowth();
+  const progEl=g(r,'region-prog');progEl.value='0';ranges(r);renderFrame();
+  g(r,'region-run').textContent='⏸ 暂停生长';
+  let curP=0;
+  timer=setInterval(()=>{
+   curP=Math.min(100,curP+3);
+   progEl.value=String(curP);ranges(r);renderFrame();
+   if(curP>=100)stopAnim();
+  },35);
+ }
+ g(r,'region-run').onclick=()=>{if(timer)stopAnim();else startAnim();};
+ g(r,'region-tol').addEventListener('input',()=>{stopAnim();cached=null;g(r,'region-prog').value='100';ranges(r);renderFrame();});
+ g(r,'region-prog').addEventListener('input',()=>{stopAnim();ranges(r);renderFrame();});
+ pixelClick(g(r,'region-in'),im,(x,y)=>{p={x,y};startAnim();});
+ g(r,'region-in').classList.add('clickable');
+ computeGrowth();renderFrame();
+};
 
 initializers['chain-lab']=async section=>{
  const custom=section.dataset.inquiryCodes,codes=Array.from(custom||'00056664442131',Number),r=mount(section,`<div class="controls">${range('chain-start','起点偏移',0,codes.length-1,1,0)}${range('chain-rotation','方向码偏移（每步45°）',0,7,1,0)}<button id="chain-course" type="button">恢复默认链码</button></div><div class="data-wrap" id="chain-table"></div><div class="calc" id="chain-info"></div>`);
@@ -1571,7 +1653,102 @@ initializers['skeleton-layer-lab']=async section=>{
  const im=await bwImage('chip',64),res=X.skeletonLayers(im.a,im.w,im.h),r=mount(section,`<div class="controls">${range('sk-layer','腐蚀层 k',0,Math.max(0,res.layers.length-1),1,0)}</div><div class="image-triple">${figure('sk-in','原图')}${figure('sk-layer-view','本层骨架 Sₖ')}${figure('sk-rebuild','前 k 层重建的并集')}</div><div id="sk-info" class="result-strip"></div>`);function update(){const k=num(r,'sk-layer'),combined=new Uint8Array(im.a.length);for(let j=0;j<=k;j++){let a=res.layers[j];for(let n=0;n<j;n++)a=X.morph(a,im.w,im.h,1,'cross','dilate');a.forEach((v,i)=>{if(v)combined[i]=1;});}paintMask(r,'sk-in',im.a,im);paintMask(r,'sk-layer-view',res.layers[k],im);paintMask(r,'sk-rebuild',combined,im);g(r,'sk-info').textContent=`本层先腐蚀${k}次，再减去其开运算。重建时将 Sₖ 膨胀 k 次；全部${res.layers.length}层合并后，与原图不同的像素数为 ${res.reconstructed.reduce((n,v,i)=>n+(v!==im.a[i]),0)}。使用十字结构元，保留每层尺度。`;finish(r,combined);}onControls(r,update);update();
 };
 initializers['hough-voting-lab']=async section=>{
- const im=await imageData('C10-1-093-00',128),edge=X.canny(im.gray,im.w,im.h,1,.1,.3).values,points=[];edge.forEach((v,i)=>{if(v)points.push({x:i%im.w,y:Math.floor(i/im.w)});});const r=mount(section,`<div class="controls">${range('hv-count','参与投票的边缘点数',0,points.length,1,Math.min(1,points.length))}</div><div class="image-pair">${figure('hv-in','建筑边缘：已投票点与选中直线')}${figure('hv-acc','累加器：横轴θ，纵轴ρ；点击一个格子')}</div><div id="hv-info" class="calc"></div>`);let chosen=null;stageButton(r,'全部投票',()=>{g(r,'hv-count').value=points.length;ranges(r);update();});function update(){const count=num(r,'hv-count'),q=X.houghVotes(points,im.w,im.h,count),idx=chosen===null?q.peak:chosen,t=idx%q.W,rho=Math.floor(idx/q.W)-q.R,theta=(t-90)*Math.PI/180;paint(g(r,'hv-in'),im.gray,im.w,im.h);paint(g(r,'hv-acc'),scale(q.votes),q.W,q.H);const ctx=g(r,'hv-in').getContext('2d');ctx.fillStyle='#f36b45';points.slice(0,count).forEach(p=>ctx.fillRect(p.x,p.y,1,1));ctx.strokeStyle='#32e3d2';ctx.beginPath();if(Math.abs(Math.sin(theta))>.01){ctx.moveTo(0,rho/Math.sin(theta));ctx.lineTo(im.w,(rho-im.w*Math.cos(theta))/Math.sin(theta));}else{ctx.moveTo(rho/Math.cos(theta),0);ctx.lineTo(rho/Math.cos(theta),im.h);}ctx.stroke();const p=points[Math.max(0,count-1)];g(r,'hv-info').textContent=`θ=${t-90}°，ρ=${rho}像素；此格收到 ${q.votes[idx]} 票。${count&&p?`最后加入点(${p.x},${p.y})：ρ=${p.x}cosθ+${p.y}sinθ=${(p.x*Math.cos(theta)+p.y*Math.sin(theta)).toFixed(2)}，四舍五入后投到相应ρ格。`:''} θ步长1°，ρ步长1像素；图像原点在左上。`;pixelClick(g(r,'hv-acc'),{w:q.W,h:q.H},(x,y)=>{chosen=y*q.W+x;update();});finish(r,q.votes);}onControls(r,()=>{chosen=null;update();});update();
+ const im=await imageData('C10-1-093-00',216);
+ const rawEdge=X.canny(im.gray,im.w,im.h,1.05,.09,.26).values;
+ const edge=new Uint8Array(rawEdge.length),points=[];
+ for(let y=0;y<im.h;y++)for(let x=0;x<im.w;x++){
+  const i=y*im.w+x;
+  if(x>=4&&x<im.w-4&&y>=4&&y<im.h-4&&rawEdge[i]){edge[i]=1;points.push({x,y});}
+ }
+ const q=X.houghVotes(points,im.w,im.h,points.length);
+ let maxVote=1;
+ for(let i=0;i<q.votes.length;i++)if(q.votes[i]>maxVote)maxVote=q.votes[i];
+ // Greedy 2D NMS (houghpeaks style) to extract up to Top 100 distinct accumulator peaks
+ const work=Int32Array.from(q.votes),peaks=[];
+ const supT=4,supR=6;
+ for(let k=0;k<100;k++){
+  let bestIdx=-1,bestV=0;
+  for(let i=0;i<work.length;i++)if(work[i]>bestV){bestV=work[i];bestIdx=i;}
+  if(bestIdx<0||bestV<4)break;
+  const bt=bestIdx%q.W,br=Math.floor(bestIdx/q.W);
+  peaks.push({idx:bestIdx,t:bt,r:br,thetaDeg:bt-90,rho:br-q.R,votes:bestV});
+  for(let dr=-supR;dr<=supR;dr++){
+   const rr=br+dr;if(rr<0||rr>=q.H)continue;
+   for(let dt=-supT;dt<=supT;dt++){
+    let tt=bt+dt;
+    if(tt<0){tt+=q.W;const mr=2*q.R-rr;if(mr>=0&&mr<q.H)work[mr*q.W+tt]=0;}
+    else if(tt>=q.W){tt-=q.W;const mr=2*q.R-rr;if(mr>=0&&mr<q.H)work[mr*q.W+tt]=0;}
+    else work[rr*q.W+tt]=0;
+   }
+  }
+ }
+ const maxK=Math.max(1,peaks.length);
+ // Prebuild hot colormap RGBA buffer for accumulator H(theta, rho)
+ const accRgba=new Uint8ClampedArray(q.W*q.H*4);
+ for(let i=0;i<q.votes.length;i++){
+  const u=Math.pow(q.votes[i]/maxVote,0.62);
+  accRgba[i*4]=Math.min(255,Math.round(255*Math.min(1,u*2.5)));
+  accRgba[i*4+1]=Math.min(255,Math.round(255*Math.max(0,Math.min(1,(u-0.36)*2.4))));
+  accRgba[i*4+2]=Math.min(255,Math.round(255*Math.max(0,(u-0.74)*3.8)));
+  accRgba[i*4+3]=255;
+ }
+ const edgeBg=Float64Array.from(edge,v=>v?232:16);
+ const r=mount(section,
+  `<div class="controls">${range('hv-topk','累加器最强峰值数 Top-K（从最强峰向较强峰扩展）',1,maxK,1,Math.min(10,maxK))}</div>`+
+  `<div class="image-triple">`+
+   `${figure('hv-orig','① 输入建筑灰度原图')}`+
+   `${figure('hv-in','② Canny 边缘与前 K 条对应直线')}`+
+   `${figure('hv-acc','③ Hough 累加器 H(θ, ρ) 与前 K 个峰值点（可点击选峰）')}`+
+  `</div><div id="hv-info" class="result-strip"></div>`
+ );
+ let selectedRank=0;
+ function drawInfiniteLine(ctx,thetaDeg,rho,w,h,color,lw){
+  const th=thetaDeg*Math.PI/180,ct=Math.cos(th),st=Math.sin(th);
+  ctx.strokeStyle=color;ctx.lineWidth=lw;ctx.beginPath();
+  if(Math.abs(st)>0.02){
+   ctx.moveTo(0,rho/st);
+   ctx.lineTo(w,(rho-w*ct)/st);
+  }else{
+   ctx.moveTo(rho/ct,0);
+   ctx.lineTo(rho/ct,h);
+  }
+  ctx.stroke();
+ }
+ function update(){
+  const topK=Math.min(maxK,Math.max(1,num(r,'hv-topk')));
+  if(selectedRank>=topK)selectedRank=topK-1;
+  paint(g(r,'hv-orig'),im.gray,im.w,im.h);
+  paint(g(r,'hv-in'),edgeBg,im.w,im.h);
+  paint(g(r,'hv-acc'),accRgba,q.W,q.H,null,true);
+  const cEdge=g(r,'hv-in').getContext('2d'),cAcc=g(r,'hv-acc').getContext('2d');
+  for(let k=topK-1;k>=0;k--){
+   if(k===selectedRank)continue;
+   const pk=peaks[k];
+   drawInfiniteLine(cEdge,pk.thetaDeg,pk.rho,im.w,im.h,'rgba(34,197,94,0.78)',1.35);
+   cAcc.strokeStyle='#38bdf8';cAcc.lineWidth=1.3;
+   cAcc.beginPath();cAcc.arc(pk.t+0.5,pk.r+0.5,3.2,0,Math.PI*2);cAcc.stroke();
+  }
+  const sel=peaks[selectedRank];
+  if(sel){
+   drawInfiniteLine(cEdge,sel.thetaDeg,sel.rho,im.w,im.h,'#38bdf8',2.2);
+   cAcc.strokeStyle='#ffffff';cAcc.fillStyle='#22d3ee';cAcc.lineWidth=1.8;
+   cAcc.beginPath();cAcc.arc(sel.t+0.5,sel.r+0.5,4.6,0,Math.PI*2);cAcc.fill();cAcc.stroke();
+   const pFirst=peaks[0],pLast=peaks[topK-1];
+   g(r,'hv-info').textContent=`当前展示最强前 ${topK} 个累加器峰值（票数范围：第 1 峰 ${pFirst.votes} 票 → 第 ${topK} 峰 ${pLast.votes} 票）。青色高亮为第 ${selectedRank+1} 峰：θ = ${sel.thetaDeg}°，ρ = ${sel.rho} 像素，共获 ${sel.votes} 票（点击右图任意青色峰值圆圈可单独高亮对应直线）。`;
+  }
+  finish(r,q.votes.slice(0,180));
+ }
+ pixelClick(g(r,'hv-acc'),{w:q.W,h:q.H},(x,y)=>{
+  const topK=Math.min(maxK,Math.max(1,num(r,'hv-topk')));
+  let best=0,bestD=1e9;
+  for(let k=0;k<topK;k++){
+   const d=Math.hypot(peaks[k].t-x,peaks[k].r-y);
+   if(d<bestD){bestD=d;best=k;}
+  }
+  selectedRank=best;update();
+ });
+ onControls(r,()=>{selectedRank=Math.min(maxK-1,Math.max(0,num(r,'hv-topk')-1));update();});
+ update();
 };
 initializers['otsu-calculation-lab']=async section=>{
  const im=await imageData('C2-069-00',220),hist=C.histogram(im.gray),N=im.gray.length,best=X.otsu(im.gray);
@@ -1626,7 +1803,19 @@ initializers['watershed-process-lab']=async section=>{
  const im=await bwImage('C10-2-049-01',96),d=X.euclideanInside(im.a,im.w,im.h),r=mount(section,`<div class="controls">${range('ws-level','从最低点升水位（%）',0,100,1,0)}</div><div class="image-triple">${figure('ws-mask','二值前景掩膜：点击前景添加/移除标记')}${figure('ws-distance','到最近背景的欧氏距离：亮处更厚')}${figure('ws-flood','负距离地形上的标记传播')}</div><div id="ws-info" class="result-strip"></div>`);let seeds=[];const comp=X.components(im.a,im.w,im.h,4);for(let c=1;c<=comp.count;c++){let best=-1;for(let i=0;i<d.length;i++)if(comp.labels[i]===c&&(best<0||d[i]>d[best]))best=i;if(best>=0)seeds.push(best);}let q;function calculate(){q=X.floodMarkers(im.a,im.w,im.h,d,seeds);}function update(){const max=Math.max(...d),level=-max*(1-num(r,'ws-level')/100),labels=Int32Array.from(q.labels,(v,i)=>q.cost[i]<=level?v:0);paintMask(r,'ws-mask',im.a,im);let ctx=g(r,'ws-mask').getContext('2d');ctx.fillStyle='#f55';seeds.forEach(i=>ctx.fillRect(i%im.w-1,Math.floor(i/im.w)-1,3,3));paint(g(r,'ws-distance'),scale(d),im.w,im.h);const rgb=labelRgb(im.gray,labels);for(let i=0;i<labels.length;i++)if(labels[i]&&q.lines[i]&&num(r,'ws-level')===100){rgb[i*4]=255;rgb[i*4+1]=255;rgb[i*4+2]=255;}paint(g(r,'ws-flood'),rgb,im.w,im.h,null,true);g(r,'ws-info').textContent=`当前共 ${seeds.length} 个内部标记，水位高度 ${level.toFixed(2)}。计算网格 ${im.w}×${im.h}（白色为前景）；点击粘连目标的不同内部位置可增删标记，再将水位升至 100%，观察 4-邻接漫水相遇处筑起的白色分水坝。`;finish(r,labels);}stageButton(r,'清空标记',()=>{seeds=[];calculate();update();});pixelClick(g(r,'ws-mask'),im,(x,y)=>{let i=y*im.w+x;if(!im.a[i])return;let near=seeds.findIndex(j=>Math.hypot(j%im.w-x,Math.floor(j/im.w)-y)<4);if(near>=0)seeds.splice(near,1);else seeds.push(i);calculate();update();});calculate();onControls(r,update);update();
 };
 initializers['split-merge-lab']=async section=>{
- const im=await imageData('C10-2-064-00',96),r=mount(section,`<div class="controls">${range('sm-depth','最大分裂层数',0,5,1,2)}${range('sm-sigma','允许区域标准差',0,60,2,20)}</div><div class="image-triple">${figure('sm-in','摄影师灰度原图')}${figure('sm-split','四叉树叶区域')}${figure('sm-merged','相邻区域合并后')}</div><div id="sm-info" class="result-strip"></div>`);function update(){const q=X.splitMerge(im.gray,im.w,im.h,num(r,'sm-sigma'),num(r,'sm-depth'));paint(g(r,'sm-in'),im.gray,im.w,im.h);paint(g(r,'sm-split'),labelRgb(im.gray,Int32Array.from(q.raw,v=>v+1)),im.w,im.h,null,true);paint(g(r,'sm-merged'),labelRgb(im.gray,Int32Array.from(q.merged,v=>v+1)),im.w,im.h,null,true);g(r,'sm-info').textContent=`分裂得到${q.regions.length}个叶区域；联合区域方差不超过阈值平方时合并，最后剩${new Set(q.merged).size}个区域。4邻接，按行扫描迭代合并；合并顺序是本实验的约定，颜色仅为标签。`;finish(r,q.merged);}onControls(r,update);update();
+ const im=await imageData('C10-2-064-00',256),r=mount(section,`<div class="controls">${range('sm-depth','最大分裂层数',0,6,1,4)}${range('sm-sigma','允许区域标准差',0,60,2,18)}</div><div class="image-triple">${figure('sm-in','① 摄影师灰度原图')}${figure('sm-split','② 四叉树分裂区域（红线边框叠加）')}${figure('sm-merged','③ 相邻同质块合并后（红线边框叠加）')}</div><div id="sm-info" class="result-strip"></div>`);
+ function overlayRedBorders(gray,labels,w,h){
+  const out=new Uint8ClampedArray(w*h*4);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const i=y*w+x,L=labels[i];
+   const isBorder=(x+1<w&&labels[i+1]!==L)||(y+1<h&&labels[i+w]!==L)||(x>0&&labels[i-1]!==L&&false);
+   if(isBorder){out[i*4]=228;out[i*4+1]=38;out[i*4+2]=38;}
+   else{const v=Math.round(gray[i]);out[i*4]=v;out[i*4+1]=v;out[i*4+2]=v;}
+   out[i*4+3]=255;
+  }
+  return out;
+ }
+ function update(){const q=X.splitMerge(im.gray,im.w,im.h,num(r,'sm-sigma'),num(r,'sm-depth'));paint(g(r,'sm-in'),im.gray,im.w,im.h);paint(g(r,'sm-split'),overlayRedBorders(im.gray,q.raw,im.w,im.h),im.w,im.h,null,true);paint(g(r,'sm-merged'),overlayRedBorders(im.gray,q.merged,im.w,im.h),im.w,im.h,null,true);g(r,'sm-info').textContent=`四叉树递归分裂共得到 ${q.regions.length} 个方形叶区域；对 4-邻接相邻区域检验并集标准差 ≤ ${num(r,'sm-sigma')} 并迭代合并后，平坦背景与大衣内部的人工方形网格缝隙消退，最终合并为 ${new Set(q.merged).size} 个连通区域。`;finish(r,q.merged);}onControls(r,update);update();
 };
 const courseContour=()=>{let x=0,y=0;const dx=[1,1,0,-1,-1,-1,0,1],dy=[0,-1,-1,-1,0,1,1,1],codes=Array.from('00056664442131',Number),p=[];for(const c of codes){p.push([x,y]);x+=dx[c];y+=dy[c];}return {points:p,codes};};
 function drawContour(canvas,points,highlight=-1,other=null){canvas.width=420;canvas.height=300;const ctx=canvas.getContext('2d');ctx.fillStyle='#fafcf9';ctx.fillRect(0,0,420,300);const all=other?points.concat(other):points,xs=all.map(p=>p[0]),ys=all.map(p=>p[1]),xmin=Math.min(...xs)-1,xmax=Math.max(...xs)+1,ymin=Math.min(...ys)-1,ymax=Math.max(...ys)+1,scale=Math.min(360/(xmax-xmin),240/(ymax-ymin)),xy=p=>[30+(p[0]-xmin)*scale,30+(p[1]-ymin)*scale];function line(p,color){ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();p.forEach((v,i)=>{const [x,y]=xy(v);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.closePath();ctx.stroke();}line(points,'#7c8a83');if(other)line(other,'#c26932');if(highlight>=0){const [x,y]=xy(points[highlight%points.length]);ctx.fillStyle='#d54031';ctx.beginPath();ctx.arc(x,y,5,0,2*Math.PI);ctx.fill();}}

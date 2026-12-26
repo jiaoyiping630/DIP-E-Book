@@ -141,26 +141,151 @@ cp('10-2','2','watershed','分水岭与粘连目标分离','汇水盆地与筑�
   <div class="controls" style="margin-top:8px"><button id="watershed-flood-play" type="button" class="primary">暂停动画</button><div class="control" style="flex:1"><label for="watershed-flood-slider">手动拖动水位进度</label><input id="watershed-flood-slider" type="range" min="0" max="100" step="1" value="58"></div></div>
   <figcaption id="watershed-flood-status">随着谷底水位上涨，不同颜色的积水在山鞍交界处相遇并筑起红色单像素分水坝。</figcaption>
 </figure>
-<p data-block-id="ch10-5-dam-analysis">计算机没有人眼，它是怎样从水淹区域的变化中自动判断“刚才发生了什么、需不需要筑坝”的？设高度不高于第 $n$ 级水位的全部淹没像素集合为 $T[n] = \{(x,y) : g(x,y) < n\}$。当水位从 $n-1$ 抬升一级到 $n$ 时，算法逐一提取 $T[n]$ 中的每一个连通区域 $q$，回头检查 $q$ 覆盖了上一层已登记的哪几个汇水盆地 $C_i$（对照下方两幅区域演化与形态学筑坝示意图），只可能出现以下<strong>三种拓扑情形</strong>：</p>
-<div class="image-pair">${cf('ch10-5-dam-t123','watershed-dam-stages','水位从 T[1] 升至 T[2]、T[3] 时的连通区域演化：对照已有盆地扩张、新局部极小盆地涌现与双盆地汇合')}${cf('ch10-5-dam-points','watershed-dam-dilation','两盆地 C₁、C₂ 即将在连通域 q 内合并时，利用受限形态学膨胀定位单像素分水坝（Dam points）')}</div>
+<p data-block-id="ch10-5-dam-analysis">计算机没有人眼，它是怎样从水淹区域的变化中自动判断“刚才发生了什么、需不需要筑坝”的？设高度不高于第 $n$ 级水位的全部淹没像素集合为 $T[n] = \{(x,y) : g(x,y) < n\}$。当水位从 $n-1$ 抬升一级到 $n$ 时，算法逐一提取 $T[n]$ 中的每一个连通区域 $q$，回头检查 $q$ 覆盖了上一层已登记的哪几个汇水盆地 $C_i$（对照下图的水位演化剖面），只可能出现以下<strong>三种拓扑情形</strong>：</p>
+${cf('ch10-5-dam-t123','watershed-dam-stages','水位从 T[1] 升至 T[2]、T[3] 时的连通区域演化：对照已有盆地正常扩张、新局部极小盆地涌现与双盆地在连通域 q 内汇合')}
 <ol data-block-id="ch10-5-dam-three-cases">
-  <li><strong>$q$ 与上一层淹没区完全不相交（$q \cap T[n-1] = \varnothing$，如左图 $T[2]$ 中的 $q_2$）</strong>：说明水位刚刚漫过一个新的局部极小谷底，立即将 $q$ 登记为一个<strong>全新的汇水盆地</strong>（记为 $C_3$）。</li>
-  <li><strong>$q$ 恰好只包含上一层某一个盆地（如左图 $T[2]$ 中 $q_1 \supseteq C_1$、$q_3 \supseteq C_2$）</strong>：说明只是原有盆地顺着山坡正常向外漫延扩大，没有发生盆地碰撞，直接把该盆地的版图更新为 $q$。</li>
-  <li><strong>$q$ 同时吞并了上一层两个或更多不同的盆地（如左图 $T[3]$ 与右图中连通域 $q$ 同时包含两个原有盆地）</strong>：警报拉响——两股来自不同谷底的积水已经漫过山鞍即将混合！此时如右下图所示，将这两个原有盆地限制在连通域 $q$ 内部，用 $3\times 3$ 结构元一轮轮做形态学膨胀；凡是在某一步膨胀中<strong>会令两片盆地首次接触连通的临界像素（标有 <code>☒</code> 的 Dam points）</strong>，一律禁止并入任何一方，而是原地修筑成单像素宽的<strong>分水坝</strong>！</li>
+  <li><strong>$q$ 与上一层淹没区完全不相交（$q \cap T[n-1] = \varnothing$，如上图 $T[2]$ 中的 $q_2$）</strong>：说明水位刚刚漫过一个新的局部极小谷底，立即将 $q$ 登记为一个<strong>全新的汇水盆地</strong>（记为 $C_3$）。</li>
+  <li><strong>$q$ 恰好只包含上一层某一个盆地（如上图 $T[2]$ 中 $q_1 \supseteq C_1$、$q_3 \supseteq C_2$）</strong>：说明只是原有盆地顺着山坡正常向外漫延扩大，没有发生盆地碰撞，直接把该盆地的版图更新为 $q$。</li>
+  <li><strong>$q$ 同时吞并了上一层两个或更多不同的盆地（如上图 $T[3]$ 中连通域 $q$ 同时包含两个原有盆地 $C_1, C_2$）</strong>：两股来自不同谷底的积水已经漫过山鞍即将混合！此时算法将 $C_1$ 和 $C_2$ 严格限制在连通域 $q$ 内部，用 $3\times 3$ 方形结构元一轮轮向四周做受限形态学膨胀；凡是在某一步膨胀中<strong>同时被两侧膨胀前沿覆盖（即令两片盆地首次接触连通）的临界相交像素</strong>，一律禁止并入 $C_1$ 或 $C_2$，而是原地修筑为单像素宽的<strong>分水坝（Dam）</strong>，使两侧盆地在后续轮次中继续保持分离直至填满整个 $q$。在下方交互网格中逐步推进膨胀轮数 $k$，观察堤坝像素是如何被检测出来的：</li>
 </ol>
+${lab('watershed-dam-dilation-lab','在连通域 q 内通过受限膨胀逐步定位分水坝','逐步推进或播放 3×3 受限膨胀轮数 k（点击任意格子可查看其 3×3 邻域）：左图展示连通域 q 内盆地 C₁、C₂ 的逐轮扩张与筑坝结果，右图同步高亮本轮两侧膨胀前沿的重叠交集（即被判定为分水坝 ☒ 的像素）。')}
 
-<h2 data-block-id="b-770fcb6fdf924348">梯度分水岭的过分割与标记控制（Marker-Controlled Watershed）</h2>
-<p data-block-id="b-6c563aacfe1a40bf">在实际分割灰度图时，物体内部灰度平缓、边界处梯度高耸，因此自然应当把<strong>梯度幅值图</strong>当作地形送入分水岭——理想情况下物体内部是盆地，高梯度边界正好成为筑坝的分水线。然而一旦直接对真实梯度图运行分水岭，往往会看到触目惊心的<strong>过分割（Over-segmentation）</strong>：图像噪声和表面细小纹理会在梯度图里制造出成百上千个微小的局部极小坑，每一个小坑都向外冒水筑坝，结果整张图碎成了密密麻麻的马赛克网格！</p>
-<div class="image-pair">${cf('b-d3e2616922914889','C10-2-043-01','电泳凝胶斑点灰度原图')}${cf('b-7f572cec340e45a6','C10-2-043-02','未加标记控制直接对梯度图执行分水岭造成的严重过分割')}</div>
-<p data-block-id="b-28b7691debde45b0">根治过分割的法宝是<strong>标记控制（Marker Control）</strong>：不允许随便哪个微小低坑都自己出水，而是由我们先通过平滑、形态学重建或距离峰值指定<strong>内部标记（Internal Markers，每个待测目标内部给一块可靠种子）</strong>与<strong>外部标记（External Markers，代表背景）</strong>，再用极小值强加运算（如 MATLAB 的 <code>imimposemin</code> 或 Python <code>skimage.morphology.reconstruction</code> 形态学重建）修改地形，强制规定<strong>只有这些合法标记处才是允许涌水的区域极小值</strong>。如此一来，有多少个目标标记就只产生多少个目标盆地，杂乱的伪分界线一扫而空。</p>
+<h2 data-block-id="b-770fcb6fdf924348">使用梯度做分水岭地形图</h2>
+<p data-block-id="b-6c563aacfe1a40bf">把分水岭用于灰度图像分割时，由于目标内部灰度平缓（梯度低）、目标边缘灰度剧烈跳变（梯度高），一个非常自然的思路是直接把<strong>图像的梯度幅值 $|\nabla f|$</strong> 当作地形图送入分水岭——理论上，每个均匀目标内部都对应一座低洼盆地，而环绕目标的高梯度边缘恰好充当拦水筑坝的山脊。先看从电泳凝胶图像中截取的一小块局部斑点区域（已做适度平滑与浅坑过滤，使其地形清晰易读）：在下方实验中拖动水位或播放淹水过程，对照灰度图、环形梯度响应图与三维梯度地形的动态漫水筑坝过程：</p>
+${lab('gradient-watershed-simple-lab','局部凝胶斑点的梯度地形淹水与分水岭构建','对照局部斑点灰度图、预处理后的梯度响应图与三维梯度地形图（可拖拽旋转视角），播放淹水动态过程观察积水如何在环形梯度山脊交汇处筑起分水线，并在灰度图上同步围出斑点边界。')}
+<p data-block-id="b-ch10-2-grad-overseg-p">上面的局部简化示例之所以干净利落，是因为预先滤除了细碎起伏；一旦回到<strong>完整的原始电泳凝胶图像</strong>上直接对原始梯度图运行分水岭，立刻就会撞上严重的<strong>过分割（Over-segmentation）</strong>：传感器噪声与背景细微纹理会在梯度地形里制造出成百上千个微小的局部极小坑，每一个小坑都向外涌水筑坝，把整幅图切成了密密麻麻的碎块（见下方实验 $\sigma = 0$ 时的原始结果）。面对噪声引起的过分割，<strong>我们第一个想到的改进办法自然是先做高斯平滑滤波</strong>——在下方实验中逐步增大平滑尺度 $\sigma$ 可以看到，高斯平滑确实能够抹平一部分高频浅坑、<strong>部分地缓解过分割问题</strong>；但单纯调大 $\sigma$ 很难两全其美：平滑不足时背景里仍残留大量伪盆地，平滑过度又会把相邻斑点的梯度山脊揉成一团导致边界移位或合并：</p>
+${lab('gradient-watershed-smooth-lab','完整电泳凝胶图的梯度过分割与高斯平滑缓解效果','从 σ = 0（未平滑原始结果）逐步调大前置高斯平滑尺度 σ，同步对照平滑后图像、梯度幅值地形与分水岭分割区域数，体会平滑对过分割的部分改善及其局限。')}
+<p data-block-id="b-28b7691debde45b0">要想在保留锐利梯度边缘的同时彻底根治过分割，经典方案是引入<strong>标记控制（Marker-Controlled Watershed）</strong>——不再允许梯度地形里随便哪个微小低坑都自己出水，而是先利用先验知识提取两类合法出水标记：</p>
+<ul data-block-id="b-ch10-2-markers-ul">
+  <li><strong>内部标记（Internal Markers）</strong>：位于每个待分割目标内部的连通点集（例如对平滑后的凝胶图像提取显著低灰度极小区域，见下图 a 绿色斑块），满足被较高灰度包围、内部连通且灰度均一，确保“每一个真实目标内部有且仅有一处出水种子”；</li>
+  <li><strong>外部标记（External Markers）</strong>：明确属于背景的分界网络（例如先以所有内部标记为种子求一次粗分水岭脊线，把整幅图划分成每个格子只包住唯一一个内部标记的背景网格，见下图 a 青色线条）。</li>
+</ul>
+${cf('b-ch10-2-gel-marker-fig','ch10-2-gel-marker-watershed','电泳凝胶图像的标记控制分水岭分割：(a) 提取出的斑点中心内部标记（绿）与背景分界外部标记（青）；(b) 强加内、外部标记修改梯度地形后的分水岭分割轮廓')}
+<p data-block-id="b-ch10-2-markers-impl">初看上图 (a)，读者很容易产生两个疑问：<strong>青色外部标记明明是一整张连通的细线网，如果青色线上原本并没有梯度的局部极小值怎么办？退一步讲，外部标记究竟是如何影响分水岭筑坝位置的？</strong>关键在于我们并不是直接在原始梯度图上放水，而是先对梯度幅值图 $|\nabla f|$ 施加一步形态学<strong>极小值强加运算</strong>（如 MATLAB 的 <code>imimposemin(grad, internal | external)</code>），在物理地形上完成了两件事（对照下方一维剖面图）：</p>
+<ol data-block-id="b-ch10-2-imposemin-steps">
+  <li><strong>先填平一切野生旧坑，再人工把整片标记直接“下挖”成全图最低深槽</strong>：极小值强加并不是去青色线里碰运气找天然极小值，而是先用 <a href="#geodesic-morphology">9.6 节</a>的测地腐蚀重建把非标记处的所有细碎低坑全部填平（下图 c 灰色虚线旧坑被抹平），<strong>同时强行将所有内部标记像素（绿色斑块）与整张外部标记网上的每一个像素（青色线条）的海拔统统改写为全图最低值（如 $0$）</strong>——相当于把每个绿色斑块人工挖成一口独立的“目标深水井”，而把整条青色网格线人工挖成一条环绕在各目标外围、海拔同样最低的“背景护城河”！</li>
+  <li><strong>内外两股水向中间夹击，迫使水坝精准筑在真实边缘的梯度山脊顶上</strong>：试想假如<strong>只挖绿色内部水井、不设外部标记</strong>（下图 b），画面里就只有各个目标中心往外涌水；相邻两目标的水翻过各自的边缘山脊后还会继续向平坦背景漫流，直到在两目标正中间的背景半途才相遇筑坝——得到的只是类似青色网格那样的领地划分线，根本抠不出目标自身的外轮廓！而<strong>一旦同时拥有了青色“背景护城河”</strong>（下图 c），放水时绿色水井由目标中心<strong>向外涨水</strong>，青色护城河代表背景盆地<strong>向内涨水</strong>；夹在一内一外两股水之间的，恰恰就是环绕目标的那一圈高耸梯度山脊，两股水顺着山脊内外两侧往上爬，<strong>必然精准地在这圈真实边缘的最高梯度峰顶迎头相遇并筑起水坝</strong>（上图 b 红线）！</li>
+</ol>
+<figure data-block-id="b-ch10-2-imposemin-svg" data-block-kind="object" class="reading-figure">
+<svg viewBox="0 0 760 222" style="width:100%;max-width:748px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="极小值强加与内外部标记夹击锁定梯度山脊的一维地形剖面对比">
+  <g font-family="Segoe UI, Microsoft YaHei, sans-serif" text-anchor="middle">
+    <!-- Panel (a): Raw noisy gradient -->
+    <rect x="10" y="10" width="236" height="198" rx="6" fill="#ffffff" stroke="#dce4de"/>
+    <text x="128" y="29" font-size="11" font-weight="700" fill="#1e293b">(a) 原始梯度地形剖面 |∇f|</text>
+    <text x="128" y="45" font-size="9.6" fill="#991b1b">遍布野生噪点小坑 → 处处涌水过分割</text>
+    <path d="M 22,162 L 34,174 L 46,158 L 58,172 L 72,82 L 86,154 L 98,171 L 110,157 L 122,173 L 136,80 L 150,170 L 164,155 L 178,175 L 192,84 L 208,171 L 222,158 L 234,170" fill="none" stroke="#475569" stroke-width="2.1"/>
+    <circle cx="34" cy="174" r="3" fill="#dc2626"/><circle cx="58" cy="172" r="3" fill="#dc2626"/>
+    <circle cx="98" cy="171" r="3" fill="#dc2626"/><circle cx="122" cy="173" r="3" fill="#dc2626"/>
+    <circle cx="150" cy="170" r="3" fill="#dc2626"/><circle cx="178" cy="175" r="3" fill="#dc2626"/>
+    <circle cx="208" cy="171" r="3" fill="#dc2626"/>
+    <text x="110" y="196" font-size="9.5" fill="#64748b">目标内部与背景中的大量伪极小值(红点)</text>
 
-<h2 data-block-id="b-b2a4dfa660f2486d">粘连二值目标怎样切开？负距离变换地形 <code>-bwdist(~BW)</code></h2>
-<p data-block-id="b-b14b8ff2787944ae">回到本节开头的两枚粘连硬币或两粒接触米粒：输入既然已经是只有 <code>0</code> 和 <code>1</code> 的二值掩膜 <code>BW</code>，内部平坦一片，去哪里找高低起伏的地形？这里最经典的技巧是<strong>欧氏距离变换（Distance Transform）</strong>：对每个前景像素 $p \in A$，计算它到<strong>最近背景像素</strong>的欧氏距离：</p>
-${formula('b-16a16f9ed3834592',H`D(p) = \min_{q \notin A} \|p - q\|_2,\qquad p \in A`)}
-<p data-block-id="b-9b471c530d304336">不妨顺着穿过两枚粘连圆盘中心的一条直线看距离变化：贴近外边界处距离为 $1$，越往第一枚圆盘中心走越厚（如 $1 \to 2 \to 4$），到了两盘轻轻接触的狭窄“颈部”处，因为离上下两侧凹进来的背景很近，距离重新跌落（如降回 $2$），随后进入第二枚圆盘中心又升高到 $4$！此时只需给距离图<strong>添上一个负号取反（$-D$，对应 MATLAB 的 <code>-bwdist(~BW)</code> 或 Python SciPy 的 <code>-distance_transform_edt(BW)</code>）</strong>：两枚圆盘各自最厚实的中心瞬间变成两座深邃的<strong>谷底盆地</strong>（$-4$），而粘连颈部恰好变成横亘在两盆地之间的<strong>鞍部山脊</strong>（$-2$）！水从两个中心谷底涌起，自然而然就在最窄的粘连颈部筑起一道干净利落的分水坝。</p>
-<div class="image-pair">${cf('b-dd52add92ed44f63','C10-2-049-01','彼此接触粘连的二值圆盘掩膜')}${cf('b-2de69f9337b24f24','C10-2-054-01','基于负距离变换地形的分水岭自动切分结果')}</div>
-<p data-block-id="b-2231f53c773449de">然而在真实的“彼此接触粘连的二值圆盘掩膜”上，如果直接对原始负距离地形 $-D$ 寻找局部极小值打洞出水，仍然会出现局部过切分：由于离散圆盘边缘存在像素级锯齿，或是圆盘略微拉长偏扁，单枚圆盘的谷底往往不是唯一一个平滑最低点，而是分裂出两三个深度相近的微小浅坑（全图多达 153 处局部极小值！），结果同一枚圆盘内部多处同时冒水筑坝，把完整圆盘硬生生横腰切碎。解决之道正是结合第 9.7 节学过的<strong>“填谷”预处理</strong>（先对负距离地形 $-D$ 做一次小半径<strong>灰度闭运算 $( -D ) \bullet B_r$</strong>，或第 9.6 节测地形态学的灰度推广——<strong>H-minima 测地腐蚀重建</strong> <code>imextendedmin</code>），把谷底微小的锯齿浅坑抹平合并，再去寻找局部极小值打洞！在下方实验中对比不同填谷深度下的负距离三维地形与分水岭分割结果，观察谷底多余的局部极小值如何合并消除、过切分伪线如何消退：</p>
-${lab('watershed-process-lab','粘连圆盘的负距离地形填谷与分水岭分割','对比 0 档（未填谷）与闭运算/H-minima 填谷后的局部极小值打洞数量，可拖拽旋转右侧三维盆地地形观察过分割是如何消除的。')}
+    <!-- Panel (b): Internal markers only (NO external marker) -->
+    <rect x="262" y="10" width="236" height="198" rx="6" fill="#ffffff" stroke="#dce4de"/>
+    <text x="380" y="29" font-size="11" font-weight="700" fill="#1e293b">(b) 若只挖内部水井（无外部标记）</text>
+    <text x="380" y="45" font-size="9.6" fill="#b45309">水漫过边缘在背景半途才相遇，丢轮廓!</text>
+    <rect x="296" y="72" width="84" height="110" fill="#bbf7d0" opacity="0.38"/>
+    <rect x="380" y="72" width="88" height="110" fill="#fde68a" opacity="0.42"/>
+    <path d="M 274,150 L 310,150 L 324,82 L 336,182 L 348,182 L 360,82 L 380,152 L 402,84 L 414,182 L 426,182 L 438,84 L 456,150 L 486,150" fill="none" stroke="#334155" stroke-width="2.1"/>
+    <line x1="336" y1="182" x2="348" y2="182" stroke="#16a34a" stroke-width="4.5"/>
+    <line x1="414" y1="182" x2="426" y2="182" stroke="#16a34a" stroke-width="4.5"/>
+    <line x1="380" y1="54" x2="380" y2="152" stroke="#dc2626" stroke-width="2.6" stroke-dasharray="4,2"/>
+    <text x="380" y="64" font-size="9.3" font-weight="700" fill="#dc2626">水坝建在背景正中!</text>
+    <text x="380" y="196" font-size="9.5" fill="#64748b">仅把两目标分开，未能剥离目标与背景</text>
+
+    <!-- Panel (c): Both internal wells + external cyan moat (imimposemin) -->
+    <rect x="514" y="10" width="236" height="198" rx="6" fill="#ffffff" stroke="#176d67" stroke-width="1.4"/>
+    <text x="632" y="29" font-size="11" font-weight="700" fill="#176d67">(c) 强加内部井(绿) + 外部护城河(青)</text>
+    <text x="632" y="45" font-size="9.6" fill="#15803d">内外夹击，水坝精准锁在边缘山脊顶!</text>
+    <!-- Water fills: cyan outside moats, green inside object -->
+    <polygon points="528,86 588,86 574,152 544,182 528,182" fill="#a5f3fc" opacity="0.45"/>
+    <polygon points="588,86 676,86 660,152 644,182 620,182 604,152" fill="#86efac" opacity="0.45"/>
+    <polygon points="676,86 736,86 736,182 720,182 690,152" fill="#a5f3fc" opacity="0.45"/>
+    <!-- Filled old wild pits shown faintly -->
+    <path d="M 556,162 L 565,174 L 574,152 M 620,156 L 632,169 L 644,156" fill="none" stroke="#94a3b8" stroke-width="1.1" stroke-dasharray="2,2"/>
+    <!-- Modified gradient terrain after imimposemin -->
+    <path d="M 528,182 L 544,182 L 574,152 L 588,82 L 604,152 L 620,182 L 644,182 L 660,152 L 676,82 L 690,152 L 720,182 L 736,182" fill="none" stroke="#1e293b" stroke-width="2.2"/>
+    <!-- Carved elevation-0 trenches -->
+    <line x1="528" y1="182" x2="546" y2="182" stroke="#06b6d4" stroke-width="5"/>
+    <line x1="620" y1="182" x2="644" y2="182" stroke="#16a34a" stroke-width="5"/>
+    <line x1="718" y1="182" x2="736" y2="182" stroke="#06b6d4" stroke-width="5"/>
+    <!-- Two precise dams right at the left & right gradient peaks! -->
+    <line x1="588" y1="56" x2="588" y2="84" stroke="#dc2626" stroke-width="3"/>
+    <line x1="676" y1="56" x2="676" y2="84" stroke="#dc2626" stroke-width="3"/>
+    <text x="588" y="53" font-size="9" font-weight="700" fill="#dc2626">左边缘坝</text>
+    <text x="676" y="53" font-size="9" font-weight="700" fill="#dc2626">右边缘坝</text>
+    <text x="538" y="197" font-size="9.2" font-weight="700" fill="#0891b2">青沟(0)</text>
+    <text x="632" y="197" font-size="9.2" font-weight="700" fill="#15803d">内部绿井(0)</text>
+    <text x="724" y="197" font-size="9.2" font-weight="700" fill="#0891b2">青沟(0)</text>
+  </g>
+</svg>
+<figcaption>极小值强加（<code>imimposemin</code>）的作用机理：(a) 原始梯度图布满野生低坑；(b) 若只设内部标记，两目标积水在背景中央相遇，无法贴合目标轮廓；(c) 将内部标记与外部青色分界线同时人工下挖为全图最低槽（并填平其余旧坑），内部目标水与外部背景水沿梯度山脊两侧对爬，精准在目标真实左、右边缘峰顶筑坝</figcaption>
+</figure>
+${disclosure('工程拓展：密集堆叠果蔬图像的标记控制分水岭完整流程复现',H`
+<p data-block-id="b-ch10-2-pears-lead">当待分割目标表面带有密集斑点纹理且彼此层叠紧挨时（如下图 a 的堆叠梨果图像），直接对 Sobel 梯度（图 b）做分水岭会因表皮麻点产生上千块碎片。完整的工程标记控制流程分四步干净解决这一难题：① 先做<strong>基于形态学重建的开—闭运算</strong>抹平果皮表面细小麻点而保留果体球面亮顶（图 c）；② 提取重建图的区域极大值并略作腐蚀清理，得到每颗果体中央互不粘连的<strong>黄色内部标记</strong>；③ 对二值化后的背景距离变换求一次粗分水岭脊线，得到穿行在果体缝隙间、将各内部标记逐一隔开的<strong>青色外部标记护城河</strong>（图 d）；④ 将黄色内部标记与青色外部标记一并强加为 Sobel 梯度地形的最低出水槽运行分水岭，内、外部水流在每颗果体高梯度边缘处迎头相遇筑起<strong>橙色分水坝</strong>（图 e、f）：</p>
+${cf('b-ch10-2-pears-fig','ch10-2-pears-marker-watershed','密集堆叠目标的标记控制分水岭六步完整复现：(a) 原始灰度图；(b) Sobel 梯度幅值图；(c) 开—闭形态学重建平滑内部麻点纹理；(d) 提取出的黄色内部标记井与青色外部背景护城河；(e) 内外水流在果体梯度山脊筑坝所得橙色目标轮廓；(f) 分离出的独立目标伪彩色叠加结果')}
+`,'b-ch10-2-pears-disc')}
+
+<h2 data-block-id="b-b2a4dfa660f2486d">使用分水岭切开粘连二值目标</h2>
+<p data-block-id="b-b14b8ff2787944ae">客观而言，像上一小节那样直接依赖灰度梯度做分水岭分割，属于早期较为传统且脆弱的手段——面对光照起伏、复杂纹理或低对比度边界时往往需要繁琐地定制标记规则；在现代图像分析中，我们早已拥有颜色空间分割、有监督机器学习乃至深度学习语义分割网络（如 <a href="#supervised-sam-segmentation">10-2.6 节</a>的 U-Net 与 SAM），它们能够比纯梯度分水岭可靠得多地把前景目标与背景区分开，直接输出高质量的<strong>二值前景掩膜 <code>BW</code></strong>。然而，无论前端分割模型多么精准，只要画面里两枚细胞、两粒米或两颗药片在物理上彼此挨擦接触，二值掩膜里它们依然会连成同一个白色连通块（此时在二值图上求梯度也无济于事，因为两颗同为 <code>1</code> 的目标接触处内部根本没有梯度跳变！）。<strong>因此在实际工程与科研中，分水岭算法最核心、最不可替代的应用场景，正是作为已有二值掩膜的后处理工具，用来切分彼此粘连的目标个体</strong>（如下图所示的粘连圆盘原始二值图）。</p>
+${cf('b-dd52add92ed44f63','C10-2-049-01','待切分的粘连圆盘原始二值掩膜 BW（对应下文交互实验的输入原图：多枚白色圆盘在边缘处彼此挨擦粘连，直接做连通分量标记会将整簇粘连圆盘误判为同一物体）')}
+<p data-block-id="b-9b471c530d304336">既然输入已经是只有前景 <code>1</code> 和背景 <code>0</code>、内部一片平坦的二值图 <code>BW</code>，去哪里构造能让分水岭淹水筑坝的高低地形呢？关键桥梁是<strong>欧氏距离变换（Euclidean Distance Transform）</strong>。由于初学者极易混淆前景与背景的取反关系，不妨对照下图一步步看清标准库函数（以 MATLAB 的 <code>bwdist</code> 为例）的数值规则与地形构造过程：</p>
+${cf('b-ch10-2-dt-detail-fig','ch10-2-distance-transform-detail','欧氏距离变换 bwdist 与负距离分水岭地形 −bwdist(~BW) 完整图解：(a)(b) 7×7 示例二值矩阵及 bwdist(BW) 数值结果（计算每个 0 像素到最近 1 像素的欧氏距离，所有 1 像素自身全为 0）；(c) 对粘连白圆盘直接求 bwdist(BW) 时圆盘内部全为 0 无法切分；(d)(e) 先将二值图取反 ~BW 再求距离 D = bwdist(~BW)，圆心处最亮、粘连窄颈处变暗；(f) 取负号 −D = −bwdist(~BW) 后的三维分水岭地形')}
+<ol data-block-id="b-ch10-2-dt-steps">
+  <li><strong>理解 <code>bwdist(BW)</code> 的基本定义（上图 a–b）</strong>：标准距离变换函数 <code>bwdist(BW)</code> 计算的是<strong>每一个背景像素（<code>0</code>）到离它最近的前景非零像素（<code>1</code>）的最小欧氏距离</strong>——凡是本身就为 <code>1</code> 的像素，距离直接记为红字 <code>0</code>；紧挨着 <code>1</code> 的上下左右 <code>0</code> 像素距离为 $1$，斜对角一步为 $\sqrt{1^2+1^2}=\sqrt{2}\approx 1.41$，往上两格为 $2$，马步一格为 $\sqrt{1^2+2^2}=\sqrt{5}\approx 2.24$。</li>
+  <li><strong>为什么不能直接对白色粘连圆盘调 <code>bwdist(BW)</code>？（上图 c）</strong>：在我们的二值掩膜 <code>BW</code> 中，粘连圆盘是白色前景 <code>1</code>。若直接执行 <code>bwdist(BW)</code>，所有圆盘内部的距离值统统等于最低值 <code>0</code>（上图 c 一片漆黑），一放水所有粘连圆盘在 $0$ 水位瞬间连成一片，根本无法分开！</li>
+  <li><strong>先取补集 <code>~BW</code>、再求距离、最后添负号 <code>-bwdist(~BW)</code>（上图 d–f）</strong>：先把二值图翻转取反得到补集 <code>~BW</code>（即 <code>1 - BW</code>，让圆盘变成 <code>0</code>、外部背景变成 <code>1</code>，见图 d），再调用 $D = \text{bwdist}(\sim\!\text{BW})$（Python SciPy 的 <code>distance_transform_edt(BW)</code> 已直接封装为求 <code>1</code> 到最近 <code>0</code> 的距离，结果与 $D$ 等价）。如此一来，圆盘内部每个像素算出的恰好是<strong>它到最近外部背景边界的距离</strong>（图 e）：越靠近每枚圆盘最厚实的几何中心数值越大（越亮），而在两盘轻轻接触的狭窄“颈部”处，由于离上下两侧凹进来的背景很近，距离明显回落。最后给距离图<strong>添上负号取反得到 $-D = -\text{bwdist}(\sim\!\text{BW})$</strong>（图 f）：外部背景停留在海拔 $0$ 的平坦高台，每枚圆盘中心凹陷为深邃的<strong>锥形谷底盆地</strong>，而两盘之间的狭窄粘连颈部则隆起为隔开两座深坑的<strong>鞍部山脊</strong>——粘连目标切分就此完美转化成了最标准的分水岭漫水筑坝问题！</li>
+</ol>
+${cf('b-2de69f9337b24f24','C10-2-054-01','在负距离变换地形 −bwdist(~BW) 上经极小值抑制与分水岭漫水筑坝后得到的粘连圆盘自动切分结果')}
+<p data-block-id="b-2231f53c773449de">不过在真实的粘连圆盘二值图上，若直接拿原始负距离地形 $-D$ 去找局部极小值打洞出水，仍会遇到最后一处细节波折：由于离散圆盘边界存在像素级锯齿，或者目标形状略微偏扁，单枚圆盘底部往往会分裂出两三个邻近波动的局部极小浅坑（全图多达 153 处局部极小值！），导致同一枚圆盘被内部多股水流横腰切碎。工程上常用以下两种形态学方案来抹平谷底多余的波动极小值（对照下方一维剖面对比图）：</p>
+<ul data-block-id="b-ch10-2-valley-two-ways">
+  <li><strong>方案一：基于测地腐蚀重建的 H-minima 极小值抑制（按“纵向深度差 $h$”水平灌平浅坑）</strong>：利用第 9.6 节测地形态学的灰度推广（MATLAB 中对应 <code>imhmin(-D, h)</code> 或提取极小区域的 <code>imextendedmin(-D, h)</code>），将标记图像设为整体抬高 $h$ 的 $-D + h$、掩膜设为原始地形 $-D$ 执行测地腐蚀重建——好比在谷底注入一层高度门槛为 $h$ 的平顶水泥，<strong>即可把深度差不足 $h$ 的锯齿浅坑自动合并为单一谷底</strong>（无论两个相邻浅坑横向隔开多宽，只要中间小凸脊比谷底高出不足 $h$，就会被水平削平连成同一个平底极小区域）。</li>
+  <li><strong>方案二：小半径灰度闭运算填谷（按“横向结构元宽度”从下方托底桥接窄坑）</strong>：利用第 9.7 节的灰度闭运算 $(-D) \bullet B_r$，相当于拿一个半径为 $r$ 的刚性圆球（一维剖面下为宽度 $w = 2r+1$ 的水平刚性托板）贴着地形曲线下表面滚过——凡是水平开口比结构元更窄的细碎锯齿坑，刚性球卡在两侧探不进去，窄坑便被直接托底填平；但若单枚扁圆盘底部两个波动浅坑的横向间距超过了结构元宽度，小半径闭运算就无法将其合并（若盲目加大半径 $r$，又会把两枚真实粘连圆盘之间的鞍部山脊一并垫高削弱）。</li>
+</ul>
+<figure data-block-id="b-ch10-2-hmin-vs-close-svg" data-block-kind="object" class="reading-figure">
+<svg viewBox="0 0 740 218" style="width:100%;max-width:728px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="H-minima 测地腐蚀与小半径灰度闭运算处理谷底邻近波动极小值的一维剖面对比图">
+  <g font-family="Segoe UI, Microsoft YaHei, sans-serif">
+    <!-- Left: H-minima (depth threshold h) -->
+    <rect x="12" y="10" width="350" height="196" rx="6" fill="#ffffff" stroke="#dce4de"/>
+    <text x="187" y="29" text-anchor="middle" font-size="11.3" font-weight="700" fill="#176d67">(a) H-minima 测地腐蚀重建：按纵向深度差 h 水平灌平</text>
+    <!-- Shaded filled shallow basin -->
+    <polygon points="94,142 280,142 268,155 248,176 226,158 205,172 184,152 162,174 144,160 124,178 106,156" fill="#99f6e4" opacity="0.65"/>
+    <!-- Original jagged valley -D(x) dashed -->
+    <path d="M 34,56 L 94,142 L 106,156 L 124,178 L 144,160 L 162,174 L 184,152 L 205,172 L 226,158 L 248,176 L 268,155 L 280,142 L 340,56" fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="4,3"/>
+    <!-- Reconstructed flat-bottom curve solid teal -->
+    <path d="M 34,56 L 94,142 L 280,142 L 340,56" fill="none" stroke="#0f766e" stroke-width="2.7"/>
+    <!-- Original 4 local minima red x marks -->
+    <circle cx="124" cy="178" r="3.2" fill="#ef4444"/><circle cx="162" cy="174" r="3.2" fill="#ef4444"/>
+    <circle cx="205" cy="172" r="3.2" fill="#ef4444"/><circle cx="248" cy="176" r="3.2" fill="#ef4444"/>
+    <!-- Depth h double arrow -->
+    <line x1="124" y1="142" x2="124" y2="178" stroke="#dc2626" stroke-width="1.6"/>
+    <line x1="118" y1="142" x2="130" y2="142" stroke="#dc2626" stroke-width="1.5"/>
+    <line x1="118" y1="178" x2="130" y2="178" stroke="#dc2626" stroke-width="1.5"/>
+    <text x="86" y="165" text-anchor="end" font-size="10.2" font-weight="700" fill="#dc2626">深度门槛 h</text>
+    <text x="187" y="135" text-anchor="middle" font-size="10" font-weight="700" fill="#0f766e">合并为唯一连通平底谷底（1 个出水口）</text>
+    <text x="187" y="196" text-anchor="middle" font-size="9.6" fill="#475569">原谷底 4 个起伏不足 h 的极小坑（红点）不分宽窄全部抹平</text>
+
+    <!-- Right: Grayscale Closing (-D) • B_r (spatial width w) -->
+    <rect x="378" y="10" width="350" height="196" rx="6" fill="#ffffff" stroke="#dce4de"/>
+    <text x="553" y="29" text-anchor="middle" font-size="11.3" font-weight="700" fill="#9c4c27">(b) 小半径灰度闭运算 (−D) ∙ Bᵣ：按横向结构元宽度托底</text>
+    <!-- Narrow pits bridged on left & right, but wide middle hump remains split if wider than B_r! -->
+    <polygon points="478,162 544,162 528,174 510,160 490,178" fill="#fed7aa" opacity="0.72"/>
+    <polygon points="558,160 626,160 614,176 592,158 571,172" fill="#fed7aa" opacity="0.72"/>
+    <!-- Original jagged valley -D(x) dashed -->
+    <path d="M 400,56 L 460,142 L 472,156 L 490,178 L 510,160 L 528,174 L 550,146 L 571,172 L 592,158 L 614,176 L 634,155 L 646,142 L 706,56" fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="4,3"/>
+    <!-- Closed curve solid orange-brown -->
+    <path d="M 400,56 L 460,142 L 478,162 L 536,162 L 550,146 L 564,160 L 624,160 L 646,142 L 706,56" fill="none" stroke="#c2410c" stroke-width="2.6"/>
+    <!-- Draw flat structuring element bar B_r probing from below -->
+    <rect x="483" y="163" width="48" height="6" rx="2" fill="#ea580c" opacity="0.85"/>
+    <text x="507" y="182" text-anchor="middle" font-size="9.3" font-weight="700" fill="#9a3412">结构元宽度 2r+1</text>
+    <text x="550" y="137" text-anchor="middle" font-size="9.5" font-weight="700" fill="#b91c1c">跨度超宽的中凸脊仍留两坑</text>
+    <text x="553" y="196" text-anchor="middle" font-size="9.6" fill="#475569">窄于结构元的细齿被托平，但宽距离双浅坑仍取决于结构元尺寸</text>
+  </g>
+</svg>
+<figcaption>抑制负距离谷底邻近波动极小值的两种形态学方案一维对比：(a) H-minima 测地腐蚀按纵向深度差门限 $h$ 将浅起伏统一削成单一水平谷底；(b) 小半径灰度闭运算相当于用宽度固定的结构元从曲线下方托底滚过，主要桥接横向窄缝</figcaption>
+</figure>
+<p data-block-id="b-ch10-2-ws-lab-lead">在下方实验中切换对比上述两种谷底预处理方案并调节抑制档位，观察全图多余极小值如何被合并消除：</p>
+${lab('watershed-process-lab','使用测地腐蚀合并多余极小值','对比 0 档（未抑制浅坑，全图 153 处极小值导致圆盘被切碎）与 H-minima 测地腐蚀（或灰度闭运算）合并多余极小值后的切分效果，右侧同步展示选中金框子区的三维负距离盆地与出水口。')}
 ${codeExample('b-second-watershed-core', {
   kind: 'library',
   title: '负距离变换 + 标记控制切分粘连二值目标',
@@ -193,7 +318,7 @@ cp('10-2','3','region-growing','区域生长与分裂合并','种子区域生长
 <p data-block-id="ch10-6-hook">第 10-2.1 节的阈值分割只管每个像素自己的灰度，完全不问空间上连不连通——假如照片里摄影师大衣的深灰色与远处阴影墙根的灰色一模一样，全局阈值会把它们统统归为一类；但如果我们只想提取<strong>摄影师身上这件大衣</strong>呢？这就需要把<strong>灰度相似性</strong>与<strong>空间邻接性</strong>直接绑定进区域构造过程，由此引出本节一“自底向上”、一“自顶向下”的两种经典区域分割算法：<strong>区域生长（Region Growing）</strong>与<strong>区域分裂合并（Region Splitting and Merging）</strong>。</p>
 
 <h2 data-block-id="ch10-6-growing">自底向上：种子区域生长与三种相似性准则</h2>
-<p data-block-id="b-2a7ec4cad8eb4c10"><strong>区域生长</strong>从人工指定或自动检出（例如焊缝 X 射线缺陷检测中选取最高亮度的前 $1\%$ 像素）的一组<strong>种子点（Seeds）</strong>出发，每一轮检查当前区域四周紧邻的 4-邻域或 8-邻域候选像素：只要候选邻居满足预设的<strong>相似性谓词 $Q$</strong>，就将其吸纳进当前区域，如此向外扩张直到四周再无符合条件的邻居为止。</p>
+<p data-block-id="b-2a7ec4cad8eb4c10"><strong>区域生长</strong>从人工指定或自动检出的一组<strong>种子点（Seeds）</strong>出发，每一轮检查当前区域四周紧邻的 4-邻域或 8-邻域候选像素：只要候选邻居满足预设的<strong>相似性谓词 $Q$</strong>，就将其吸纳进当前区域，如此向外扩张直到四周再无符合条件的邻居为止。</p>
 <p data-block-id="b-9e2dbe654e124b28">设计区域生长时，相似性谓词 $Q$ 的写法直接决定了生长边界会不会“泄漏”：</p>
 <ul data-block-id="ch10-6-predicates">
   <li><strong>与固定种子灰度比较 $|f(p) - f(p_0)| \le T$</strong>：所有允许进入的候选像素集合 $M$ 在生长前就已经固定，区域生长在数学上完全等价于第 9.4 节“以种子 $p_0$ 为标记、在允许掩膜 $M$ 内做连通分量形态学重建”：
@@ -202,8 +327,9 @@ cp('10-2','3','region-growing','区域生长与分裂合并','种子区域生长
   <li><strong>与当前已生长区域的动态均值 $\bar{f}_R$ 比较 $|f(p) - \bar{f}_R| \le T$</strong>：每吸纳一批新像素就更新区域均值，能适应轻微的照明渐变，但生长结果与像素访问次序有关。</li>
   <li><strong>仅比较相邻两像素之差 $|f(p) - f(q)| \le T$（需警惕渐变泄漏！）</strong>：设想一条平缓过渡的灰度链 <code>[10, 12, 14, 16, ..., 200]</code>，相邻两像素每一步只差 $2$，若容差设为 $T = 2$，只看相邻差的生长就会像温水煮青蛙一样顺着缓坡一路泄漏到亮区！</li>
 </ul>
-<p data-block-id="ch10-6-lab1-lead">在下方摄影师图实验中点击不同位置播下种子并调节灰度容差 $T$，左右对比“全图满足灰度条件的像素掩膜 $M$”与“真正从种子连通生长出的区域 $R$”：</p>
-${lab('region-lab','摄影师图像的种子区域生长','点击选取种子并调节灰度容差，对比“全图满足灰度条件的像素”与“从种子连通可达的区域”。')}
+<p data-block-id="ch10-6-lab1-lead">在下方摄影师图像的 4-邻接生长实验中点击原图任意位置选定起始种子（如天空渐变区或大衣边缘），点击运行按钮同屏动态对比上述三种相似性准则的生长扩张过程：</p>
+${lab('region-lab','三种相似性准则下的区域生长法','在原图上点击选取起始种子点并点击“▶ 运行动态生长”（或调节灰度差阈值 T），同屏观察相对固定种子、相对当前区域均值与相对相邻像素三种准则的动态生长差异及渐变泄漏现象。')}
+${disclosure('日常修图与绘画软件中的区域生长：魔棒选区与油漆桶填充',H`<p data-block-id="b-ch10-2-magicwand-p1">区域生长并不是停留在课本里的抽象算法，几乎每一款日常修图与数字绘画软件（如 <strong>Adobe Photoshop、GIMP、Windows 画图、Procreate</strong> 等）都有两个家喻户晓的高频工具直接建立在它的原理之上：</p><ul data-block-id="b-ch10-2-magicwand-list"><li><strong>魔棒工具（Magic Wand Tool）与“连续”开关</strong>：用魔棒在照片某处点一下，点击位置就是起始种子 $p_0$，工具栏上的<strong>“容差（Tolerance）”</strong>滑块就是颜色/灰度差阈值 $T$。当<strong>勾选“连续（Contiguous）”</strong>时，魔棒执行的正是从种子点出发的连通区域生长——例如点一下人物身后的蓝天，只会选中与点击处连通的这片天空，而不会误选人物衣服上同为蓝色的图案；一旦<strong>取消勾选“连续”</strong>，空间连通约束被撤除，魔棒便退化为在全图范围内筛选满足 $|f(p)-f(p_0)|\le T$ 像素的全局颜色区间阈值分割。</li><li><strong>油漆桶工具（Paint Bucket / Flood Fill 漫水填充）</strong>：在给线稿上色或为截图换底色时，点击封闭区域内部即可一键填满颜料，底层同样是基于队列广度优先搜索的 4-邻接或 8-邻接区域生长。画过线稿的读者一定遇到过这样的苦恼：只要黑色轮廓线留有一两像素的微小未闭合缺口，或者容差设得偏大漫过了边缘抗锯齿灰边，颜料就会像本节准则三的“边界泄漏”一样瞬间漫灌到整张画布！</li></ul>`,'b-ch10-2-magicwand-disc')}
 
 <h2 data-block-id="b-cde7cdf0a52044a2">自顶向下再聚合：四叉树区域分裂与合并</h2>
 <p data-block-id="b-3be600ced8d14d20">当我们事先并不知道该把种子点在哪里时，可以反过来从整幅图像 $R$ 出发，采用<strong>区域分裂与合并（Split and Merge）</strong>。先选定一个衡量区域内部是否均匀的逻辑谓词 $Q(R_i)$（例如“块内像素标准差 $\sigma(R_i) \le \sigma_{\max}$ 且均值处于目标范围”），整个算法分两步配合完成：</p>
@@ -212,8 +338,8 @@ ${lab('region-lab','摄影师图像的种子区域生长','点击选取种子并
   <li><strong>相邻同质块合并（Merging）</strong>：纯靠方形网格切分，同一个大背景或大目标必然被四叉树硬生生切碎成许多大小不一的相邻方块。因此必须补充合并步骤：对任意两个空间相邻的叶区域 $R_j$ 与 $R_k$，<strong>检查它们合并后的并集是否仍满足均匀性谓词 $Q(R_j \cup R_k) = \text{true}$</strong>——若满足则合为一体，反复执行直到没有任何相邻对还能合并。</li>
 </ol>
 ${cf('b-f076ae8fc75340ee','C10-2-068-07','图像象限递归划分及其对应的四叉树（Quadtree）节点结构')}
-<p data-block-id="b-00db89ec62ac43ed">注意合并检验必须针对<strong>并集 $R_j \cup R_k$</strong> 计算统计量，绝不能写成“$Q(R_j)$ 为真且 $Q(R_k)$ 为真就合并”——一块纯黑区域（灰度全 $0$，方差为 $0$）和一块纯白区域（灰度全 $255$，方差也为 $0$）各自都均匀到了极致，但把它们拼在一起后并集方差巨大，显然属于两个截然不同的物体！在下方实验中逐层增加最大分裂深度，观察四叉树方块网格如何一步步贴近物体轮廓、合并步骤又如何消除人工网格缝隙：</p>
-${lab('split-merge-lab','四叉树分裂与相邻区域合并','逐步增加允许分裂层数，对比纯四叉树叶节点方块与联合方差检验合并后的区域。')}
+<p data-block-id="b-00db89ec62ac43ed">注意合并检验必须针对<strong>并集 $R_j \cup R_k$</strong> 计算统计量，绝不能写成“$Q(R_j)$ 为真且 $Q(R_k)$ 为真就合并”——一块纯黑区域（灰度全 $0$，方差为 $0$）和一块纯白区域（灰度全 $255$，方差也为 $0$）各自都均匀到了极致，但把它们拼在一起后并集方差巨大，显然属于两个截然不同的物体！在下方实验中调节最大分裂层数与允许标准差，在原图叠加的红色区域边框上对比四叉树方块切分与同质块合并后的边界变化：</p>
+${lab('split-merge-lab','四叉树分裂与相邻区域合并','调节最大分裂层数与允许区域标准差，在灰度原图叠加的红色区域边框上直观对比纯四叉树方形叶区域与联合方差检验合并后的连通区域。')}
 ${codeExample('b-second-grow-core', {
   kind: 'library',
   title: '基于形态学重建实现固定种子区域生长',
@@ -266,7 +392,7 @@ plt.tight_layout(); plt.show()`
 })}
 `));
 
-cp('10-2','4','clustering-segmentation','基于聚类的分割','颜色空间 K-means 聚类 · 五维局部聚类 SLIC 超像素 · 无参数密度峰值聚类 MeanShift',reading(H`
+cp('10-2','4','clustering-segmentation','基于聚类的分割 *','颜色空间 K-means 聚类 · 五维局部聚类 SLIC 超像素 · 无参数密度峰值聚类 MeanShift',reading(H`
 <p data-block-id="b-ch10-8-hook">第 10-2.1 节的阈值分割在一维灰度轴上切一刀，适合明暗反差鲜明的单通道图像；而面对色彩缤纷、纹理丰富的自然彩色照片，单个像素往往拥有三个颜色分量 $(R, G, B)$ 或 $(L^*, a^*, b^*)$，甚至还可以连同它的二维空间坐标 $(x, y)$ 一起组成多维特征向量 $\mathbf{z}_i \in \mathbb{R}^d$。<strong>基于聚类的分割（Clustering-Based Segmentation）</strong>正是把整幅图像看作 $d$ 维特征空间里的一团散点云，用无监督机器学习中的“物以类聚”准则自动把相似像素归为同一区域。下面我们沿着<strong>“全局颜色 K-means $\to$ 融合空间局部约束的 SLIC 超像素 $\to$ 免预设类别数的 MeanShift 均值漂移”</strong>三步递进，看清每一代算法解决的核心痛点。</p>
 
 <h2 data-block-id="b-ch10-8-kmeans-h2">1. 颜色空间的 K-means 聚类分割：迭代最近质心与空间碎片瓶颈</h2>
@@ -276,17 +402,18 @@ cp('10-2','4','clustering-segmentation','基于聚类的分割','颜色空间 K-
   <li><strong>簇内均值更新（Update）</strong>：对每一簇 $C_k$，重新计算该簇名下所有像素特征的算术平均值，作为下一轮的新聚类中心 $\boldsymbol{\mu}_k = \frac{1}{|C_k|}\sum_{\mathbf{z}_i \in C_k}\mathbf{z}_i$。</li>
 </ol>
 ${formula('b-ch10-8-kmeans-obj',H`\min_{\{C_k,\boldsymbol{\mu}_k\}_{k=1}^K}\; J = \sum_{k=1}^{K}\sum_{\mathbf{z}_i \in C_k} \bigl\|\mathbf{z}_i - \boldsymbol{\mu}_k\bigr\|_2^2`)}
-<p data-block-id="b-ch10-8-kmeans-flaw">然而，直接把纯颜色空间的全局 K-means 用于自然照片（见下图 b，$K=5$）会暴露出两处明显短板：第一，由于<strong>完全忽略了像素的空间位置 $(x, y)$</strong>，远处水草与近处砂砾里颜色碰巧接近的像素会被统统划进同一簇，在画面各处散落成大量互不连通的细碎孤岛；第二，每轮迭代都要让全图 $N$ 个像素与全部 $K$ 个中心比距离（单轮耗时 $O(KN)$），当 $K$ 取几百个局部区域时计算开销急剧膨胀。</p>
-${cf('b-ch10-slic-fig','ch10-kmeans-slic','纯颜色空间全局 K-means 聚类分割（K=5）与结合第 6 章 CIELAB 感知均匀色差和空间坐标的五维 SLIC 超像素分割对比')}
+<p data-block-id="b-ch10-8-kmeans-lab-lead">把彩色图像中抽样出的像素点按其 $(R, G, B)$ 取值标在三维颜色立方体中，固定聚类数 $K = 5$ 与初始中心位置，在下方交互图中播放或逐步推进迭代过程，观察 5 个聚类中心如何在三维颜色空间中一步步滑向各自颜色团块的重心，并同步刷新右侧的二维聚类分割图像：</p>
+${lab('kmeans-rgb-3d-lab','三维 RGB 空间的动态 K-means 聚类迭代（K = 5）','左侧三维 RGB 颜色立方体展示抽样像素点云与 K = 5 个聚类中心从固定初始位置逐步迁移的轨迹（可拖拽旋转视角），右侧同步展示当前迭代步下的图像颜色聚类分割结果。')}
+<p data-block-id="b-ch10-8-kmeans-flaw">然而，直接把纯颜色空间的全局 K-means 用于自然照片（见下图 a 左上角，$K=6$）会暴露出两处明显短板：第一，由于<strong>完全忽略了像素的空间位置 $(x, y)$</strong>，画面不同角落里颜色碰巧接近的像素（如右侧树影与下方暗部花叶）会被统统划进同一簇，散落成大量互不连通的细碎孤岛；第二，每轮迭代都要让全图所有像素与全部 $K$ 个中心比距离，当想要划分几百个局部小区域时计算开销急剧膨胀。</p>
+${cf('b-ch10-slic-fig','ch10-2-slic-split-compare','圣托里尼教堂实拍图像上纯颜色 K-means 与不同参数 SLIC 超像素的对角拼接对比：(a) 左上纯颜色全局 K-means (K=6) 散落不连通碎块 vs. 右下 SLIC 超像素均值；(b) 左上粗粒度（约 70 块）vs. 右下细粒度（约 420 块）；(c) 左上小空间权重 λ（紧贴花叶边缘灵活变形）vs. 右下大空间权重 λ（规整蜂窝方格）')}
 
 <h2 data-block-id="b-ch10-superpixel-heading">2. 引入空间位置约束的局部聚类：SLIC 超像素</h2>
-<p data-block-id="b-ch10-slic-explain">怎样既保住 K-means 简单利落的迭代框架，又让聚出的区域在空间上紧凑成片、边缘严丝合缝贴紧物体轮廓？Achanta 等人（2012）提出的 <strong>SLIC（Simple Linear Iterative Clustering，简单线性迭代聚类）超像素算法</strong>（课本第 10 章收录）结合了第 6.2 节学过的 <strong>CIELAB 感知均匀颜色空间</strong>：</p>
-<ul data-block-id="b-ch10-8-slic-points">
-  <li><strong>“感知颜色 + 空间坐标”五维联合特征</strong>：把每个像素表示为五维向量 $\mathbf{z}_i = [L_i^*,\,a_i^*,\,b_i^*,\,x_i,\,y_i]^T$，按网格步长 $S = \sqrt{N / K}$ 在全图均匀撒下 $K$ 个初始种子（并微调至 $3\times 3$ 邻域内梯度最低处，避开边缘与噪点）。由于颜色差与像素坐标差的量纲不同，引入紧致度权重 $m$ 构造归一化五维距离：
-  ${formula('b-ch10-slic-eq',H`D = \sqrt{d_{\mathrm{lab}}^2 + \left(\frac{m}{S}\right)^2 d_{xy}^2},\qquad d_{\mathrm{lab}} = \sqrt{(L_i^*-L_k^*)^2 + (a_i^*-a_k^*)^2 + (b_i^*-b_k^*)^2},\quad d_{xy} = \sqrt{(x_i-x_k)^2 + (y_i-y_k)^2}`)}
-  其中 $m$ 越大，空间距离惩罚越重，生成的超像素形状越方正紧致；$m$ 越小，则越贴合复杂的颜色边界。</li>
-  <li><strong>局部 $2S \times 2S$ 搜索将复杂度降至 $O(N)$</strong>：既然单个超像素的平均宽高只有 $S\times S$，它的归属像素绝不可能跑到天边去！因此 SLIC 规定<strong>每个聚类中心只在自身周围 $2S \times 2S$ 的局部方形窗口内搜索候选像素</strong>——每个像素每轮最多只被周围 $4$ 个种子检查，使单轮总复杂度从 $O(KN)$ 一举降为<strong>与超像素个数 $K$ 无关的 $O(N)$ 严格线性时间</strong>！如上图 (c)(d) 所示，SLIC 将几十万个离散像素浓缩成几百个贴合鱼鳍与鳞片边界的<strong>超像素（Superpixels）</strong>，大幅加速后续高层识别与图模型分割。</li>
-</ul>
+<p data-block-id="b-ch10-slic-explain">怎样既延续 K-means 简洁直观的迭代框架，又克服纯颜色聚类“空间碎裂不连通”的缺陷？Achanta 等人（2012）提出的 <strong>SLIC（Simple Linear Iterative Clustering，简单线性迭代聚类）超像素算法</strong>给出了非常优雅的回答——从本质上讲，<strong>SLIC 就等价于改用感知均匀的 CIELAB 颜色空间，并在 K-means 距离度量中一并加上像素的二维空间位置距离</strong>。</p>
+<p data-block-id="b-ch10-8-slic-points">具体而言，SLIC 将图像中的每个像素表示为“三维感知颜色 + 二维空间位置”组成的五维特征向量 $\mathbf{z}_i = [L_i^*,\,a_i^*,\,b_i^*,\,x_i,\,y_i]^T$（其中 $(L^*, a^*, b^*)$ 为第 <a href="#hsv">6.2 节</a>介绍的 CIELAB 颜色坐标，其欧氏距离与人眼主观色差高度一致），并在颜色差异 $d_{\mathrm{lab}}$ 与像素空间距离 $d_{xy}$ 之间引入空间权重 $\lambda \ge 0$ 构造联合距离：</p>
+${formula('b-ch10-slic-eq',H`D = \sqrt{d_{\mathrm{lab}}^2 + \lambda\, d_{xy}^2},\qquad d_{\mathrm{lab}} = \sqrt{(L_i^*-L_k^*)^2 + (a_i^*-a_k^*)^2 + (b_i^*-b_k^*)^2},\quad d_{xy} = \sqrt{(x_i-x_k)^2 + (y_i-y_k)^2}`)}
+<p data-block-id="b-ch10-8-slic-m-role">式中权重 $\lambda$ 直接控制着“颜色边缘贴合度”与“空间形状规整度”的平衡（对照上图 c）：<strong>$\lambda$ 越大，空间距离惩罚越重，生成的超像素形状越方正规整；$\lambda$ 越小，则越灵活地变形以贴合复杂的花瓣与穹顶颜色边缘</strong>。在下方交互实验中拖动两个离散滑块切换不同的超像素数量档位与空间权重 $\lambda$，直观观察超像素网格边界与区域均值着色的变化：</p>
+${lab('slic-params-lab','不同超像素粒度与空间权重 λ 下的 SLIC 超像素分割','拖动离散档位滑块调节目标超像素数量（4 档）与空间位置权重 λ（4 档），同步对照左图超像素边界网格与右图超像素区域均值图像在细节保留和网格规整度上的权衡。')}
+${disclosure('SLIC 的效率优化：规则网格初始化与局部 2S×2S 搜索',H`<p data-block-id="b-ch10-8-slic-opt-p1">如果要生成 $K = 500$ 个超像素，照搬普通全局 K-means 每轮需要计算 $500 \times N$ 次五维距离，速度会非常缓慢。SLIC 针对图像空间分布的特殊性设计了两项精巧的效率优化：</p><ul data-block-id="b-ch10-8-slic-opt-ul"><li><strong>规则网格初始化 + $3\times 3$ 最低梯度微调</strong>：不再随机撒点，而是按步长 $S = \sqrt{N/K}$ 在图像平面上均匀布设 $K$ 个初始聚类中心，避免了随机初始化造成的种子扎堆或大片留白；紧接着将每个初始种子移动到其周围 $3\times 3$ 邻域内梯度幅值最小的像素处，防止种子恰好落在物体边缘或孤立噪点上。</li><li><strong>局部 $2S \times 2S$ 窗口搜索将复杂度从 $O(KN)$ 降至 $O(N)$</strong>：既然单个超像素的平均宽高只有 $S \times S$，归属于某个种子的像素在空间上绝不可能跑到远离它几倍 $S$ 的地方。因此 SLIC 规定<strong>每个聚类中心每轮只在自身周围 $2S \times 2S$ 的局部方形邻域内搜索候选像素</strong>——这意味着全图每个像素每轮最多只需与周围约 $4$ 个种子计算五维距离，使单轮总计算复杂度从 $O(KN)$ 直接降为<strong>与超像素数目 $K$ 无关的 $O(N)$ 严格线性复杂度</strong>，通常迭代 $10$ 轮以内即可快速收敛。</li></ul>`,'b-ch10-8-slic-opt-disc')}
 ${codeExample('b-ch10-slic-code', {
   kind: 'library',
   title: '调用标准库生成 K-means 颜色分割与 SLIC 超像素网格',
@@ -359,15 +486,16 @@ plt.tight_layout(); plt.show()`
   }
 })}
 
-<h2 data-block-id="b-ch10-8-ms-h2">3. 无需预设类别数 $K$ 的密度峰值聚类：MeanShift（均值漂移）分割</h2>
+<h2 data-block-id="b-ch10-8-ms-h2">3. 基于均值漂移的聚类</h2>
 <p data-block-id="b-ch10-8-ms-p1">尽管 SLIC 解决了空间紧致性和速度问题，但 K-means 家族始终留着两个先天假设：<strong>必须由人工预先指定聚成几类（$K$ 值）</strong>，而且倾向于把特征空间切成球形或等尺寸团块——面对一张陌生的自然场景照片，我们事先怎么知道画面里究竟有 $3$ 种物体还是 $9$ 种物体呢？</p>
 <p data-block-id="b-ch10-8-ms-p2">Fukunaga 与 Hostetler（1975）提出、Comaniciu 与 Meer（2002）成功引入图像分割的 <strong>MeanShift（均值漂移）算法</strong>，用一种极其符合直觉的<strong>“无参数核密度爬山（Mode-Seeking）”</strong>机制彻底摆脱了对预设 $K$ 的依赖。不妨想象自己蒙着眼睛站在特征空间的山坡上想找山顶（样本分布最密集的峰值中心）：</p>
 <ol data-block-id="b-ch10-8-ms-steps">
   <li><strong>画邻域球算重心</strong>：以当前特征点 $\mathbf{z}$ 为中心，画一个带宽半径为 $h$ 的超球窗口（图像分割中常对空间坐标 $(x,y)$ 设空间带宽 $h_s$、对颜色 $(L^*,a^*,b^*)$ 设颜色带宽 $h_r$），算出窗口内所有样本点的<strong>加权平均质心 $\mathbf{m}(\mathbf{z})$</strong>；</li>
   <li><strong>顺着均值漂移向量爬坡</strong>：窗口内哪一侧的样本点更稠密，平均质心 $\mathbf{m}(\mathbf{z})$ 就自然偏向哪一侧！从当前位置指向平均质心的位移向量 $\Delta\mathbf{z} = \mathbf{m}(\mathbf{z}) - \mathbf{z}$ 称为<strong>均值漂移向量（Mean Shift Vector）</strong>——数学上可以证明，它严格指向局部核密度估计（KDE）的<strong>梯度上升方向</strong>：
   ${formula('b-ch10-8-ms-eq',H`\mathbf{m}(\mathbf{z}) = \frac{\sum_{i \in \mathcal{N}_h(\mathbf{z})} K\!\left(\frac{\|\mathbf{z}_i - \mathbf{z}\|^2}{h^2}\right)\mathbf{z}_i}{\sum_{i \in \mathcal{N}_h(\mathbf{z})} K\!\left(\frac{\|\mathbf{z}_i - \mathbf{z}\|^2}{h^2}\right)},\qquad \Delta\mathbf{z} = \mathbf{m}(\mathbf{z}) - \mathbf{z}`)}</li>
-  <li><strong>汇入同一峰顶即归为一类</strong>：令当前点跳到新重心 $\mathbf{z} \leftarrow \mathbf{m}(\mathbf{z})$，反复迭代直至步长 $\|\Delta\mathbf{z}\| \lt \varepsilon$ 登顶局部密度最高峰（见下图 a）。对图像中所有像素分别在 $(L^*, a^*, b^*, x, y)$ 五维空间执行这一爬山过程，<strong>凡是最终爬到同一个密度峰顶（或距离极近的峰顶）的像素，就自动归并成同一个分割区域</strong>！</li>
+  <li><strong>汇入同一峰顶即归为一类</strong>：令当前点跳到新重心 $\mathbf{z} \leftarrow \mathbf{m}(\mathbf{z})$，反复迭代直至步长 $\|\Delta\mathbf{z}\| \lt \varepsilon$ 登顶局部密度最高峰。在下方动态实验中点击播放均值漂移过程，同步对照左侧二维特征平面的窗口质心漂移轨迹与右侧三维核密度地形图上各样本点的梯度上升方向；再观察更下方将这一过程用于真实彩色照片 $(L^*, a^*, b^*, x, y)$ 五维空间所得的分割效果：</li>
 </ol>
+${lab('meanshift-3d-kde-lab','MeanShift 动态均值漂移爬山与三维核密度地形梯度','播放或逐步推进漂移步数 t（亦可调节核带宽 h 或点击样本点查看其邻域窗口）：左图动态展示各样本点沿局部质心漂移向量汇聚至密度峰顶的过程，右图同步展示三维核密度地形曲面及每个样本点沿山坡爬升的梯度方向箭头。')}
 ${cf('b-ch10-8-ms-fig','ch10-8-meanshift-seg','MeanShift 均值漂移无参数密度峰值聚类分割：(a) 二维特征空间中各样本点沿局部窗口质心向量迭代爬上各自的密度峰顶（自动涌现 3 个自然簇，无需预设 K）；(b)(c) 在真实咖啡杯照片的 (L*, a*, b*, x, y) 联合空间执行均值漂移聚类分割的结果')}
 <p data-block-id="b-ch10-8-ms-summary">对比上图 (c) 与前面的 K-means / SLIC 可以一目了然地看出三者的定位差异：<strong>MeanShift 不需要预设类别数 $K$</strong>（仅由物理意义明确的平滑尺度带宽 $(h_s, h_r)$ 控制分割粗细），能贴合任意不规则形状的大片背景桌面与高光瓷杯，但由于每个像素都要独立迭代寻找密度峰顶，在大图上计算开销高于 $O(N)$ 的 SLIC。此外，“向局部加权质心迭代漂移爬山”这一核心机制，还将在第 <a href="#meanshift-tracking">11-4.2 节</a>直接用于连续视频帧中的快速目标匹配与跟踪。</p>
 ${codeExample('b-ch10-8-ms-code', {
@@ -470,14 +598,32 @@ cp('10-2','5','graph-segmentation','基于图（Graph）的分割 *','像素带�
 <h2 data-block-id="b-ch10-9-graph-h2">1. 把图像构造成带权 $s$-$t$ 图：顶点、两类边与分割能量</h2>
 <p data-block-id="b-ch10-9-graph-p1">什么是理想的二值前景/背景分割（给每个像素 $p \in \mathcal{P}$ 指派标签 $L_p \in \{\text{fg}, \text{bg}\}$）？直觉上它应当同时满足两条要求：① <strong>区域颜色要对路（数据项）</strong>——分给前景的像素颜色要像前景模型，分给背景的像素要像背景模型；② <strong>边界要顺滑且贴紧强边缘（平滑项）</strong>——相邻两个像素如果颜色差不多，最好分进同一类（避免满屏椒盐状碎块），只有在颜色剧烈跳变的真实物体边缘处才鼓励切开！把这两条要求加权相加，就得到全局分割能量函数：</p>
 ${formula('b-ch10-9-energy-eq',H`E(L) = \underbrace{\sum_{p \in \mathcal{P}} R_p(L_p)}_{\text{区域数据项 } R(L)} \;+\; \lambda \underbrace{\sum_{\{p,q\} \in \mathcal{N}} B_{p,q}\cdot \mathbb{I}[L_p \neq L_q]}_{\text{边界平滑惩罚项 } B(L)}`)}
-<p data-block-id="b-ch10-9-graph-p2">式中 $\mathbb{I}[L_p \neq L_q]$ 在相邻像素 $p, q$ 被分进不同类别时取 $1$（产生割裂惩罚 $B_{p,q}$），分进同一类时取 $0$；系数 $\lambda \ge 0$ 控制边界平滑项的比重。绝妙的是，Boykov 与 Jolly 证明了只需把整幅图像构造成一张<strong>带权无向（或双向有向）网络图 $G = (V, E)$</strong>，上式就能与图上的“割（Cut）”一一对应：</p>
+<p data-block-id="b-ch10-9-graph-p2">式中 $\mathbb{I}[L_p \neq L_q]$ 在相邻像素 $p, q$ 被分进不同类别时取 $1$（产生割裂惩罚 $B_{p,q}$），分进同一类时取 $0$；系数 $\lambda \ge 0$ 控制边界平滑项的比重。单看代数式容易觉得抽象，不妨结合下图建立最直观的画面感：在日常交互抠图中（下图 a），用户往往只需在目标主体上随手涂两笔绿色前景标记、在背景上涂两笔红色背景标记，就希望算法自动贴着物体真实边缘把前景完整切出来。为此，我们先把图像里的像素看作一个个网格节点，在相邻像素之间连上边（下图 b），并遵循一条极简原则——<strong>相邻两像素颜色越相似，它们之间的连边就画得越粗越结实，代表越不应该把它们切开；而在物体与背景交界处颜色跳变剧烈，连边就细如游丝，最适合在这里下刀切开！</strong></p>
+${cf('b-ch10-9-scribble-edges-fig','ch10-2-graphcut-scribble-edges','交互式前景提取涂抹标记与像素邻域亲和度带权图：(a) 用户仅在咖啡杯与桌面上涂抹少量前景（绿）与背景（红）笔触；(b) 将图像映射为像素邻域带权图（N-links），相似像素间边粗难切，杯沿高反差边缘处边细易切')}
+<p data-block-id="b-ch10-9-graph-p2b">沿着这一直觉，Boykov 与 Jolly（2001）把整幅带标记图像建模为一张包含两类连边的<strong>带权 $s$-$t$ 网络图 $G = (V, E)$</strong>：</p>
 <ul data-block-id="b-ch10-9-links-list">
-  <li><strong>顶点集合 $V = \mathcal{P} \cup \{S, T\}$</strong>：除了把每个像素当作一个普通节点外，额外设立两个超级终端节点——<strong>前景源点 $S$（Source）</strong>与<strong>背景汇点 $T$（Sink）</strong>。</li>
-  <li><strong>终端边（T-links，连接每个像素 $p$ 与 $S$、$T$，编码区域项 $R_p$）</strong>：每个像素都有两条终端边 $(S, p)$ 和 $(p, T)$。注意这里极易弄反但一想就通的物理直觉：<strong>边越粗代表“越难被剪断”</strong>！如果某个像素被用户涂成了确定的前景种子（或颜色极像前景），我们就把连向源点 $S$ 的边 $(S, p)$ 设得极粗（硬种子直接赋无穷大 $\infty$），而把连向汇点 $T$ 的边 $(p, T)$ 设得极细（甚至为 $0$）——这样一来，最小割自然会优先切断细边 $(p, T)$，让像素 $p$ 稳稳留在前景源点 $S$ 这一侧！写成负对数似然惩罚 $R_p(L_p) = -\ln P(I_p \mid \theta_{L_p})$ 时，恰好令 $w(S, p) = R_p(\text{bg})$、$w(p, T) = R_p(\text{fg})$。</li>
-  <li><strong>邻域边（N-links，连接 4-邻域或 8-邻域相邻像素 $p, q$，编码边界项 $\lambda B_{p,q}$）</strong>：相邻像素之间的亲和度边权随它们颜色差 $\|I_p - I_q\|_2$ 的增大呈指数衰减：
-  ${formula('b-ch10-9-nlink-eq',H`B_{p,q} = \frac{1}{\|p - q\|_2}\exp\!\left(-\frac{\|I_p - I_q\|_2^2}{2\sigma^2}\right)`)}
-  在颜色均匀的物体内部，$\|I_p - I_q\| \approx 0$，N-links <strong>又粗又结实</strong>（极难割断，自动消灭内部碎洞）；而在前景与背景交界的高反差边缘处，$\|I_p - I_q\|$ 很大，N-links 骤降得<strong>细如游丝</strong>，天然成为最省力的下刀位置！</li>
+  <li><strong>邻域边（N-links，连接相邻像素 $p$ 与 $q$，编码边界平滑项 $\lambda B_{p,q}$）</strong>：正是上图 (b) 画在像素平面网格内部的那一层水平与垂直连边——在颜色相近的物体内部或平坦桌面内部，相邻像素色差极小，N-links <strong>又粗又结实</strong>，极难被剪断（从而天然抑制了区域内部的细碎破洞）；而在杯沿与桌面交界的高反差边缘处，相邻色差剧烈，N-links 变得<strong>细如游丝</strong>，天然成为最省力的下刀位置。</li>
+  <li><strong>终端节点 $S, T$ 与终端边（T-links，连接每个像素 $p$ 与源点 $S$、汇点 $T$，编码区域数据项 $R_p$）</strong>：仅有像素间的 N-links 还无法区分“哪一边是前景、哪一边是背景”。为此在像素网格的上方和下方额外添置两个超级终端节点——<strong>前景源点 $S$（Source）</strong>与<strong>背景汇点 $T$（Sink）</strong>，并从每一个像素节点同时拉出两条终端边 $(S, p)$ 和 $(p, T)$。同样遵循<strong>“边越粗代表越难被剪断”</strong>的准则（结合上方咖啡杯的绿/红涂抹笔触，单独画出 T-links 如下图）：被用户绿色前景笔触涂过的种子像素，连向源点 $S$ 的绿边设得极粗（不可剪断）、连向汇点 $T$ 的红边极细（为 $0$）；其余未涂抹像素若颜色越接近前景杯体，连向 $S$ 的绿边也越粗；反之，被红色背景笔触涂过的种子像素及颜色接近木纹桌面的像素，则连向背景汇点 $T$ 的红边更为粗壮。</li>
 </ul>
+${cf('b-ch10-9-tlinks-only-fig','ch10-2-graphcut-tlinks-only','结合上方咖啡杯绿/红交互笔触单独绘制的终端边（T-links）示意：(a) 涂有绿色前景笔触与红色背景笔触的像素节点；(b) 隐去水平邻域边后单独观察连接每个像素与源点 S、汇点 T 的 T-links 粗细分布')}
+<p data-block-id="b-ch10-9-combine-graph">将前面连接相邻像素的<strong>邻域边（N-links）</strong>与上面连接源汇节点的<strong>终端边（T-links）</strong>组合在一起，就构成了如下图所示的完整带权 $s$-$t$ 网络图（Graph）：</p>
+${cf('b-ch10-9-st-diagram-fig','ch10-2-graphcut-st-diagram','组合像素间邻域边（N-links）与源汇终端边（T-links）构成的完整带权 s-t 网络图（Graph）')}
+${disclosure('扩展阅读：N-links 与 T-links 边权函数的常用数学形式',H`
+<p data-block-id="b-ch10-9-func-lead">在实际算法实现（如 Boykov &amp; Jolly, ICCV 2001）中，上述“相似则边粗、相异则边细”的物理直觉通常用以下初等函数定量赋值：</p>
+<ul data-block-id="b-ch10-9-func-list">
+  <li><strong>邻域边 N-links 的高斯色差亲和度函数</strong>：令相邻像素 $p, q$ 之间的边权随颜色欧氏距离 $\|I_p - I_q\|_2$ 呈高斯指数衰减（并除以像素网格空间步长 $\|p - q\|_2$，如水平/垂直相邻为 $1$、对角相邻为 $\sqrt{2}$）：
+  ${formula('b-ch10-9-nlink-eq',H`w_{\text{N}}(p, q) = \lambda\, B_{p,q} = \frac{\lambda}{\|p - q\|_2}\exp\!\left(-\frac{\|I_p - I_q\|_2^2}{2\sigma^2}\right)`)}
+  其中尺度参数 $\sigma^2$ 常取全图相邻像素颜色差平方的均值，使指数项自适应图像的整体对比度。</li>
+  <li><strong>终端边 T-links 的负对数似然代价函数</strong>：利用用户涂抹的前景/背景种子统计前景颜色概率分布 $P(I \mid \theta_{\text{fg}})$ 与背景颜色概率分布 $P(I \mid \theta_{\text{bg}})$（灰度图可用归一化直方图，彩色图常用高斯混合模型 GMM），定义像素 $p$ 归入类别 $L_p$ 的不匹配惩罚为负对数似然 $R_p(L_p) = -\ln P(I_p \mid \theta_{L_p})$：
+    <ul>
+      <li>对于<strong>前景硬种子像素 $p \in \mathcal{O}$</strong>：直接令 $w(S, p) = \infty$（或大于所有邻域边总和的常数 $K_{\max}$），$w(p, T) = 0$，确保割集绝不会切断 $(S, p)$；</li>
+      <li>对于<strong>背景硬种子像素 $p \in \mathcal{B}$</strong>：反过来令 $w(S, p) = 0$，$w(p, T) = \infty$；</li>
+      <li>对于<strong>普通未标记像素</strong>：令 $w(S, p) = R_p(\text{bg}) = -\ln P(I_p \mid \theta_{\text{bg}})$，$w(p, T) = R_p(\text{fg}) = -\ln P(I_p \mid \theta_{\text{fg}})$——注意这里交叉配对的巧妙之处：当像素 $p$ 颜色很像前景时，$P(I_p \mid \theta_{\text{bg}})$ 极小，故 $w(S, p) = -\ln P(I_p \mid \theta_{\text{bg}})$ 极大（绿边很粗难断），若强行将它划归背景就不得不剪断这条粗绿边而付出高昂代价 $R_p(\text{bg})$，从而使总割容量与全局分割能量 $E(L)$ 严格相等！</li>
+    </ul>
+  </li>
+</ul>
+`,'b-ch10-9-func-disc')}
+<p data-block-id="b-ch10-9-maxflow-transition">现在，我们已经能够用一张图（Graph）完整表示一幅标记了部分前景和背景的像素图像了。但这只是一个建模的过程，我们依然需要一种方法，找到一种合理的切割方案，把这张图拆成两部分。下面我们将会介绍这一类问题的解法与背后的理论——<strong>最大流—最小割定理</strong>。</p>
 
 <h2 data-block-id="b-ch10-9-maxflow-h2">2. 最大流—最小割定理与 Ford–Fulkerson 增广路径求解</h2>
 <p data-block-id="b-ch10-9-maxflow-p1">在这张图上，用一把剪刀剪断一部分边，使前景源点 $S$ 与背景汇点 $T$ 彻底不再连通，把所有顶点一分为二成 $(V_S, V_T)$ 两半（连着 $S$ 的像素即判为前景，连着 $T$ 的像素即判为背景），这套被剪断的边集就称为一个 <strong>$s$-$t$ 割（$s$-$t$ Cut）</strong>。核对一下刚才的边权设置就会惊喜地发现：<strong>任何一个合法 $s$-$t$ 割所剪断的边权总和（割的容量），在数值上分毫不差地严格等于式 $E(L)$ 的分割总能量！</strong>因此，寻找全局最优分割等价于求解图的<strong>最小割（Minimum Cut）</strong>。</p>
@@ -593,10 +739,14 @@ cp('10-2','6','supervised-sam-segmentation','有监督语义分割与分割大�
 ${cf('b-ch10-2-6-fig','ch10-2-unet-sam-overview','有监督深度学习分割与视觉分割基础模型：(a) U-Net 对称编码器–解码器结构及补回浅层精细边缘的同尺度跳跃连接；(b) SAM 提示式分割基础模型架构与单点提示下的多粒度消歧掩膜输出')}
 
 <h2 data-block-id="b-ch10-2-6-sam-h2">3. 分割一切大模型（SAM）：从封闭类别表到开放世界交互提示</h2>
-<p data-block-id="b-ch10-2-6-sam-p1">U-Net、Mask R-CNN 等传统有监督模型在特定领域（如医学病理细胞核分割、自动驾驶街景）表现优异，但它们仍受限于<strong>封闭类别集合</strong>——训练时只标过 20 类物体，测试时遇到第 21 类新物体便无从下手。2023 年 Kirillov 等人提出的 <strong>SAM（Segment Anything Model）</strong>将自然语言大模型的“提示（Prompt）”范式引入图像分割，在逾 1100 万张图像、11 亿个掩膜（SA-1B 数据集）上预训练出一套通用的<strong>提示式分割基础模型</strong>（见上图 b）：</p>
+<p data-block-id="b-ch10-2-6-sam-p1">U-Net、Mask R-CNN 等传统有监督模型在特定领域（如医学病理细胞核分割、自动驾驶街景）表现优异，但它们仍受限于<strong>封闭类别集合</strong>——训练时只标过 20 类物体，测试时遇到第 21 类新物体便无从下手。2023 年 Meta AI（Kirillov 等人）提出的 <strong>SAM（Segment Anything Model，分割一切模型）</strong>打破了这一壁垒，实现了在开放世界中对任意陌生对象的零样本提示分割：</p>
+<figure data-block-id="b-ch10-2-6-sam-gif-fig" data-block-kind="object" class="reading-figure"><img data-asset="ch10-2-sam-meta-demo" alt="Meta AI 分割一切大模型 SAM 官方演示动图：交互式点与框提示分割、全图自动分割及歧义提示多掩膜生成"><figcaption>Meta AI 分割一切大模型（SAM）官方能力演示：支持交互式点/框提示实时分割（左）、全图密集撒点自动分割一切目标（中），以及针对有歧义的交互提示同时输出多个合理候选掩膜（右；动图源自 <a href="https://github.com/facebookresearch/segment-anything" target="_blank" rel="noopener">Meta AI Research — Segment Anything</a>，Kirillov et al., ICCV 2023）</figcaption></figure>
+<p data-block-id="b-ch10-2-6-sam-blackbox">初学者理解 SAM，完全可以跳出繁琐的底层注意力公式，先抓住它最本质的<strong>“黑盒子 + 海量交互数据训练”</strong>思想：把整个 SAM 看作一个通用的<strong>提示分割黑盒子</strong>——黑盒子的<strong>输入</strong>是“<strong>一幅图像 + 一个交互提示（Prompt，例如用户点了一个点、拉了一个矩形框或输入一幅粗掩膜）</strong>”，<strong>输出</strong>直接就是用户想要的<strong>目标二值分割掩码</strong>。那么，怎样让这个黑盒子在从未见过的新图片上也懂得“用户点了这里或框了这里时，究竟想把哪块目标切出来”？核心正是<strong>收集海量配对的“图像 + 提示 $\to$ 真实目标掩码”数据来训练它</strong>：研究团队通过“人工辅助标注 $\to$ 半自动提示补标 $\to$ 全自动网格扫描”三级数据引擎，构建了涵盖 <strong>1100 万张图像、逾 11 亿个高质量分割掩码</strong>的超大规模数据集（SA-1B），让模型在亿万次点选与框选练习中彻底学会了通用的物体边界与整体结构概念。</p>
+<figure data-block-id="b-ch10-2-6-sam-arch-fig" data-block-kind="object" class="reading-figure"><img data-asset="ch10-2-sam-architecture" alt="SAM 网络结构图：图像编码器、提示编码器与轻量掩膜解码器输出多粒度有效掩膜及置信度评分"><figcaption>SAM 的三模块网络结构图：高算力图像编码器（Image Encoder）预先提取图像特征嵌入，与接收点、框、文本或粗掩膜的提示编码器（Prompt Encoder）一同汇入轻量级掩膜解码器（Mask Decoder），输出多个不同粒度的有效掩膜（Valid Masks）及置信度评分（原图引自 Kirillov et al., <em>Segment Anything</em>, ICCV 2023, <a href="https://arxiv.org/abs/2304.02643" target="_blank" rel="noopener">arXiv:2304.02643</a>）</figcaption></figure>
+<p data-block-id="b-ch10-2-6-sam-arch-lead">打开上图所示的“黑盒子”内部，SAM 在工程架构上有两处极为精巧的设计：</p>
 <ol data-block-id="b-ch10-2-6-sam-list">
-  <li><strong>重编码一次、轻解码多次的解耦架构</strong>：计算开销最大的视觉 Transformer（ViT）<strong>图像编码器</strong>对每幅输入图像只需运行一次生成特征嵌入；随后用户给出的前景/背景点击点、外围矩形框（类似 GrabCut 交互，但无需迭代图割）或粗掩膜由轻量的<strong>提示编码器</strong>转为提示向量，与图像特征一同送入<strong>轻量掩膜解码器</strong>，在数十毫秒内即可实时输出高质量分割掩膜。</li>
-  <li><strong>多掩膜输出化解单点语义歧义</strong>：当用户在画面中的鸟喙（或行人的背包）上只点一个绿色前景点时，意图既可能是“只抠鸟喙”，也可能是“抠整只左鹦鹉”或“抠成对的两只鹦鹉”。SAM 并不会武断地只猜一个，而是<strong>同时输出局部部件、单个个体与整体组合共 3 个不同层级粒度的有效候选掩膜及置信度评分</strong>，交由下游任务或补点第二下提示瞬间锁定目标。</li>
+  <li><strong>重编码一次、轻解码多次的解耦架构</strong>：开销最大的视觉 Transformer（ViT）<strong>图像编码器</strong>对每幅图像只需运行一次计算出图像嵌入（Image Embedding）；此后用户在前端每点一下鼠标或拉一个框，只需运行极轻量的<strong>提示编码器</strong>与<strong>掩膜解码器</strong>，在数十毫秒内即可实时返回二值掩膜。</li>
+  <li><strong>多掩膜输出化解单点语义歧义</strong>：如架构图最右侧剪刀示例所示，当用户只在剪刀手柄上点一个前景点时，意图既可能是“只抠塑料手柄”，也可能是“抠整把剪刀”。SAM 并不会武断地只猜一个，而是<strong>同时输出局部部件、完整单件与组合整体共 3 个不同层级粒度的有效二值掩膜及置信度评分</strong>，交由用户或下游任务按需选用（或补点第二下瞬间消歧）。</li>
 </ol>
 ${reviewHeading('b-ch10-2-6-review')}
 ${quiz('unet-sam-quiz',H`关于深度学习语义分割网络 U-Net 与提示式分割基础模型 SAM，下列说法正确的是：`,['U-Net 中的水平跳跃连接（Skip Connections）主要是为了跳过所有卷积层以减少参数量，对分割边界精细度没有影响','U-Net 编码器在多次下采样提取高层语义时会损失空间位置精度，同尺度跳跃连接将编码器浅层的精细边缘特征直接拼接至解码器，从而恢复出紧贴真实轮廓的分割边界','SAM 在面对仅有一个前景点击点的提示时无法处理“局部部件 vs. 完整物体”的语义歧义，必须事先指定固定类别编号才能输出掩膜'],1,H`多次下采样虽然扩大了感受野，却牺牲了空间分辨率；U-Net 的<strong>同尺度跳跃连接</strong>把浅层高分辨率边缘细节直通输送给解码器与上采样语义特征融合，是消除边界模糊的核心设计。而 SAM 面向开放世界零样本分割，无需预定义类别编号，并通过同时预测多粒度候选掩膜优雅化解单点提示歧义。`)}

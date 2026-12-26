@@ -1893,7 +1893,7 @@ window.registerStructureRevisionLabs = function(A) {
   let roi = { x: presets.arrow.x, y: presets.arrow.y };
   let view = { az: -34, el: 36 };
 
-  const r = mount(section, `<div class="controls">${select('ws-prep-mode', '谷底预处理方法', [['close', '灰度闭运算填谷 (−D) ∙ Bᵣ'], ['hmin', 'H-minima 测地填谷 Rᴱ(−D + h)']], 'close')}${range('ws-prep-strength', '填谷强度档位（0 = 不预处理）', 0, 5, 1, 3)}${select('ws-roi', '三维观察子区（亦可直接点击左图）', [['arrow', '右上典型过切分圆盘簇'], ['center', '中部密集粘连圆盘簇'], ['left', '左上粘连圆盘簇']], 'arrow')}</div><div class="image-pair">${figure('ws-highres', '高清二值圆盘分水岭切分结果（455×390）', '青色圆点为谷底局部极小值（打洞出水点），红线为分水岭切分线，金框为右侧三维放大子区。')}${figure('ws-3d-terrain', '金框子区的三维负距离地形图（拖拽可旋转视角）', '蓝色深坑对应圆盘中心谷底，青色圆点与红柱标出每一个局部极小出水口。')}</div><div class="result-strip" id="ws-info"></div>`);
+  const r = mount(section, `<div class="controls">${select('ws-prep-mode', '谷底预处理方法', [['hmin', 'H-minima 测地腐蚀填谷 Rᴱ(−D + h)'], ['close', '灰度闭运算填谷 (−D) ∙ Bᵣ']], 'hmin')}${range('ws-prep-strength', '抑制深度档位（0 = 不预处理）', 0, 5, 1, 3)}${select('ws-roi', '三维观察子区（亦可直接点击左图）', [['arrow', '右上典型过切分圆盘簇'], ['center', '中部密集粘连圆盘簇'], ['left', '左上粘连圆盘簇']], 'arrow')}</div><div class="image-pair">${figure('ws-highres', '二值圆盘分水岭切分结果（455×390）', '青色圆点为谷底局部极小值（打洞出水点），红线为分水岭切分线，金框为右侧三维放大子区。')}${figure('ws-3d-terrain', '金框子区的三维负距离地形图', '蓝色深坑对应圆盘中心谷底，青色圆点与红柱标出每一个局部极小出水口。')}</div><div class="result-strip" id="ws-info"></div>`);
 
   function paintHighRes(state) {
    const cv = g(r, 'ws-highres');
@@ -6377,6 +6377,1017 @@ window.registerStructureRevisionLabs = function(A) {
 
   onControls(root, onSourceOrControlChange);
   await onSourceOrControlChange();
+ };
+
+ // ==================== 10-2.2 连通域 q 内双盆地受限膨胀判坝交互实验 ====================
+ initializers['watershed-dam-dilation-lab'] = async section => {
+  const GW = 25, GH = 15, N = GW * GH;
+  // Construct hourglass connected component q containing left basin C1 and right basin C2 (matching Gonzalez Fig. 10.55)
+  const inQ = new Uint8Array(N), initC1 = new Uint8Array(N), initC2 = new Uint8Array(N);
+  for (let y = 0; y < GH; y++) {
+   for (let x = 0; x < GW; x++) {
+    const d1 = Math.hypot((x - 6.2) / 5.4, (y - 7.2) / 5.8);
+    const d2 = Math.hypot((x - 18.2) / 5.6, (y - 7.0) / 6.0);
+    const neck = (x >= 9 && x <= 15 && y >= 4 && y <= 10);
+    if (d1 <= 1.0 || d2 <= 1.0 || neck) inQ[y * GW + x] = 1;
+    if (Math.hypot((x - 5.8) / 3.2, (y - 7.2) / 3.9) <= 1.0) initC1[y * GW + x] = 1;
+    if (Math.hypot((x - 18.5) / 3.4, (y - 7.0) / 4.1) <= 1.0) initC2[y * GW + x] = 1;
+   }
+  }
+  // Precompute steps k = 0..4 of 3x3 constrained dilation inside q with dam building
+  const MAXK = 4, frames = [];
+  let c1 = Uint8Array.from(initC1), c2 = Uint8Array.from(initC2), dam = new Uint8Array(N);
+  frames.push({ c1: Uint8Array.from(c1), c2: Uint8Array.from(c2), dam: Uint8Array.from(dam), d1Only: new Uint8Array(N), d2Only: new Uint8Array(N), overlap: new Uint8Array(N), newDamCount: 0 });
+  const dilate3x3InQ = src => {
+   const out = new Uint8Array(N);
+   for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+    const i = y * GW + x;
+    if (!inQ[i] || dam[i]) continue;
+    let hit = 0;
+    for (let dy = -1; dy <= 1 && !hit; dy++) for (let dx = -1; dx <= 1; dx++) {
+     const nx = x + dx, ny = y + dy;
+     if (nx >= 0 && nx < GW && ny >= 0 && ny < GH && src[ny * GW + nx]) { hit = 1; break; }
+    }
+    if (hit) out[i] = 1;
+   }
+   return out;
+  };
+  for (let k = 1; k <= MAXK; k++) {
+   const d1 = dilate3x3InQ(c1), d2 = dilate3x3InQ(c2);
+   const nextC1 = Uint8Array.from(c1), nextC2 = Uint8Array.from(c2), nextDam = Uint8Array.from(dam);
+   const d1Only = new Uint8Array(N), d2Only = new Uint8Array(N), overlap = new Uint8Array(N);
+   let newDamCount = 0;
+   for (let i = 0; i < N; i++) {
+    if (!inQ[i] || dam[i]) continue;
+    if (d1[i] && d2[i]) {
+     overlap[i] = 1; nextDam[i] = 1; newDamCount++;
+    } else if (d1[i] && !c1[i]) {
+     // Also check if adding i to C1 would directly 8-touch C2!
+     const x = i % GW, y = (i / GW) | 0;
+     let touch2 = false;
+     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if (nx >= 0 && nx < GW && ny >= 0 && ny < GH && c2[ny * GW + nx]) touch2 = true;
+     }
+     if (touch2) { overlap[i] = 1; nextDam[i] = 1; newDamCount++; }
+     else { d1Only[i] = 1; nextC1[i] = 1; }
+    } else if (d2[i] && !c2[i]) {
+     const x = i % GW, y = (i / GW) | 0;
+     let touch1 = false;
+     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if (nx >= 0 && nx < GW && ny >= 0 && ny < GH && nextC1[ny * GW + nx]) touch1 = true;
+     }
+     if (touch1) { overlap[i] = 1; nextDam[i] = 1; newDamCount++; }
+     else { d2Only[i] = 1; nextC2[i] = 1; }
+    }
+   }
+   c1 = nextC1; c2 = nextC2; dam = nextDam;
+   frames.push({ c1: Uint8Array.from(c1), c2: Uint8Array.from(c2), dam: Uint8Array.from(dam), d1Only, d2Only, overlap, newDamCount });
+  }
+
+  const r = mount(section,
+   `<div class="controls">${range('wdd-step', '受限 3×3 膨胀步数 k', 0, MAXK, 1, 2)}<button id="wdd-play" type="button" class="primary">▶ 播放膨胀判坝过程</button></div>` +
+   `<div class="image-pair">` +
+    `${figure('wdd-state', '① 连通域 q 内的盆地扩张与分水坝（点击格子查看 3×3 邻域）', '深蓝/浅蓝为 C₁，深绿/浅绿为 C₂，灰色为 q 内待淹像素，红叉格 ☒ 为构筑的单像素分水坝。')}` +
+    `${figure('wdd-test', '② 本步两侧 3×3 膨胀前沿相交判定', '蓝框为 (C₁⊕B)∩q 新前沿，绿框为 (C₂⊕B)∩q 新前沿；两者同时覆盖的重叠像素即刻筑为堤坝 ☒。')}` +
+   `</div><div class="result-strip" id="wdd-info"></div>`
+  );
+  let probe = { x: 12, y: 7 }, timer = null;
+  const CS = 17, PAD = 14, CW = GW * CS + PAD * 2, CH = GH * CS + PAD * 2;
+  function drawGrid(canvas, mode, k) {
+   canvas.width = CW; canvas.height = CH;
+   const ctx = canvas.getContext('2d'), f = frames[k], prev = frames[Math.max(0, k - 1)];
+   ctx.fillStyle = '#fbfcfa'; ctx.fillRect(0, 0, CW, CH);
+   for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+    const i = y * GW + x, px = PAD + x * CS, py = PAD + y * CS;
+    let fill = '#ffffff';
+    if (inQ[i]) {
+     if (mode === 'state') {
+      if (f.dam[i]) fill = '#fee2e2';
+      else if (k > 0 && prev.c1[i]) fill = '#2563eb';
+      else if (f.c1[i]) fill = '#93c5fd';
+      else if (k > 0 && prev.c2[i]) fill = '#0d9488';
+      else if (f.c2[i]) fill = '#99f6e4';
+      else fill = '#cbd5e1';
+     } else {
+      if (f.overlap[i]) fill = '#fecaca';
+      else if (f.dam[i]) fill = '#f1f5f9';
+      else if (f.d1Only[i]) fill = '#dbeafe';
+      else if (f.d2Only[i]) fill = '#ccfbf1';
+      else if (prev.c1[i]) fill = '#3b82f6';
+      else if (prev.c2[i]) fill = '#14b8a6';
+      else fill = '#e2e8f0';
+     }
+    }
+    ctx.fillStyle = fill;
+    ctx.fillRect(px, py, CS, CS);
+    ctx.strokeStyle = inQ[i] ? '#64748b' : '#eef2f0';
+    ctx.lineWidth = inQ[i] ? 0.9 : 0.5;
+    ctx.strokeRect(px, py, CS, CS);
+    if (f.dam[i]) {
+     const isNew = f.overlap[i];
+     ctx.strokeStyle = isNew ? '#dc2626' : '#991b1b';
+     ctx.lineWidth = isNew ? 2.0 : 1.5;
+     ctx.strokeRect(px + 1.5, py + 1.5, CS - 3, CS - 3);
+     ctx.beginPath();
+     ctx.moveTo(px + 2.5, py + 2.5); ctx.lineTo(px + CS - 2.5, py + CS - 2.5);
+     ctx.moveTo(px + CS - 2.5, py + 2.5); ctx.lineTo(px + 2.5, py + CS - 2.5);
+     ctx.stroke();
+    } else if (mode === 'test' && f.d1Only[i]) {
+     ctx.strokeStyle = '#1d4ed8'; ctx.lineWidth = 1.4; ctx.strokeRect(px + 2, py + 2, CS - 4, CS - 4);
+    } else if (mode === 'test' && f.d2Only[i]) {
+     ctx.strokeStyle = '#0f766e'; ctx.lineWidth = 1.4; ctx.strokeRect(px + 2, py + 2, CS - 4, CS - 4);
+    }
+   }
+   // Draw outer contour of q boldly
+   ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2.0;
+   for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+    const i = y * GW + x; if (!inQ[i]) continue;
+    const px = PAD + x * CS, py = PAD + y * CS;
+    if (y === 0 || !inQ[(y - 1) * GW + x]) { ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + CS, py); ctx.stroke(); }
+    if (y === GH - 1 || !inQ[(y + 1) * GW + x]) { ctx.beginPath(); ctx.moveTo(px, py + CS); ctx.lineTo(px + CS, py + CS); ctx.stroke(); }
+    if (x === 0 || !inQ[y * GW + x - 1]) { ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, py + CS); ctx.stroke(); }
+    if (x === GW - 1 || !inQ[y * GW + x + 1]) { ctx.beginPath(); ctx.moveTo(px + CS, py); ctx.lineTo(px + CS, py + CS); ctx.stroke(); }
+   }
+   // Draw 3x3 structuring element probe box
+   if (probe) {
+    ctx.strokeStyle = '#d97706'; ctx.lineWidth = 2.0; ctx.setLineDash([4, 2]);
+    ctx.strokeRect(PAD + (probe.x - 1) * CS, PAD + (probe.y - 1) * CS, CS * 3, CS * 3);
+    ctx.setLineDash([]);
+   }
+   ctx.font = 'bold 12px Segoe UI, sans-serif';
+   ctx.fillStyle = '#ffffff'; ctx.fillText('C₁', PAD + 5.1 * CS, PAD + 7.6 * CS);
+   ctx.fillText('C₂', PAD + 17.8 * CS, PAD + 7.5 * CS);
+   ctx.fillStyle = '#334155'; ctx.fillText('q', PAD + 11.8 * CS, PAD + 2.8 * CS);
+  }
+  function stopPlay() { if (timer) { clearInterval(timer); timer = null; } g(r, 'wdd-play').textContent = '▶ 播放膨胀判坝过程'; }
+  function update() {
+   const k = num(r, 'wdd-step'), f = frames[k], prev = frames[Math.max(0, k - 1)];
+   drawGrid(g(r, 'wdd-state'), 'state', k);
+   drawGrid(g(r, 'wdd-test'), 'test', k);
+   const pi = probe.y * GW + probe.x;
+   let pDesc = '';
+   if (k > 0 && inQ[pi]) {
+    let hit1 = false, hit2 = false;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+     const nx = probe.x + dx, ny = probe.y + dy;
+     if (nx >= 0 && nx < GW && ny >= 0 && ny < GH) {
+      if (prev.c1[ny * GW + nx]) hit1 = true;
+      if (prev.c2[ny * GW + nx]) hit2 = true;
+     }
+    }
+    pDesc = `｜当前橙框中心 (${probe.x},${probe.y}) 的 3×3 邻域：${hit1 && hit2 ? '同时触及上一轮 C₁ 与 C₂ → 判定为分水坝 ☒！' : hit1 ? '仅触及 C₁ → 正常并入 C₁' : hit2 ? '仅触及 C₂ → 正常并入 C₂' : '尚未触及任何盆地'}`;
+   }
+   const totalDam = f.dam.reduce((a, b) => a + b, 0);
+   g(r, 'wdd-info').textContent = k === 0
+    ? `初始状态（k = 0）：水位刚升至第 n 层，连通域 q（灰框内）同时包住了上一层互不相连的两个盆地 C₁（蓝）与 C₂（绿）。点击“播放”或向右拖动步数观察 3×3 受限膨胀判坝。`
+    : `第 k = ${k} 步受限膨胀：本步新增分水坝像素 ${f.newDamCount} 个（累计筑坝 ${totalDam} 个）${pDesc}。由于堤坝像素绝不并入 C₁ 或 C₂，两侧盆地在整个 q 被填满后依然严格隔离！`;
+   finish(r, [k, totalDam, f.newDamCount]);
+  }
+  g(r, 'wdd-play').onclick = () => {
+   if (timer) { stopPlay(); return; }
+   let cur = 0; const sl = g(r, 'wdd-step'); sl.value = '0'; ranges(r); update();
+   g(r, 'wdd-play').textContent = '⏸ 暂停';
+   timer = setInterval(() => {
+    cur++; sl.value = String(cur); ranges(r); update();
+    if (cur >= MAXK) stopPlay();
+   }, 850);
+  };
+  for (const id of ['wdd-state', 'wdd-test']) {
+   g(r, id).style.cursor = 'pointer';
+   g(r, id).onclick = e => {
+    const [cx, cy] = canvasXY(g(r, id), e);
+    const gx = Math.max(1, Math.min(GW - 2, Math.floor((cx - PAD) / CS)));
+    const gy = Math.max(1, Math.min(GH - 2, Math.floor((cy - PAD) / CS)));
+    probe = { x: gx, y: gy }; update();
+   };
+  }
+  g(r, 'wdd-step').addEventListener('input', () => { stopPlay(); ranges(r); update(); });
+  update();
+ };
+
+ // ==================== 10-2.2 PPT P42 局部斑点梯度地形动态淹水与分水岭构建 ====================
+ initializers['gradient-watershed-simple-lab'] = async section => {
+  const full = await imageData('C10-2-043-01', 260);
+  // Crop a clean ~104x104 sub-region containing ~5 distinct dark gel spots (top-left of electrophoresis gel, matching PPT P42!)
+  const W = Math.min(104, full.w), H = Math.min(104, full.h), x0 = 6, y0 = 6;
+  const subGray = new Float64Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) subGray[y * W + x] = full.gray[(y0 + y) * full.w + (x0 + x)];
+  const sm = gaussianSmooth2D(subGray, W, H, 2.1);
+  const sob = X.sobel(sm, W, H);
+  let gMax = 1e-6;
+  for (let i = 0; i < sob.mag.length; i++) if (sob.mag[i] > gMax) gMax = sob.mag[i];
+  const gradNorm = Float64Array.from(sob.mag, v => (v / gMax) * 255);
+  // Suppress shallow gradient ripples via H-minima (geodesic erosion reconstruction) so each dark spot is one clean basin!
+  const marker = Float64Array.from(gradNorm, v => v + 22);
+  const gradClean = erodeReconstruct(marker, gradNorm, W, H);
+  const allOnes = new Uint8Array(W * H).fill(1);
+  const minRes = regionalMinima(gradClean, allOnes, W, H);
+  // Priority-flood recording arrival water level `floodLevel[i]` for every pixel & dam contact level!
+  const seeds = minRes.centroids.map(c => c.pixels[0]);
+  const negD = Float64Array.from(gradClean, v => -v); // X.floodMarkers expects positive d and floods -d from min to max!
+  const fl = X.floodMarkers(allOnes, W, H, negD, seeds);
+  // fl.cost[i] is the water elevation (in [0..255]) at which pixel i gets flooded!
+  let cMin = Infinity, cMax = -Infinity;
+  for (let i = 0; i < W * H; i++) {
+   if (fl.cost[i] < cMin) cMin = fl.cost[i];
+   if (fl.cost[i] > cMax) cMax = fl.cost[i];
+  }
+  const basinColors = [[56, 189, 248], [52, 211, 153], [251, 191, 36], [167, 139, 250], [244, 114, 182], [96, 165, 250], [74, 222, 128], [251, 146, 60]];
+
+  const r = mount(section,
+   `<div class="controls"><button id="gws-play" type="button" class="primary">▶ 播放淹水过程</button>${range('gws-lv', '梯度地形淹没水位（%）', 0, 100, 1, 100)}</div>` +
+   `<div class="image-triple">` +
+    `${figure('gws-gray', '① 局部斑点灰度图与分水线')}` +
+    `${figure('gws-grad', '② 预处理后的梯度响应图 |∇f|')}` +
+    `${figure('gws-3d', '③ 三维梯度地形动态淹水')} ` +
+   `</div><div class="result-strip" id="gws-info"></div>`
+  );
+  let view = { az: -36, el: 34 }, timer = null;
+  const GW = 36, GH = 36;
+  function render3DFlood(waterZ) {
+   const cv = g(r, 'gws-3d');
+   const CW = 380, CH = 270; cv.width = CW; cv.height = CH;
+   const ctx = cv.getContext('2d');
+   ctx.fillStyle = '#f6f8f6'; ctx.fillRect(0, 0, CW, CH);
+   const azR = view.az * Math.PI / 180, elR = view.el * Math.PI / 180;
+   const cosA = Math.cos(azR), sinA = Math.sin(azR), cosE = Math.cos(elR), sinE = Math.sin(elR);
+   const sXY = Math.min(CW, CH) * 0.64, sZ = Math.min(CW, CH) * 0.34, cyS = CH * 0.62;
+   const proj = (gx, gy, gz) => {
+    const nx = gx / (GW - 1) - 0.5, ny = gy / (GH - 1) - 0.5, nz = gz / 255 - 0.25;
+    const rx = nx * cosA - ny * sinA, ry = nx * sinA + ny * cosA;
+    return [CW * 0.5 + rx * sXY, cyS + ry * sinE * sXY - nz * cosE * sZ, ry * cosE + nz * sinE];
+   };
+   const hGrid = new Float64Array(GW * GH), lGrid = new Int32Array(GW * GH), damGrid = new Uint8Array(GW * GH);
+   for (let gy = 0; gy < GH; gy++) for (let gx = 0; gx < GW; gx++) {
+    const sx = Math.min(W - 1, Math.round(gx * (W - 1) / (GW - 1)));
+    const sy = Math.min(H - 1, Math.round(gy * (H - 1) / (GH - 1)));
+    const idx = sy * W + sx, gi = gy * GW + gx;
+    hGrid[gi] = gradClean[idx];
+    lGrid[gi] = fl.cost[idx] <= waterZ ? fl.labels[idx] : 0;
+    // Check 3x3 neighborhood for active dam pixel (both sides already flooded up to waterZ)
+    let hasDam = 0;
+    for (let dy = -1; dy <= 1 && !hasDam; dy++) for (let dx = -1; dx <= 1; dx++) {
+     const xx = Math.min(W - 1, Math.max(0, sx + dx)), yy = Math.min(H - 1, Math.max(0, sy + dy));
+     const j = yy * W + xx;
+     if (fl.lines[j] && fl.cost[j] <= waterZ + 1.5) { hasDam = 1; break; }
+    }
+    damGrid[gi] = hasDam;
+   }
+   const quads = [];
+   for (let gy = 0; gy < GH - 1; gy++) for (let gx = 0; gx < GW - 1; gx++) {
+    const i00 = gy * GW + gx, i10 = i00 + 1, i11 = i00 + GW + 1, i01 = i00 + GW;
+    const isDam = damGrid[i00] > 0;
+    const isSub = !isDam && lGrid[i00] > 0 && hGrid[i00] <= waterZ;
+    const zTer = i => isDam ? Math.max(hGrid[i], Math.min(255, waterZ + 12)) : hGrid[i];
+    const p00 = proj(gx, gy, zTer(i00)), p10 = proj(gx + 1, gy, zTer(i10)), p11 = proj(gx + 1, gy + 1, zTer(i11)), p01 = proj(gx, gy + 1, zTer(i01));
+    const d = (p00[2] + p10[2] + p11[2] + p01[2]) * 0.25;
+    quads.push({ kind: 'terrain', isDam, isSub, d, i00, p00, p10, p11, p01 });
+
+    // Add a translucent water-surface quad above submerged valley terrain so valley relief remains faintly visible underneath
+    if (!isDam) {
+     const subCnt = (lGrid[i00] > 0 && hGrid[i00] <= waterZ ? 1 : 0) +
+                    (lGrid[i10] > 0 && hGrid[i10] <= waterZ ? 1 : 0) +
+                    (lGrid[i11] > 0 && hGrid[i11] <= waterZ ? 1 : 0) +
+                    (lGrid[i01] > 0 && hGrid[i01] <= waterZ ? 1 : 0);
+     const bLbl = lGrid[i00] || lGrid[i10] || lGrid[i11] || lGrid[i01];
+     if (subCnt >= 2 && bLbl > 0) {
+      const w00 = proj(gx, gy, waterZ), w10 = proj(gx + 1, gy, waterZ), w11 = proj(gx + 1, gy + 1, waterZ), w01 = proj(gx, gy + 1, waterZ);
+      const dw = (w00[2] + w10[2] + w11[2] + w01[2]) * 0.25 + 0.003;
+      quads.push({ kind: 'water', bLbl, d: dw, i00, p00: w00, p10: w10, p11: w11, p01: w01 });
+     }
+    }
+   }
+   quads.sort((a, b) => a.d - b.d);
+   for (const qd of quads) {
+    const gi = qd.i00;
+    if (qd.kind === 'water') {
+     const bc = basinColors[(qd.bLbl - 1) % basinColors.length];
+     ctx.fillStyle = `rgba(${bc[0]},${bc[1]},${bc[2]},0.30)`;
+     ctx.strokeStyle = `rgba(${bc[0]},${bc[1]},${bc[2]},0.22)`;
+     ctx.lineWidth = 0.5;
+    } else if (qd.isDam) {
+     ctx.fillStyle = '#ef4444'; ctx.strokeStyle = '#991b1b';
+     ctx.lineWidth = 0.65;
+    } else if (qd.isSub) {
+     // Faint, desaturated terrain floor beneath the translucent water
+     const u = Math.min(1, hGrid[gi] / 255);
+     const bc = basinColors[(lGrid[gi] - 1) % basinColors.length];
+     const tr = 196 + 44 * u, tg = 206 + 38 * u, tb = 214 + 32 * u;
+     const cr = Math.round(tr * 0.84 + bc[0] * 0.16);
+     const cg = Math.round(tg * 0.84 + bc[1] * 0.16);
+     const cb = Math.round(tb * 0.84 + bc[2] * 0.16);
+     ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
+     ctx.strokeStyle = 'rgba(100,116,139,0.16)';
+     ctx.lineWidth = 0.5;
+    } else {
+     const u = Math.min(1, hGrid[gi] / 255);
+     const cr = Math.round(74 + 162 * u), cg = Math.round(88 + 142 * u), cb = Math.round(98 + 94 * u);
+     ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
+     ctx.strokeStyle = 'rgba(30,41,59,0.24)';
+     ctx.lineWidth = 0.6;
+    }
+    ctx.beginPath();
+    ctx.moveTo(qd.p00[0], qd.p00[1]); ctx.lineTo(qd.p10[0], qd.p10[1]);
+    ctx.lineTo(qd.p11[0], qd.p11[1]); ctx.lineTo(qd.p01[0], qd.p01[1]);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+   }
+  }
+  function stopPlay() { if (timer) { clearInterval(timer); timer = null; } g(r, 'gws-play').textContent = '▶ 播放淹水过程'; }
+  function update() {
+   const pct = num(r, 'gws-lv');
+   const waterZ = cMin + (pct / 100) * (cMax - cMin + 0.5);
+   const grayOut = new Uint8ClampedArray(W * H * 4), gradOut = new Uint8ClampedArray(W * H * 4);
+   let damPixels = 0;
+   for (let i = 0; i < W * H; i++) {
+    const gv = Math.round(subGray[i]), grv = Math.round(gradClean[i]);
+    const isDam = fl.lines[i] && fl.cost[i] <= waterZ + 0.5;
+    if (isDam) {
+     damPixels++;
+     grayOut[i * 4] = 235; grayOut[i * 4 + 1] = 38; grayOut[i * 4 + 2] = 38;
+     gradOut[i * 4] = 235; gradOut[i * 4 + 1] = 38; gradOut[i * 4 + 2] = 38;
+    } else {
+     grayOut[i * 4] = gv; grayOut[i * 4 + 1] = gv; grayOut[i * 4 + 2] = gv;
+     if (fl.cost[i] <= waterZ && pct < 100) {
+      const bc = basinColors[(fl.labels[i] - 1) % basinColors.length];
+      gradOut[i * 4] = Math.round(grv * 0.45 + bc[0] * 0.55);
+      gradOut[i * 4 + 1] = Math.round(grv * 0.45 + bc[1] * 0.55);
+      gradOut[i * 4 + 2] = Math.round(grv * 0.45 + bc[2] * 0.55);
+     } else {
+      gradOut[i * 4] = grv; gradOut[i * 4 + 1] = grv; gradOut[i * 4 + 2] = grv;
+     }
+    }
+    grayOut[i * 4 + 3] = 255; gradOut[i * 4 + 3] = 255;
+   }
+   paint(g(r, 'gws-gray'), grayOut, W, H, null, true);
+   paint(g(r, 'gws-grad'), gradOut, W, H, null, true);
+   render3DFlood(waterZ);
+   g(r, 'gws-info').textContent = `当前水位进度 ${pct}%｜局部斑点内部灰度均匀（梯度谷底，共 ${seeds.length} 个汇水盆地），边缘梯度呈火山口状环形高脊；随着各盆地积水上涨并在环形山脊相遇，已自动筑起红色分水坝像素 ${damPixels} 个，恰好在左图贴合出暗色凝胶斑点的闭合轮廓。`;
+   finish(r, [pct, damPixels]);
+  }
+  bindOrbit(g(r, 'gws-3d'), () => view, v => { view = v; update(); });
+  g(r, 'gws-play').onclick = () => {
+   if (timer) { stopPlay(); return; }
+   let cur = 0; const sl = g(r, 'gws-lv'); sl.value = '0'; ranges(r); update();
+   g(r, 'gws-play').textContent = '⏸ 暂停淹水';
+   timer = setInterval(() => {
+    cur = Math.min(100, cur + 3); sl.value = String(cur); ranges(r); update();
+    if (cur >= 100) stopPlay();
+   }, 45);
+  };
+  g(r, 'gws-lv').addEventListener('input', () => { stopPlay(); ranges(r); update(); });
+  update();
+ };
+
+ // ==================== 10-2.2 完整电泳凝胶图梯度过分割与高斯平滑交互实验 ====================
+ initializers['gradient-watershed-smooth-lab'] = async section => {
+  const im = await imageData('C10-2-043-01', 210);
+  const W = im.w, H = im.h, allOnes = new Uint8Array(W * H).fill(1);
+  const cache = new Map();
+  function getSigmaState(sigma) {
+   const key = sigma.toFixed(2);
+   if (cache.has(key)) return cache.get(key);
+   const sm = gaussianSmooth2D(im.gray, W, H, sigma);
+   const mag = X.sobel(sm, W, H).mag;
+   // Quantize negligible floating noise < 0.15 so flat plateaus don't create machine-epsilon artifacts
+   const qMag = Float64Array.from(mag, v => Math.round(v * 4) / 4);
+   const minRes = regionalMinima(qMag, allOnes, W, H);
+   const ws = watershedFromMinima(allOnes, qMag, minRes.centroids, W, H);
+   const st = { sm, mag, nBasins: minRes.centroids.length, ridge: ws.ridge };
+   cache.set(key, st);
+   return st;
+  }
+  const r = mount(section,
+   `<div class="controls">${range('gwsm-sigma', '前置高斯平滑尺度 σ（0 = 未平滑原始过分割）', 0, 4.5, 0.5, 0)}</div>` +
+   `<div class="image-triple">` +
+    `${figure('gwsm-sm', '① 平滑后凝胶灰度图 G_σ * f')}` +
+    `${figure('gwsm-grad', '② 梯度幅值地形 |∇(G_σ * f)|')}` +
+    `${figure('gwsm-ws', '③ 分水岭分割结果（红线为分水线）')}` +
+   `</div><div class="result-strip" id="gwsm-info"></div>`
+  );
+  function update() {
+   const sigma = num(r, 'gwsm-sigma'), st = getSigmaState(sigma);
+   paint(g(r, 'gwsm-sm'), st.sm, W, H);
+   let gMax = 1e-6; for (let i = 0; i < st.mag.length; i++) if (st.mag[i] > gMax) gMax = st.mag[i];
+   paint(g(r, 'gwsm-grad'), Float64Array.from(st.mag, v => 255 * v / gMax), W, H);
+   const out = new Uint8ClampedArray(W * H * 4);
+   for (let i = 0; i < W * H; i++) {
+    if (st.ridge[i]) { out[i * 4] = 232; out[i * 4 + 1] = 42; out[i * 4 + 2] = 38; }
+    else { const v = Math.round(im.gray[i]); out[i * 4] = v; out[i * 4 + 1] = v; out[i * 4 + 2] = v; }
+    out[i * 4 + 3] = 255;
+   }
+   paint(g(r, 'gwsm-ws'), out, W, H, null, true);
+   const baseN = getSigmaState(0).nBasins;
+   g(r, 'gwsm-info').textContent = sigma === 0
+    ? `未做平滑（σ = 0）：原始梯度地形中存在多达 ${st.nBasins} 个微小局部极小值，直接运行分水岭导致画面碎成密密麻麻的过分割网格。试着向右调大 σ 观察平滑的改善效果。`
+    : `高斯平滑 σ = ${sigma.toFixed(1)}：梯度局部极小值从 ${baseN} 个减少至 ${st.nBasins} 个，细碎网格显著消退（部分缓解了过分割）；但平坦背景内部仍被切成若干不规则块，且继续加大 σ 会使弱斑点边界模糊——因此要彻底按目标个体分割，还需结合下文的内部与外部标记控制。`;
+   finish(r, [sigma, st.nBasins]);
+  }
+  onControls(r, update);
+  update();
+ };
+
+ // ==================== 10-2.4 三维 RGB 颜色空间的动态 K-means 聚类迭代实验 (K = 5) ====================
+ initializers['kmeans-rgb-3d-lab'] = async section => {
+  const im = await imageData('iq-sky', 160);
+  const W = im.w, H = im.h, N = W * H, K = 5;
+  // Subsample ~625 pixels uniformly across the image for 3D RGB scatter cloud
+  const samples = [];
+  const stepX = Math.max(1, Math.floor(W / 25)), stepY = Math.max(1, Math.floor(H / 25));
+  for (let y = Math.floor(stepY / 2); y < H; y += stepY) {
+   for (let x = Math.floor(stepX / 2); x < W; x += stepX) {
+    const p = (y * W + x) * 4;
+    samples.push([im.rgb[p], im.rgb[p + 1], im.rgb[p + 2]]);
+   }
+  }
+  // Forgy initialization: draw K = 5 real pixel samples directly from the image point cloud
+  // (using a fixed deterministic random draw so every initial center sits inside the true data distribution,
+  //  yet starts unevenly clustered in the upper sky/cloud region so iterative migration along the cloud is clear)
+  const pickIndices = [
+   Math.floor(samples.length * 0.06),
+   Math.floor(samples.length * 0.14),
+   Math.floor(samples.length * 0.29),
+   Math.floor(samples.length * 0.53),
+   Math.floor(samples.length * 0.86)
+  ];
+  const initCenters = pickIndices.map(idx => {
+   const s = samples[Math.min(samples.length - 1, Math.max(0, idx))];
+   return [s[0], s[1], s[2]];
+  });
+  const clusterBorderCols = ['#f59e0b', '#ef4444', '#10b981', '#3b82f6', '#a855f7'];
+  const MAX_IT = 8, history = [];
+  let curC = initCenters.map(c => [c[0], c[1], c[2]]);
+  for (let it = 0; it <= MAX_IT; it++) {
+   const labels = new Uint8Array(N);
+   const sums = Array.from({ length: K }, () => [0, 0, 0, 0]);
+   let sse = 0;
+   for (let i = 0; i < N; i++) {
+    const r0 = im.rgb[i * 4], g0 = im.rgb[i * 4 + 1], b0 = im.rgb[i * 4 + 2];
+    let bestK = 0, bestD = Infinity;
+    for (let k = 0; k < K; k++) {
+     const dr = r0 - curC[k][0], dg = g0 - curC[k][1], db = b0 - curC[k][2];
+     const d2 = dr * dr + dg * dg + db * db;
+     if (d2 < bestD) { bestD = d2; bestK = k; }
+    }
+    labels[i] = bestK; sse += bestD;
+    sums[bestK][0] += r0; sums[bestK][1] += g0; sums[bestK][2] += b0; sums[bestK][3]++;
+   }
+   const sampleLabels = new Uint8Array(samples.length);
+   for (let s = 0; s < samples.length; s++) {
+    const [r0, g0, b0] = samples[s];
+    let bestK = 0, bestD = Infinity;
+    for (let k = 0; k < K; k++) {
+     const d2 = (r0 - curC[k][0]) ** 2 + (g0 - curC[k][1]) ** 2 + (b0 - curC[k][2]) ** 2;
+     if (d2 < bestD) { bestD = d2; bestK = k; }
+    }
+    sampleLabels[s] = bestK;
+   }
+   history.push({ centers: curC.map(c => [c[0], c[1], c[2]]), labels, sampleLabels, rms: Math.sqrt(sse / N) });
+   curC = curC.map((old, k) => sums[k][3] > 0 ? [sums[k][0] / sums[k][3], sums[k][1] / sums[k][3], sums[k][2] / sums[k][3]] : old);
+  }
+
+  const r = mount(section,
+   `<div class="controls"><button id="km3d-play" type="button" class="primary">▶ 播放 K-means 迭代</button>${range('km3d-it', '迭代轮数 t（固定 K = 5 与初始中心）', 0, MAX_IT, 1, 0)}</div>` +
+   `<div class="image-pair">` +
+    `${figure('km3d-cube', '① 三维 RGB 空间像素样本与 5 个聚类中心迁移轨迹', '圆点为抽样像素的真实 RGB 位置，大圆盘为 5 个聚类中心 μ₁~μ₅ 及其迭代移动轨迹。')}` +
+    `${figure('km3d-img', '② 当前迭代步下的图像聚类分割结果（按簇中心着色）', '同一簇像素赋予该簇中心 RGB 均值，可见远处与近处同色像素被归入同一类。')}` +
+   `</div><div class="result-strip" id="km3d-info"></div>`
+  );
+  let view = { az: -34, el: 24 }, timer = null;
+  function drawCube(it) {
+   const cv = g(r, 'km3d-cube'), CW = 420, CH = 320;
+   cv.width = CW; cv.height = CH;
+   const ctx = cv.getContext('2d');
+   ctx.fillStyle = '#fbfcfa'; ctx.fillRect(0, 0, CW, CH);
+   const azR = view.az * Math.PI / 180, elR = view.el * Math.PI / 180;
+   const cosA = Math.cos(azR), sinA = Math.sin(azR), cosE = Math.cos(elR), sinE = Math.sin(elR);
+   const sc = Math.min(CW, CH) * 0.54;
+   const proj = (R, G, B) => {
+    const x = R / 255 - 0.5, y = G / 255 - 0.5, z = B / 255 - 0.5;
+    const rx = x * cosA - y * sinA, ry = x * sinA + y * cosA;
+    return [CW * 0.5 + rx * sc, CH * 0.54 + ry * sinE * sc - z * cosE * sc, ry * cosE + z * sinE];
+   };
+   // Draw RGB cube wireframe edges
+   const corners = [[0,0,0],[255,0,0],[255,255,0],[0,255,0],[0,0,255],[255,0,255],[255,255,255],[0,255,255]].map(c => proj(c[0],c[1],c[2]));
+   const edges = [[0,1,'#dc2626','R'],[0,3,'#16a34a','G'],[0,4,'#2563eb','B'],[1,2],[2,3],[4,5],[5,6],[6,7],[7,4],[1,5],[2,6],[3,7]];
+   for (const e of edges) {
+    const p1 = corners[e[0]], p2 = corners[e[1]];
+    ctx.strokeStyle = e[2] || '#cbd5e1'; ctx.lineWidth = e[2] ? 2.0 : 1.0;
+    ctx.beginPath(); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); ctx.stroke();
+    if (e[3]) { ctx.fillStyle = e[2]; ctx.font = 'bold 11px Segoe UI'; ctx.fillText(e[3], p2[0] + 4, p2[1] + 4); }
+   }
+   const st = history[it];
+   // Depth-sort sampled RGB points
+   const pts = samples.map((c, idx) => {
+    const p = proj(c[0], c[1], c[2]);
+    return { x: p[0], y: p[1], d: p[2], c, k: st.sampleLabels[idx] };
+   });
+   pts.sort((a, b) => a.d - b.d);
+   for (const pt of pts) {
+    ctx.fillStyle = `rgb(${pt.c[0]},${pt.c[1]},${pt.c[2]})`;
+    ctx.strokeStyle = clusterBorderCols[pt.k];
+    ctx.lineWidth = 0.85;
+    ctx.beginPath(); ctx.arc(pt.x, pt.y, 2.7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+   }
+   // Draw migration trails from t=0..it and bold cluster centroids
+   for (let k = 0; k < K; k++) {
+    ctx.strokeStyle = clusterBorderCols[k]; ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    for (let t = 0; t <= it; t++) {
+     const cp = proj(...history[t].centers[k]);
+     if (t === 0) ctx.moveTo(cp[0], cp[1]); else ctx.lineTo(cp[0], cp[1]);
+    }
+    ctx.stroke();
+    // Initial hollow marker at t=0
+    const p0 = proj(...history[0].centers[k]);
+    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = clusterBorderCols[k]; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(p0[0], p0[1], 3.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Current centroid large sphere
+    const cc = st.centers[k], pc = proj(cc[0], cc[1], cc[2]);
+    ctx.fillStyle = `rgb(${Math.round(cc[0])},${Math.round(cc[1])},${Math.round(cc[2])})`;
+    ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(pc[0], pc[1], 7.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = clusterBorderCols[k]; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.arc(pc[0], pc[1], 9.2, 0, Math.PI * 2); ctx.stroke();
+   }
+  }
+  function stopPlay() { if (timer) { clearInterval(timer); timer = null; } g(r, 'km3d-play').textContent = '▶ 播放 K-means 迭代'; }
+  function update() {
+   const it = num(r, 'km3d-it'), st = history[it];
+   drawCube(it);
+   const seg = new Uint8ClampedArray(N * 4);
+   for (let i = 0; i < N; i++) {
+    const c = st.centers[st.labels[i]];
+    seg[i * 4] = Math.round(c[0]); seg[i * 4 + 1] = Math.round(c[1]); seg[i * 4 + 2] = Math.round(c[2]); seg[i * 4 + 3] = 255;
+   }
+   paint(g(r, 'km3d-img'), seg, W, H, null, true);
+   g(r, 'km3d-info').textContent = `迭代步 t = ${it} / ${MAX_IT}（K = 5，初始中心从真实像素样本点中随机抽取，位于点云内部）｜均方根颜色重构误差 RMSE = ${st.rms.toFixed(1)}（t = 0 初值为 ${history[0].rms.toFixed(1)}）。观察左图轨迹可见：最初偏聚在局部样本处的 5 个中心沿点云分布逐步舒展迁移，收敛至各颜色团块质心。`;
+   finish(r, [it, Math.round(st.rms * 10)]);
+  }
+  bindOrbit(g(r, 'km3d-cube'), () => view, v => { view = v; drawCube(num(r, 'km3d-it')); });
+  g(r, 'km3d-play').onclick = () => {
+   if (timer) { stopPlay(); return; }
+   let cur = 0; const sl = g(r, 'km3d-it'); sl.value = '0'; ranges(r); update();
+   g(r, 'km3d-play').textContent = '⏸ 暂停迭代';
+   timer = setInterval(() => {
+    cur++; sl.value = String(cur); ranges(r); update();
+    if (cur >= MAX_IT) stopPlay();
+   }, 550);
+  };
+  g(r, 'km3d-it').addEventListener('input', () => { stopPlay(); ranges(r); update(); });
+  update();
+ };
+
+ // ==================== 10-2.4 MeanShift 动态爬山与三维核密度地形梯度实验 ====================
+ initializers['meanshift-3d-kde-lab'] = async section => {
+  // Deterministic 3-mode 2D sample cloud in [-3, 3]^2
+  let seed = 42;
+  const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const randn = () => Math.sqrt(-2 * Math.log(Math.max(1e-8, rand()))) * Math.cos(2 * Math.PI * rand());
+  const trueModes = [[-1.45, -0.95, 38, 0.48], [1.45, -0.80, 34, 0.46], [-0.05, 1.38, 36, 0.50]];
+  const basePts = [];
+  trueModes.forEach(([mx, my, cnt, sd]) => {
+   for (let i = 0; i < cnt; i++) {
+    basePts.push([
+     Math.max(-2.75, Math.min(2.75, mx + randn() * sd)),
+     Math.max(-2.75, Math.min(2.75, my + randn() * sd))
+    ]);
+   }
+  });
+  const NP = basePts.length, MAX_T = 12, G = 35, XMIN = -3.0, XMAX = 3.0;
+  const palette = ['#2563eb', '#d97706', '#0d9488', '#9333ea', '#e11d48', '#16a34a'];
+
+  function buildSimulation(h) {
+   const h2 = h * h;
+   // Evaluate Gaussian KDE & analytical gradient on GxG grid and arbitrary (x,y)
+   const kdeAt = (x, y) => {
+    let s = 0, gx = 0, gy = 0;
+    for (let i = 0; i < NP; i++) {
+     const dx = basePts[i][0] - x, dy = basePts[i][1] - y;
+     const w = Math.exp(-(dx * dx + dy * dy) / (2 * h2));
+     s += w; gx += w * dx / h2; gy += w * dy / h2;
+    }
+    return { p: s / (NP * 2 * Math.PI * h2), gx: gx / (NP * 2 * Math.PI * h2), gy: gy / (NP * 2 * Math.PI * h2) };
+   };
+   const grid = new Float64Array(G * G);
+   let pMax = 1e-6;
+   for (let gy = 0; gy < G; gy++) {
+    const y = XMIN + (gy / (G - 1)) * (XMAX - XMIN);
+    for (let gx = 0; gx < G; gx++) {
+     const x = XMIN + (gx / (G - 1)) * (XMAX - XMIN);
+     const v = kdeAt(x, y).p;
+     grid[gy * G + gx] = v;
+     if (v > pMax) pMax = v;
+    }
+   }
+   // Trace MeanShift trajectories z^(0) -> z^(1) -> ... -> z^(MAX_T) using Gaussian kernel window
+   const traj = Array.from({ length: MAX_T + 1 }, () => new Array(NP));
+   for (let i = 0; i < NP; i++) traj[0][i] = [basePts[i][0], basePts[i][1]];
+   for (let t = 0; t < MAX_T; t++) {
+    for (let i = 0; i < NP; i++) {
+     const [cx, cy] = traj[t][i];
+     let wx = 0, wy = 0, ws = 0;
+     for (let j = 0; j < NP; j++) {
+      const dx = basePts[j][0] - cx, dy = basePts[j][1] - cy;
+      const d2 = dx * dx + dy * dy;
+      if (d2 <= 2.6 * h2) {
+       const w = Math.exp(-d2 / (2 * h2));
+       wx += w * basePts[j][0]; wy += w * basePts[j][1]; ws += w;
+      }
+     }
+     traj[t + 1][i] = ws > 1e-9 ? [wx / ws, wy / ws] : [cx, cy];
+    }
+   }
+   // Group converged final positions into natural clusters
+   const peaks = [], clusterId = new Uint8Array(NP);
+   for (let i = 0; i < NP; i++) {
+    const fin = traj[MAX_T][i];
+    let cid = peaks.findIndex(pk => Math.hypot(pk[0] - fin[0], pk[1] - fin[1]) < 0.35);
+    if (cid < 0) { cid = peaks.length; peaks.push([fin[0], fin[1]]); }
+    clusterId[i] = cid;
+   }
+   return { h, grid, pMax, kdeAt, traj, peaks, clusterId };
+  }
+
+  const r = mount(section,
+   `<div class="controls"><button id="ms3d-play" type="button" class="primary">▶ 播放均值漂移爬山</button>${range('ms3d-t', '漂移迭代步数 t', 0, MAX_T, 1, 0)}${range('ms3d-h', '核带宽 h', 0.45, 1.35, 0.15, 0.75)}</div>` +
+   `<div class="image-pair">` +
+    `${figure('ms3d-2d', '① 二维特征平面动态均值漂移（点击样本查看带宽窗口）', '等高背景为核密度分布，箭头为指向局部窗口加权质心的均值漂移向量 Δz = m(z) − z。')}` +
+    `${figure('ms3d-surf', '② 三维核密度地形图与各样本点的梯度上升方向', '曲面高度代表样本局部密度 p(z)，样本点沿地形切向梯度箭头一路爬上各自的密度山峰。')}` +
+   `</div><div class="result-strip" id="ms3d-info"></div>`
+  );
+  let view = { az: -35, el: 32 }, selIdx = 6, timer = null, sim = buildSimulation(0.75);
+
+  function draw2D(t) {
+   const cv = g(r, 'ms3d-2d'), W = 400, H = 320, pad = 26;
+   cv.width = W; cv.height = H;
+   const ctx = cv.getContext('2d');
+   const pw = W - 2 * pad, ph = H - 2 * pad;
+   const toX = x => pad + (x - XMIN) / (XMAX - XMIN) * pw;
+   const toY = y => H - pad - (y - XMIN) / (XMAX - XMIN) * ph;
+   // Paint smooth KDE heatmap background
+   const img = ctx.createImageData(W, H);
+   for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
+    const idx = (py * W + px) * 4;
+    if (px < pad || px >= W - pad || py < pad || py >= H - pad) {
+     img.data[idx] = 251; img.data[idx + 1] = 252; img.data[idx + 2] = 250; img.data[idx + 3] = 255; continue;
+    }
+    const gx = ((px - pad) / pw) * (G - 1), gy = ((H - pad - py) / ph) * (G - 1);
+    const ix = Math.min(G - 2, gx | 0), iy = Math.min(G - 2, gy | 0), fx = gx - ix, fy = gy - iy;
+    const v = (1 - fx) * (1 - fy) * sim.grid[iy * G + ix] + fx * (1 - fy) * sim.grid[iy * G + ix + 1] +
+              (1 - fx) * fy * sim.grid[(iy + 1) * G + ix] + fx * fy * sim.grid[(iy + 1) * G + ix + 1];
+    const u = Math.min(1, v / sim.pMax);
+    // Quantized contour bands + soft viridis-like tint
+    const band = Math.floor(u * 8) / 8;
+    img.data[idx] = Math.round(246 - 110 * u + 12 * band);
+    img.data[idx + 1] = Math.round(250 - 45 * u);
+    img.data[idx + 2] = Math.round(246 - 95 * (1 - u * 0.4) * u);
+    img.data[idx + 3] = 255;
+   }
+   ctx.putImageData(img, 0, 0);
+   ctx.strokeStyle = '#cbd5e1'; ctx.strokeRect(pad, pad, pw, ph);
+
+   // Highlight selected point's circular window of radius h
+   const sp = sim.traj[t][selIdx];
+   ctx.strokeStyle = '#e11d48'; ctx.fillStyle = 'rgba(225,29,72,0.09)'; ctx.lineWidth = 1.6; ctx.setLineDash([4, 3]);
+   ctx.beginPath(); ctx.arc(toX(sp[0]), toY(sp[1]), (sim.h / (XMAX - XMIN)) * pw, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+   ctx.setLineDash([]);
+
+   // Draw trajectories 0..t, current dots, and mean-shift uphill vector arrows to t+1
+   for (let i = 0; i < NP; i++) {
+    const col = palette[sim.clusterId[i] % palette.length];
+    if (t > 0) {
+     ctx.strokeStyle = col + '77'; ctx.lineWidth = i === selIdx ? 2.2 : 1.1;
+     ctx.beginPath();
+     for (let s = 0; s <= t; s++) {
+      const p = sim.traj[s][i];
+      if (s === 0) ctx.moveTo(toX(p[0]), toY(p[1])); else ctx.lineTo(toX(p[0]), toY(p[1]));
+     }
+     ctx.stroke();
+    }
+    const cur = sim.traj[t][i], nxt = sim.traj[Math.min(MAX_T, t + 1)][i];
+    const x1 = toX(cur[0]), y1 = toY(cur[1]), x2 = toX(nxt[0]), y2 = toY(nxt[1]);
+    const distPx = Math.hypot(x2 - x1, y2 - y1);
+    if (distPx > 2.2) {
+     const ang = Math.atan2(y2 - y1, x2 - x1), ex = x1 + (x2 - x1) * 1.35, ey = y1 + (y2 - y1) * 1.35;
+     ctx.strokeStyle = i === selIdx ? '#be123c' : '#0f172a';
+     ctx.lineWidth = i === selIdx ? 2.1 : 1.15;
+     ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(ex, ey); ctx.stroke();
+     ctx.fillStyle = ctx.strokeStyle;
+     ctx.beginPath();
+     ctx.moveTo(ex, ey);
+     ctx.lineTo(ex - 5 * Math.cos(ang - 0.5), ey - 5 * Math.sin(ang - 0.5));
+     ctx.lineTo(ex - 5 * Math.cos(ang + 0.5), ey - 5 * Math.sin(ang + 0.5));
+     ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = col; ctx.strokeStyle = i === selIdx ? '#ffe4e6' : '#ffffff'; ctx.lineWidth = i === selIdx ? 2.2 : 1.1;
+    ctx.beginPath(); ctx.arc(x1, y1, i === selIdx ? 5.2 : 3.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+   }
+   // Mark converged density peaks
+   sim.peaks.forEach((pk, cid) => {
+    const px = toX(pk[0]), py = toY(pk[1]);
+    ctx.strokeStyle = '#0f172a'; ctx.fillStyle = '#fde047'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.arc(px, py, 5.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+   });
+  }
+
+  function draw3D(t) {
+   const cv = g(r, 'ms3d-surf'), W = 420, H = 320;
+   cv.width = W; cv.height = H;
+   const ctx = cv.getContext('2d');
+   ctx.fillStyle = '#f6f8f6'; ctx.fillRect(0, 0, W, H);
+   const azR = view.az * Math.PI / 180, elR = view.el * Math.PI / 180;
+   const cosA = Math.cos(azR), sinA = Math.sin(azR), cosE = Math.cos(elR), sinE = Math.sin(elR);
+   const sXY = Math.min(W, H) * 0.66, sZ = Math.min(W, H) * 0.42, cyS = H * 0.65;
+   const proj = (x, y, zNorm) => {
+    const nx = (x - XMIN) / (XMAX - XMIN) - 0.5, ny = (y - XMIN) / (XMAX - XMIN) - 0.5;
+    const rx = nx * cosA - ny * sinA, ry = nx * sinA + ny * cosA;
+    return [W * 0.5 + rx * sXY, cyS + ry * sinE * sXY - zNorm * cosE * sZ, ry * cosE + zNorm * sinE];
+   };
+   // Build & depth-sort terrain quads
+   const V = new Array(G * G);
+   for (let gy = 0; gy < G; gy++) {
+    const y = XMIN + (gy / (G - 1)) * (XMAX - XMIN);
+    for (let gx = 0; gx < G; gx++) {
+     const x = XMIN + (gx / (G - 1)) * (XMAX - XMIN);
+     V[gy * G + gx] = proj(x, y, sim.grid[gy * G + gx] / sim.pMax);
+    }
+   }
+   const items = [];
+   for (let gy = 0; gy < G - 1; gy++) for (let gx = 0; gx < G - 1; gx++) {
+    const i00 = gy * G + gx, i10 = i00 + 1, i11 = i00 + G + 1, i01 = i00 + G;
+    const u = (sim.grid[i00] + sim.grid[i10] + sim.grid[i11] + sim.grid[i01]) / (4 * sim.pMax);
+    const d = (V[i00][2] + V[i10][2] + V[i11][2] + V[i01][2]) * 0.25;
+    items.push({ kind: 'q', d, u, p0: V[i00], p1: V[i10], p2: V[i11], p3: V[i01] });
+   }
+   // Add 3D sample points & their tangent uphill gradient arrows!
+   for (let i = 0; i < NP; i++) {
+    const [cx, cy] = sim.traj[t][i];
+    const kd = sim.kdeAt(cx, cy), zn = kd.p / sim.pMax;
+    const pStart = proj(cx, cy, zn + 0.018);
+    const gNorm = Math.hypot(kd.gx, kd.gy);
+    let pEnd = null;
+    if (gNorm > 1e-4) {
+     const stepLen = Math.min(0.42, 0.14 + 0.22 * (gNorm / (sim.pMax * 2.2)));
+     const ex = cx + (kd.gx / gNorm) * stepLen, ey = cy + (kd.gy / gNorm) * stepLen;
+     const ezn = sim.kdeAt(ex, ey).p / sim.pMax;
+     pEnd = proj(ex, ey, ezn + 0.022);
+    }
+    items.push({ kind: 'pt', d: pStart[2] + 0.03, i, pStart, pEnd, col: palette[sim.clusterId[i] % palette.length] });
+   }
+   items.sort((a, b) => a.d - b.d);
+   for (const it of items) {
+    if (it.kind === 'q') {
+     const u = Math.min(1, it.u);
+     const cr = Math.round(45 + 195 * u), cg = Math.round(105 + 115 * Math.sin(u * Math.PI * 0.85)), cb = Math.round(155 - 105 * u);
+     ctx.fillStyle = `rgba(${cr},${cg},${cb},0.88)`;
+     ctx.strokeStyle = 'rgba(15,23,42,0.16)'; ctx.lineWidth = 0.55;
+     ctx.beginPath();
+     ctx.moveTo(it.p0[0], it.p0[1]); ctx.lineTo(it.p1[0], it.p1[1]);
+     ctx.lineTo(it.p2[0], it.p2[1]); ctx.lineTo(it.p3[0], it.p3[1]);
+     ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else {
+     const isSel = it.i === selIdx;
+     if (it.pEnd) {
+      const dx = it.pEnd[0] - it.pStart[0], dy = it.pEnd[1] - it.pStart[1];
+      if (Math.hypot(dx, dy) > 2.0) {
+       const ang = Math.atan2(dy, dx);
+       ctx.strokeStyle = isSel ? '#be123c' : '#0f172a';
+       ctx.lineWidth = isSel ? 2.2 : 1.25;
+       ctx.beginPath(); ctx.moveTo(it.pStart[0], it.pStart[1]); ctx.lineTo(it.pEnd[0], it.pEnd[1]); ctx.stroke();
+       ctx.fillStyle = ctx.strokeStyle;
+       ctx.beginPath();
+       ctx.moveTo(it.pEnd[0], it.pEnd[1]);
+       ctx.lineTo(it.pEnd[0] - 5 * Math.cos(ang - 0.5), it.pEnd[1] - 5 * Math.sin(ang - 0.5));
+       ctx.lineTo(it.pEnd[0] - 5 * Math.cos(ang + 0.5), it.pEnd[1] - 5 * Math.sin(ang + 0.5));
+       ctx.closePath(); ctx.fill();
+      }
+     }
+     ctx.fillStyle = it.col; ctx.strokeStyle = isSel ? '#ffe4e6' : '#ffffff'; ctx.lineWidth = isSel ? 2.0 : 1.0;
+     ctx.beginPath(); ctx.arc(it.pStart[0], it.pStart[1], isSel ? 4.8 : 3.1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+   }
+  }
+
+  function stopPlay() { if (timer) { clearInterval(timer); timer = null; } g(r, 'ms3d-play').textContent = '▶ 播放均值漂移爬山'; }
+  function update() {
+   const h = num(r, 'ms3d-h');
+   if (Math.abs(h - sim.h) > 1e-4) sim = buildSimulation(h);
+   const t = num(r, 'ms3d-t');
+   draw2D(t); draw3D(t);
+   g(r, 'ms3d-info').textContent = `核带宽 h = ${h.toFixed(2)}，漂移步数 t = ${t} / ${MAX_T}｜无需预设类别数 K，全部 ${NP} 个样本点顺着三维核密度地形（右图）的梯度上升箭头爬坡，最终自动汇聚为 ${sim.peaks.length} 座自然密度峰顶（黄点）！`;
+   finish(r, [t, sim.peaks.length, Math.round(h * 100)]);
+  }
+  bindOrbit(g(r, 'ms3d-surf'), () => view, v => { view = v; draw3D(num(r, 'ms3d-t')); });
+  g(r, 'ms3d-2d').style.cursor = 'pointer';
+  g(r, 'ms3d-2d').onclick = e => {
+   const [cx, cy] = canvasXY(g(r, 'ms3d-2d'), e);
+   const pad = 26, pw = 400 - 52, ph = 320 - 52, t = num(r, 'ms3d-t');
+   const fx = XMIN + ((cx - pad) / pw) * (XMAX - XMIN), fy = XMIN + ((320 - pad - cy) / ph) * (XMAX - XMIN);
+   let best = 0, bestD = Infinity;
+   for (let i = 0; i < NP; i++) {
+    const d = Math.hypot(sim.traj[t][i][0] - fx, sim.traj[t][i][1] - fy);
+    if (d < bestD) { bestD = d; best = i; }
+   }
+   selIdx = best; update();
+  };
+  g(r, 'ms3d-play').onclick = () => {
+   if (timer) { stopPlay(); return; }
+   let cur = 0; const sl = g(r, 'ms3d-t'); sl.value = '0'; ranges(r); update();
+   g(r, 'ms3d-play').textContent = '⏸ 暂停爬山';
+   timer = setInterval(() => {
+    cur++; sl.value = String(cur); ranges(r); update();
+    if (cur >= MAX_T) stopPlay();
+   }, 320);
+  };
+  g(r, 'ms3d-t').addEventListener('input', () => { stopPlay(); ranges(r); update(); });
+  g(r, 'ms3d-h').addEventListener('input', () => { stopPlay(); ranges(r); update(); });
+  update();
+ };
+
+ // ==================== 10-2.4 SLIC 超像素离散参数（粒度与空间位置权重 λ）对比实验 ====================
+ initializers['slic-params-lab'] = async section => {
+  const im = await imageData('ch10-2-slic-oia', 320);
+  const W = im.w, H = im.h, N = W * H;
+
+  // Precompute exact CIELAB (L*, a*, b*) for every pixel once
+  const labL = new Float32Array(N), labA = new Float32Array(N), labB = new Float32Array(N);
+  const srgbLin = v => { const u = v / 255; return u <= 0.04045 ? u / 12.92 : Math.pow((u + 0.055) / 1.055, 2.4); };
+  const fLab = t => t > 0.008856 ? Math.cbrt(t) : (7.787 * t + 16 / 116);
+  for (let i = 0; i < N; i++) {
+   const rl = srgbLin(im.rgb[i * 4]), gl = srgbLin(im.rgb[i * 4 + 1]), bl = srgbLin(im.rgb[i * 4 + 2]);
+   const Xv = (0.4124564 * rl + 0.3575761 * gl + 0.1804375 * bl) / 0.95047;
+   const Yv = (0.2126729 * rl + 0.7151522 * gl + 0.0721750 * bl);
+   const Zv = (0.0193339 * rl + 0.1191920 * gl + 0.9503041 * bl) / 1.08883;
+   const fx = fLab(Xv), fy = fLab(Yv), fz = fLab(Zv);
+   labL[i] = 116 * fy - 16;
+   labA[i] = 500 * (fx - fy);
+   labB[i] = 200 * (fy - fz);
+  }
+
+  const countSteps = [60, 160, 320, 560];
+  const lambdaSteps = [
+   { val: 0.04, tag: '0.04（极重颜色贴合）' },
+   { val: 0.30, tag: '0.30（均衡默认）' },
+   { val: 1.80, tag: '1.80（偏重空间紧致）' },
+   { val: 9.00, tag: '9.00（强空间方格化）' }
+  ];
+  const cache = new Map();
+
+  function runSlic(targetK, lam) {
+   const key = targetK + ':' + lam;
+   if (cache.has(key)) return cache.get(key);
+   const S = Math.max(4, Math.round(Math.sqrt(N / targetK)));
+   // 1. Regular grid initialization + 3x3 lowest gradient perturbation
+   const cL = [], cA = [], cB = [], cX = [], cY = [];
+   for (let gy = Math.floor(S / 2); gy < H - 1; gy += S) {
+    for (let gx = Math.floor(S / 2); gx < W - 1; gx += S) {
+     let bx = gx, by = gy, bestG = Infinity;
+     for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+       const x = Math.min(W - 2, Math.max(1, gx + dx));
+       const y = Math.min(H - 2, Math.max(1, gy + dy));
+       const p = y * W + x;
+       const g2 = (labL[p + 1] - labL[p - 1]) ** 2 + (labL[p + W] - labL[p - W]) ** 2;
+       if (g2 < bestG) { bestG = g2; bx = x; by = y; }
+      }
+     }
+     const bp = by * W + bx;
+     cL.push(labL[bp]); cA.push(labA[bp]); cB.push(labB[bp]); cX.push(bx); cY.push(by);
+    }
+   }
+   const M = cL.length;
+   const labels = new Int32Array(N).fill(-1);
+   const dists = new Float32Array(N);
+
+   // 2. Local 2S x 2S iterative assignment using D^2 = d_lab^2 + lambda * d_xy^2
+   for (let it = 0; it < 7; it++) {
+    dists.fill(1e20);
+    for (let k = 0; k < M; k++) {
+     const cx0 = cX[k], cy0 = cY[k], l0 = cL[k], a0 = cA[k], b0 = cB[k];
+     const xMin = Math.max(0, Math.floor(cx0 - S)), xMax = Math.min(W - 1, Math.ceil(cx0 + S));
+     const yMin = Math.max(0, Math.floor(cy0 - S)), yMax = Math.min(H - 1, Math.ceil(cy0 + S));
+     for (let y = yMin; y <= yMax; y++) {
+      const dy2 = (y - cy0) * (y - cy0);
+      const row = y * W;
+      for (let x = xMin; x <= xMax; x++) {
+       const p = row + x;
+       const dl = labL[p] - l0, da = labA[p] - a0, db = labB[p] - b0;
+       const dx = x - cx0;
+       const d2 = dl * dl + da * da + db * db + lam * (dx * dx + dy2);
+       if (d2 < dists[p]) { dists[p] = d2; labels[p] = k; }
+      }
+     }
+    }
+    const sL = new Float64Array(M), sA = new Float64Array(M), sB = new Float64Array(M);
+    const sX = new Float64Array(M), sY = new Float64Array(M), cnt = new Int32Array(M);
+    for (let y = 0; y < H; y++) {
+     const row = y * W;
+     for (let x = 0; x < W; x++) {
+      const p = row + x, k = labels[p];
+      if (k >= 0) {
+       sL[k] += labL[p]; sA[k] += labA[p]; sB[k] += labB[p];
+       sX[k] += x; sY[k] += y; cnt[k]++;
+      }
+     }
+    }
+    for (let k = 0; k < M; k++) {
+     if (cnt[k] > 0) {
+      cL[k] = sL[k] / cnt[k]; cA[k] = sA[k] / cnt[k]; cB[k] = sB[k] / cnt[k];
+      cX[k] = sX[k] / cnt[k]; cY[k] = sY[k] / cnt[k];
+     }
+    }
+   }
+
+   // 3. Enforce spatial connectivity (absorb tiny orphan fragments < S*S/4 into nearest adjacent label)
+   const minFrag = Math.max(4, Math.floor(S * S * 0.22));
+   const conn = new Int32Array(N).fill(-1);
+   const q = new Int32Array(N);
+   let nextLbl = 0, adjLbl = 0;
+   for (let p0 = 0; p0 < N; p0++) {
+    if (conn[p0] >= 0) continue;
+    conn[p0] = nextLbl;
+    let head = 0, tail = 0;
+    q[tail++] = p0;
+    const origK = labels[p0];
+    // Find an already-assigned neighbor label in case this fragment is tiny
+    const x0 = p0 % W, y0 = (p0 / W) | 0;
+    if (x0 > 0 && conn[p0 - 1] >= 0) adjLbl = conn[p0 - 1];
+    else if (y0 > 0 && conn[p0 - W] >= 0) adjLbl = conn[p0 - W];
+    while (head < tail) {
+     const cur = q[head++], cx = cur % W, cy = (cur / W) | 0;
+     if (cx > 0 && conn[cur - 1] < 0 && labels[cur - 1] === origK) { conn[cur - 1] = nextLbl; q[tail++] = cur - 1; }
+     if (cx + 1 < W && conn[cur + 1] < 0 && labels[cur + 1] === origK) { conn[cur + 1] = nextLbl; q[tail++] = cur + 1; }
+     if (cy > 0 && conn[cur - W] < 0 && labels[cur - W] === origK) { conn[cur - W] = nextLbl; q[tail++] = cur - W; }
+     if (cy + 1 < H && conn[cur + W] < 0 && labels[cur + W] === origK) { conn[cur + W] = nextLbl; q[tail++] = cur + W; }
+    }
+    if (tail < minFrag && nextLbl > 0) {
+     for (let i = 0; i < tail; i++) conn[q[i]] = adjLbl;
+    } else {
+     nextLbl++;
+    }
+   }
+
+   // 4. Compute region mean RGB & boundary overlay buffers
+   const sumR = new Float64Array(nextLbl), sumG = new Float64Array(nextLbl), sumB = new Float64Array(nextLbl), cCnt = new Int32Array(nextLbl);
+   for (let i = 0; i < N; i++) {
+    const k = conn[i];
+    sumR[k] += im.rgb[i * 4]; sumG[k] += im.rgb[i * 4 + 1]; sumB[k] += im.rgb[i * 4 + 2]; cCnt[k]++;
+   }
+   const bndImg = new Uint8ClampedArray(N * 4);
+   const avgImg = new Uint8ClampedArray(N * 4);
+   for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+     const i = y * W + x, k = conn[i];
+     const isEdge = (x + 1 < W && conn[i + 1] !== k) || (y + 1 < H && conn[i + W] !== k);
+     if (isEdge) {
+      bndImg[i * 4] = 250; bndImg[i * 4 + 1] = 224; bndImg[i * 4 + 2] = 45;
+     } else {
+      bndImg[i * 4] = im.rgb[i * 4]; bndImg[i * 4 + 1] = im.rgb[i * 4 + 1]; bndImg[i * 4 + 2] = im.rgb[i * 4 + 2];
+     }
+     const inv = 1 / Math.max(1, cCnt[k]);
+     avgImg[i * 4] = Math.round(sumR[k] * inv);
+     avgImg[i * 4 + 1] = Math.round(sumG[k] * inv);
+     avgImg[i * 4 + 2] = Math.round(sumB[k] * inv);
+     bndImg[i * 4 + 3] = 255; avgImg[i * 4 + 3] = 255;
+    }
+   }
+   const out = { bndImg, avgImg, actualCount: nextLbl };
+   cache.set(key, out);
+   return out;
+  }
+
+  const r = mount(section,
+   `<div class="controls">` +
+    `<div class="control"><label for="slic-k-idx">超像素数量档位<output id="slic-k-out">约 160 块</output></label><input id="slic-k-idx" type="range" min="0" max="3" step="1" value="1"></div>` +
+    `<div class="control"><label for="slic-lam-idx">空间位置权重 λ 档位<output id="slic-lam-out">0.30（均衡默认）</output></label><input id="slic-lam-idx" type="range" min="0" max="3" step="1" value="1"></div>` +
+   `</div>` +
+   `<div class="image-pair">` +
+    `${figure('slic-bnd-cv', '① SLIC 超像素网格边界叠加', '亮黄细线为超像素分界线：对比蓝天平坦区的网格规整度与前景三角梅、枝叶处的贴边变形。')}` +
+    `${figure('slic-avg-cv', '② 超像素区域均值着色结果', '将每个超像素内部填充为其平均颜色，直观检验细小结构（如钟楼拱洞、旗帜条纹、花瓣）是否被独立保留。')}` +
+   `</div><div class="result-strip" id="slic-info"></div>`
+  );
+
+  function update() {
+   const ki = num(r, 'slic-k-idx'), li = num(r, 'slic-lam-idx');
+   const targetK = countSteps[ki], lamObj = lambdaSteps[li];
+   g(r, 'slic-k-out').textContent = `约 ${targetK} 块`;
+   g(r, 'slic-lam-out').textContent = lamObj.tag;
+   const res = runSlic(targetK, lamObj.val);
+   paint(g(r, 'slic-bnd-cv'), res.bndImg, W, H, null, true);
+   paint(g(r, 'slic-avg-cv'), res.avgImg, W, H, null, true);
+   g(r, 'slic-info').textContent = `当前配置：目标粒度 ≈ ${targetK} 块（连通后实得 ${res.actualCount} 个超像素），空间权重 λ = ${lamObj.val.toFixed(2)}｜` +
+    (li === 0
+     ? 'λ 极小时距离几乎由 CIELAB 色差主导，超像素边界高度蜿蜒以紧咬细碎枝叶与云丝，但形状较不规则。'
+     : (li === 3
+      ? 'λ 极大时空间坐标距离占主导，整幅图（无论天空还是花丛）均趋向整齐划一的近方形网格，细碎边缘偶有跨界。'
+      : '适中的 λ 兼顾了两端优势：平坦蓝天处排列成紧凑均匀的蜂窝网格，遇到钟楼白墙、蓝顶与前景红花边界则自动贴合轮廓。'));
+   finish(r, [res.actualCount, ki, li]);
+  }
+  g(r, 'slic-k-idx').addEventListener('input', update);
+  g(r, 'slic-lam-idx').addEventListener('input', update);
+  update();
  };
 };
 })();
