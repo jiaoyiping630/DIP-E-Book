@@ -244,11 +244,45 @@ ${cf('b-ch11-3-deep-arch-fig','ch11-3-deep-arch-extraction','四类主流深度�
   <li><strong>深度语义特征与传统手工特征 / 多模态特征融合</strong>：深度特征擅长宏观语义概括，但在亚像素几何尺寸计量或特定周期微纹理量化上未必比得过确定性数学公式。因此现代精密工业与医学研究常采用<strong>双流特征融合</strong>——例如在晶圆缺陷分类与机械磨粒磨损检测中将 CNN 深度特征同空频域 Gabor/GLCM 纹理特征及第 11-1 章的几何形状矩拼接，或在肿瘤预后分析中将病理切片深度图像特征与基因组学特征跨模态融合。</li>
 </ul>
 
-<h2 data-block-id="b-ch11-3-interp-h2">3. 深度模型的可视化与可解释性</h2>
-<p data-block-id="b-ch11-3-interp-lead">与每一维物理意义透明的 GLCM 或 HOG 不同，深度网络输出的成百上千维浮点数常被视作难以直接读懂的“黑盒”。为了检验模型学到的特征空间是否合理、弄清内部神经元究竟响应何种视觉结构、并排查模型是否依赖错误的背景伪相关做决策，研究者发展出一套系统的<strong>深度模型可视化与可解释性（Visualization &amp; Interpretability）</strong>技术：</p>
+<h2 data-block-id="b-ch11-3-interp-h2">3. 深度模型的可视化与可解释性：三层递进追问路线</h2>
+<p data-block-id="b-ch11-3-interp-lead">与每一维物理意义透明的 GLCM 或 HOG 不同，深度网络输出的成百上千维浮点数常被视作难以直接读懂的“黑盒”。初学者面对文献中五花八门的可解释性方法名不必眼花缭乱——它们其实只是沿着<strong>由宏观整体到微观神经元、再到单张具体测试图</strong>的顺序，依次回答以下三个质朴的追问：</p>
 
-<h3 data-block-id="b-ch11-3-interp-sub1">（1）深度特征降维可视化</h3>
-<p data-block-id="b-ch11-3-interp-p1">面对一批图像提取出的 $512$ 维或 $2048$ 维特征向量，最直观的全局检验手段是将其投影到二维或三维空间绘制散点图，并以样本真实类别着色（如下图所示）。<strong>线性降维方法</strong>如主成分分析（PCA，寻找全局方差最大的正交投影轴）和线性判别分析（LDA，有监督最大化类间散度与类内散度之比）计算极快，但当高维特征分布在高度弯曲的非线性流形上时，线性投影容易使不同类别的样本云团相互重叠。现代深度特征分析更常采用<strong>非线性流形降维</strong>：早期有保持测地线距离的 Isomap 与保持局部线性重构关系的 LLE；当前最主流的则是 <strong>t-SNE</strong>（将高维欧氏距离转化为条件概率并用二维学生 $t$ 分布匹配局部邻域亲和度）与 <strong>UMAP</strong>（基于黎曼几何与模糊单纯复形拓扑构建图布局——相比 t-SNE，UMAP 不仅在大规模样本上计算更快，还能在聚拢同类局部簇的同时更好地保持不同语义簇之间的全局相对距离）。若降维散点图中同类样本紧密成簇、异类边界清晰，即直接印证了所提取深度特征的判别质量：</p>
+<figure data-block-id="b-ch11-3-interp-roadmap-svg" data-block-kind="object" class="reading-figure">
+<svg viewBox="0 0 756 128" style="width:100%;max-width:746px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="深度模型可视化与可解释性三层追问技术路线图">
+  <defs>
+    <marker id="itp-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M1 1L9 5L1 9Z" fill="#176d67"/>
+    </marker>
+  </defs>
+  <g font-family="Segoe UI, Microsoft YaHei, sans-serif" text-anchor="middle">
+    <rect x="14" y="16" width="224" height="96" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.6"/>
+    <text x="126" y="38" font-size="11.6" font-weight="700" fill="#176d67">追问 ① 宏观特征空间合理吗？</text>
+    <text x="126" y="58" font-size="10.0" fill="#223e37">把整批样本高维特征压到 2D 散点图</text>
+    <text x="126" y="76" font-size="10.0" fill="#223e37">看同类是否聚拢、异类是否分明</text>
+    <text x="126" y="96" font-size="9.8" font-weight="700" fill="#176d67">核心方法：PCA → t-SNE / UMAP</text>
+
+    <path d="M238,64 L262,64" fill="none" stroke="#176d67" stroke-width="1.8" marker-end="url(#itp-arr)"/>
+
+    <rect x="264" y="16" width="228" height="96" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.6"/>
+    <text x="378" y="38" font-size="11.6" font-weight="700" fill="#9c4c27">追问 ② 单个神经元偏爱什么图案？</text>
+    <text x="378" y="58" font-size="10.0" fill="#473226">冻结网络权重，从白噪声起步用梯度</text>
+    <text x="378" y="76" font-size="10.0" fill="#473226">上升反推最能激发该节点的视觉原型</text>
+    <text x="378" y="96" font-size="9.8" font-weight="700" fill="#9c4c27">核心方法：激活最大化（ActMax）</text>
+
+    <path d="M492,64 L516,64" fill="none" stroke="#176d67" stroke-width="1.8" marker-end="url(#itp-arr)"/>
+
+    <rect x="518" y="16" width="224" height="96" rx="7" fill="#eff3fb" stroke="#365c96" stroke-width="1.6"/>
+    <text x="630" y="38" font-size="11.6" font-weight="700" fill="#27477a">追问 ③ 这张图凭哪块区域下结论？</text>
+    <text x="630" y="58" font-size="10.0" fill="#1f3456">定位单张测试图上的空间判别热点</text>
+    <text x="630" y="76" font-size="10.0" fill="#1f3456">排查“看背景白雪认成狼”等捷径伪相关</text>
+    <text x="630" y="96" font-size="9.8" font-weight="700" fill="#27477a">核心方法：Grad-CAM · ViT 自注意力</text>
+  </g>
+</svg>
+<figcaption>打开深度视觉模型“黑盒”的三层追问脉络：先检验样本集特征流形分布，再合成内部神经元视觉原型，最后定位单张决策的像素归因热区</figcaption>
+</figure>
+
+<h3 data-block-id="b-ch11-3-interp-sub1">（1）特征空间降维可视化：从线性 PCA 到非线性流形 t-SNE / UMAP</h3>
+<p data-block-id="b-ch11-3-interp-p1">面对一批图像提取出的 $512$ 维或 $2048$ 维特征向量，最直观的整体检验手段是将其投影到二维平面绘制散点图，并按样本真实类别着色（如下图所示）。<strong>线性降维代表主成分分析（PCA）</strong>直接寻找全局方差最大的两条正交投影轴，计算极快，但当高维特征盘旋在弯曲的非线性流形上时，不同类别投影后极易相互重叠（图左一）。因此现代深度表征分析普遍采用<strong>保持局部邻域亲和度的非线性流形降维</strong>——最主流的是 <strong>t-SNE</strong>（用二维重尾学生 $t$ 分布拟合高维样本间的局部相似概率，擅长拉开紧致语义簇）与 <strong>UMAP</strong>（基于黎曼流形拓扑图布局，在大样本上速度更快且能更好保留不同类别簇之间的全局相对远近）：</p>
 ${cf('b-ch11-3-interp-fig','ch11-3-interp-dimred','高维深度特征经线性 PCA 与非线性流形 t-SNE、UMAP、LargeVis 降维后的二维语义簇散点对比')}
 
 <h3 data-block-id="b-ch11-3-interp-sub2">（2）调优输入图像最大化神经元激活（Activation Maximization）</h3>
@@ -264,16 +298,22 @@ ${cf('b-ch11-3-gradcam-fig','ch11-3-interp-gradcam','Grad-CAM 梯度加权类激
   <li><strong>从 CAM 到通用免改结构的 Grad-CAM</strong>：Zhou 等人（CVPR 2016）提出的早期 <strong>CAM</strong> 要求网络末端必须严格采用“最后一层卷积特征图 $A^k \to$ 全局平均池化 GAP $\to$ 单层线性分类器”的特定拓扑，直接取目标类别 $c$ 的全连接权重 $w_k^c$ 对各通道二维特征图加权求和，因而无法直接应用于含多层全连接头、图像描述（Image Captioning）或视觉问答（VQA）的一般网络。Selvaraju 等人（ICCV 2017）提出的 <strong>Grad-CAM</strong>（上图 a）用<strong>反向传播梯度</strong>巧妙替代了固定线性头权重：任取网络末端富含高层语义且仍保留空间网格的最后一层卷积特征图 $\{A^k\}_{k=1}^K$，计算目标类别得分 $y^c$（Softmax 之前）对第 $k$ 张特征图各空间位置 $(i,j)$ 的偏导数，并在宽高维度上做全局平均（共 $Z = H\times W$ 个位置），即得第 $k$ 个特征通道对判定类别 $c$ 的重要性权重 $\alpha_k^c$；再对各通道特征图加权求和并经 $\operatorname{ReLU}$ 截断：
   ${formula('b-ch11-3-gradcam-eq',H`\alpha_k^c = \frac{1}{Z}\sum_{i}\sum_{j}\frac{\partial y^c}{\partial A_{ij}^k},\qquad L_{\mathrm{Grad\text{-}CAM}}^c = \operatorname{ReLU}\!\left(\sum_{k=1}^{K} \alpha_k^c\, A^k\right)`)}
   式外包裹 $\operatorname{ReLU}$ 是因为我们只关心<strong>对提升目标类别 $c$ 得分起正向支撑作用</strong>的特征区域（负值像素多属于其他竞争类别）；当网络恰为“卷积 + GAP + 单层线性分类头”结构时，$\alpha_k^c$ 在数学上严格退化为 CAM 的分类权重 $w_k^c$，可见 CAM 正是 Grad-CAM 的特例。</li>
-  <li><strong>类别判别性与模型偏差诊断（及后续演进）</strong>：观察上图 (b) 的猫狗同框原图，输入同一张图像，当查询类别设为 <code>'Cat'</code> 时（上排 c、f），Grad-CAM 红色高热区精准锁定右下方的虎斑猫；当查询类别改为 <code>'Dog'</code> 时（下排 i、l），高热区立即切换至左上方的斗牛犬。在工程实践中，Grad-CAM 常用于揪出数据集偏差导致的“捷径作弊”——例如分类器以高置信度将图片判为“狼”，Grad-CAM 却显示热点全落在背景白雪而非动物躯干上，从而及时预警模型学到了“有雪即是狼”的伪相关。针对同一图像中存在多个同类实例或梯度饱和问题，后续工作进一步提出了二阶/三阶偏导加权的 <strong>Grad-CAM++</strong>，以及无需反向梯度、直接将归一化特征图作为掩膜送入前向传播测量目标得分增量的 <strong>Score-CAM / Eigen-CAM</strong>。</li>
+  <li><strong>类别判别性与“捷径作弊”诊断</strong>：观察上图 (b) 的猫狗同框原图，输入同一张图像，当查询类别设为 <code>'Cat'</code> 时（上排 c、f），Grad-CAM 红色高热区精准锁定右下方的虎斑猫；当查询类别改为 <code>'Dog'</code> 时（下排 i、l），高热区立即切换至左上方的斗牛犬。在工程实践中，Grad-CAM 最重要的用途正是排查数据集偏差导致的伪相关——例如分类器把照片判为“狼”，Grad-CAM 却显示热点全落在背景白雪而非动物躯干上，即可当场揪出模型学到了“有雪即是狼”的错误捷径。</li>
 </ul>
 
-<h3 data-block-id="b-ch11-3-interp-sub4">（4）其他重要的可解释性与可视化技术</h3>
+<h3 data-block-id="b-ch11-3-interp-sub4">（4）黑盒遮挡验证与视觉 Transformer 的自注意力图</h3>
 <ul data-block-id="b-ch11-3-other-interp">
-  <li><strong>输入像素显著图与积分梯度（Saliency Maps / Guided Backprop / Integrated Gradients）</strong>：直接求类别得分对原始输入像素的梯度 $|\partial y^c / \partial \mathbf{x}|$，或沿全黑基线图 $\mathbf{x}'$ 到真实输入图 $\mathbf{x}$ 的直线路径对输入梯度做路径积分（Sundararajan et al., ICML 2017 积分梯度，满足归因完备性公理）。这类方法空间分辨率精细到单像素边缘（见上一幅图 b 第 2 列 Guided Backprop），但单独使用时对不同类别的高亮轮廓几乎相同，故常与粗粒度的 Grad-CAM 逐像素相乘（第 4 列 Guided Grad-CAM），兼取细粒度边缘与类别区分性。</li>
-  <li><strong>黑盒遮挡与扰动归因（Occlusion Sensitivity / LIME / SHAP）</strong>：当无法读取模型内部特征图或梯度时，可用一块灰色滑窗依次遮挡输入图像的不同位置并记录目标类别概率的跌幅（见上一幅图 b 第 5 列 Occlusion map：遮住猫脸时 <code>'Cat'</code> 得分骤降呈深蓝热点，结果与一次反向传播的 Grad-CAM 高度吻合，但计算开销大一个数量级以上）；更一般的 LIME 与 SHAP 则通过对超像素子集做随机掩码采样来拟合局部代理线性模型或计算博弈论 Shapley 贡献值。</li>
-  <li><strong>视觉 Transformer 的自注意力图（Self-Attention Maps）</strong>：在 ViT 架构中，每一层的多头自注意力矩阵显式刻画了全局 <code>[CLS]</code> 标记与各局部图像块之间的交互权重。如下图所示，经自监督 DINO 训练的 ViT 无需任何像素级标注或框标注，其最后一层 <code>[CLS]</code> 标记的自注意力热力图便自动分离出飞鸟、长颈鹿、帆船与宠物狗的完整前景轮廓，成为理解现代视觉基础模型内部空间组织机制的重要窗口：</li>
+  <li><strong>无需内部梯度的黑盒遮挡归因（Occlusion Sensitivity）</strong>：如果面对的是无法读取内部特征与梯度的封闭 API 模型，最朴素的验证办法就是拿一块灰色滑窗依次遮挡输入图像的不同位置并记录目标类别得分的跌幅（见上一幅图 b 第 5 列 Occlusion map：滑窗挡住猫脸时 <code>'Cat'</code> 得分暴跌呈深蓝热点，结论与单次反向传播的 Grad-CAM 高度印证，只是需滑窗前向推理几十上百次）。</li>
+  <li><strong>视觉 Transformer 的自注意力图（Self-Attention Maps）</strong>：在 ViT 架构中，每一层的多头自注意力权重本身就显式记录了全局 <code>[CLS]</code> 标记正在关注哪些局部图像块。如下图所示，经自监督 DINO 训练的 ViT 无需任何人工框或掩膜标注，其末端 <code>[CLS]</code> 标记的自注意力热力图便自动勾勒出飞鸟、长颈鹿、帆船与宠物狗的完整前景轮廓：</li>
 </ul>
 ${cf('b-ch11-3-attn-fig','ch11-3-interp-attn','自监督 DINO 训练后视觉 Transformer（ViT）末端 [CLS] 自注意力图自动涌现前景物体分割轮廓（Caron et al., ICCV 2021）')}
+
+${disclosure('扩展阅读：更多降维与归因进阶方法速览（Isomap / LLE、Grad-CAM++ / Score-CAM、积分梯度与 LIME / SHAP）',H`
+<ul data-block-id="b-ch11-3-interp-ext-list">
+  <li><strong>其他经典降维分支</strong>：有监督线性降维常用<strong>线性判别分析（LDA）</strong>最大化类间散度与类内散度之比；早期流形降维还包括沿近邻图最短路保持测地线距离的 <strong>Isomap</strong> 以及保持局部近邻线性重构权重的 <strong>LLE</strong>。</li>
+  <li><strong>CAM 家族后续改进</strong>：针对同一图中存在多个同类目标或梯度饱和问题，<strong>Grad-CAM++</strong> 引入二阶与三阶偏导加权；<strong>Score-CAM</strong> 则彻底不用反向梯度，直接将各通道归一化特征图作为掩膜遮住原图送入前向传播，以目标得分增量作为通道权重。</li>
+  <li><strong>像素级梯度与博弈论黑盒归因</strong>：直接对输入像素求偏导（Saliency / Guided Backprop）或沿全黑基线到原图的直线对输入梯度做路径积分（<strong>积分梯度 Integrated Gradients</strong>，满足归因完备性公理）能精确到单像素边缘，常与 Grad-CAM 相乘（Guided Grad-CAM）兼顾细边缘与类别区分度；而通用黑盒解释工具 <strong>LIME</strong> 与 <strong>SHAP</strong> 则通过对 SLIC 超像素块做随机开关掩码采样，拟合局部线性代理模型或计算合作博弈 Shapley 贡献值。</li>
+</ul>`)}
 
 ${codeExample('b-ch11-3-deep-gradcam-code', {
   kind: 'library',

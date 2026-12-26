@@ -71,14 +71,49 @@ cp('13','0','ch13-intro','视频与运动分析导读','帧差、累积差分 AD
 `));
 
 cp('13','1','motion-detection-background','帧间差分、累积差分（ADI）与背景建模','相邻帧间差分与内部空洞 · 绝对/正/负累积差分图像（ADI） · 混合高斯（GMM）动态背景减除',reading(H`
-<p data-block-id="b-ch13-1-hook">在十字路口电子警察抓拍、园区安防监控或野生动物红外相机监测中，摄像头本身固定不动，场景背景绝大部分时间保持静止，只有驶过的汽车或走过的行人发生变化。在这种固定机位场景下，根本不需要复杂的特征提取或微分方程——最直接的加减法就能把“动了的地方”从静止背景中剥离出来。</p>
+<p data-block-id="b-ch13-1-hook">在十字路口电子警察抓拍、园区安防监控或野生动物红外相机监测中，摄像头本身固定不动，场景背景绝大部分时间保持静止，只有驶过的汽车或走过的行人发生变化。在这种固定机位场景下，根本不需要复杂的特征提取或微分方程——最直接的加减法就能把“动了的地方”从静止背景中剥离出来。围绕如何克服“内部空洞、停车隐身与树叶摇晃误报”三大工程痛点，固定机位前景检测形成了三代清晰的递进路线：</p>
+
+<figure data-block-id="b-ch13-1-roadmap-svg" data-block-kind="object" class="reading-figure">
+<svg viewBox="0 0 750 132" style="width:100%;max-width:740px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="固定机位运动前景检测三代演进路线图">
+  <defs>
+    <marker id="m13-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M1 1L9 5L1 9Z" fill="#176d67"/>
+    </marker>
+  </defs>
+  <g font-family="Segoe UI, Microsoft YaHei, sans-serif" text-anchor="middle">
+    <rect x="14" y="16" width="222" height="100" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.5"/>
+    <text x="125" y="39" font-size="11.6" font-weight="700" fill="#9c4c27">① 相邻两帧差分 |Iₖ − Iₖ₋₁|</text>
+    <text x="125" y="61" font-size="10.0" fill="#473226">极快、不怕缓变光照；</text>
+    <text x="125" y="80" font-size="9.8" fill="#7a5b4a">痛点：均匀目标内部空心，红灯停车即消失</text>
+    <text x="125" y="100" font-size="9.5" font-weight="700" fill="#9c4c27">仅捕获瞬时运动前后边界</text>
+
+    <path d="M236,66 L262,66" fill="none" stroke="#176d67" stroke-width="1.7" marker-end="url(#m13-arr)"/>
+
+    <rect x="264" y="16" width="222" height="100" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.5"/>
+    <text x="375" y="39" font-size="11.6" font-weight="700" fill="#176d67">② 累积差分 ADI（以首帧 R 为参）</text>
+    <text x="375" y="61" font-size="10.0" fill="#223e37">正 ADI 锁定首帧初位与真实面积，</text>
+    <text x="375" y="80" font-size="9.8" fill="#466960">负 ADI 延伸运动尾迹，可抠除运动物恢复背景</text>
+    <text x="375" y="100" font-size="9.5" font-weight="700" fill="#176d67">痛点：仍要求参考背景本身静止单一</text>
+
+    <path d="M486,66 L512,66" fill="none" stroke="#176d67" stroke-width="1.7" marker-end="url(#m13-arr)"/>
+
+    <rect x="514" y="16" width="222" height="100" rx="7" fill="#eff3fb" stroke="#365c96" stroke-width="1.5"/>
+    <text x="625" y="39" font-size="11.6" font-weight="700" fill="#27477a">③ 混合高斯背景建模（GMM / MOG2）</text>
+    <text x="625" y="61" font-size="10.0" fill="#1f3456">每像素独立维护 K 个高斯模态，</text>
+    <text x="625" y="80" font-size="9.8" fill="#3a5278">同时包容“摇晃树叶 + 叶隙天空”双峰背景</text>
+    <text x="625" y="100" font-size="9.5" font-weight="700" fill="#27477a">全天候室外实时实心前景分割</text>
+  </g>
+</svg>
+<figcaption>固定摄像头运动前景提取的技术演进：从相邻两帧瞬时差分，到参考帧累积差分（ADI），再到容纳多模态动态背景的混合高斯模型</figcaption>
+</figure>
 
 <h2 data-block-id="b-ch13-1-framediff-h2">1. 相邻帧间差分及其“内部空洞”现象</h2>
-<p data-block-id="b-ch13-1-framediff-p1">最简单的运动检测器是<strong>相邻两帧差分（Frame Differencing）</strong>：将当前第 $k$ 帧图像与上一帧逐像素相减并取绝对值门限 $|I(x,y,k) - I(x,y,k-1)| \gt T$。它的计算开销极低，且因为相邻两帧仅相隔几十毫秒，对昼夜云层缓慢明暗变化几乎完全免疫。但两帧差分有两个明显的固有短板：</p>
+<p data-block-id="b-ch13-1-framediff-p1">最简单的运动检测器是<strong>相邻两帧差分（Frame Differencing）</strong>：将当前第 $k$ 帧图像与上一帧逐像素相减并取绝对值门限 $|I(x,y,k) - I(x,y,k-1)| \gt T$。它的计算开销极低，且因为相邻两帧仅相隔几十毫秒，对昼夜云层缓慢明暗变化几乎完全免疫。但对照下图 (a)，两帧差分有两个明显的固有短板：</p>
 <ul data-block-id="b-ch13-1-framediff-flaws">
   <li><strong>均匀目标内部空洞与重影</strong>：假如一辆纯白色厢式货车向右移动了半个车身，前后两帧车厢重叠部分的像素都是白色，相减得 $0$！结果差分图只在车头新进入处和车尾刚离开处亮起两条边框，车身内部变成一片黑洞（所谓“双影空心框”）；</li>
   <li><strong>静止即隐身</strong>：一旦汽车遇到红灯停在斑马线前，$I_k$ 与 $I_{k-1}$ 完全一致，目标便瞬间从差分掩膜中消失。</li>
 </ul>
+${cf('b-ch13-1-adi-fig','ch13-1-frame-diff-adi','暗背景上向右匀速平移的亮矩形目标在四种差分机制下的响应对比：(a) 相邻两帧差分在前后帧重叠区相消为零，呈现典型的“首尾双影、内部空心”；(b) 正 ADI 严格锁定首帧初始占据位置，目标完全移出后非零面积恒等于目标面积；(c) 负 ADI 随目标移动持续向右拉长尾迹；(d) 绝对 ADI 为正、负 ADI 的完整并集')}
 
 <h2 data-block-id="b-ch13-1-adi-h2">2. 累积差分图像（ADI）：同时锁定初始形态与运动轨迹</h2>
 <p data-block-id="b-ch13-1-adi-p1">为了从连续多帧中完整提取运动目标的尺寸、初始位置以及运动方向与速度，课本引入了一套非常精巧的计数工具——<strong>累积差分图像（Accumulative Difference Image, ADI）</strong>。取序列第 $1$ 帧作为参考图像 $R(x,y) = I(x,y,1)$，并假设<strong>运动目标的灰度显著高于静止背景</strong>（暗背景上的亮目标；若为亮背景上的暗目标，只需将下面正、负判据对调）。随着后续第 $k = 2, 3, \dots$ 帧依次到来，令三张初始全零的计数器矩阵逐帧按以下规则累加 $1$（门限 $T \gt 0$ 用于滤除传感器随机底噪）：</p>
@@ -104,6 +139,8 @@ ${cf('b-ch13-1-gmm-fig','ch13-1-gmm-bg-sub','应对摇晃树叶等动态背景�
   <li><strong>每像素独立维护 $K$（通常 $3 \sim 5$）个高斯分布</strong> $p(I_t) = \sum_{i=1}^{K} w_{i,t}\,\mathcal{N}(I_t;\,\mu_{i,t}, \sigma_{i,t}^2)$：长期反复交替出现的“深色树叶”与“明亮叶隙天空”都会积累起较高的权重 $w_i$ 与较窄的方差 $\sigma_i^2$，按 $w_i / \sigma_i$ 排序后双双被纳入<strong>合法背景分布集合</strong>；</li>
   <li><strong>在线匹配与前景判定</strong>：新来一帧像素值 $I_t$ 时，只要它落在任一个背景高斯分量的 $2.5\,\sigma_i$ 区间内，就判定为正常背景并微调该分量的均值与方差；反之若与所有背景高斯都不匹配（例如一辆亮白色汽车首次驶过该点），则立刻判定为<strong>运动前景</strong>，同时用它替换掉权重最小的一个末位高斯分量（若这辆车随后长期违停不动，该新分量的权重 $w_i$ 逐帧增大，数分钟后也会自动融入背景）。</li>
 </ul>
+${disclosure('扩展阅读：GMM / MOG2 在线高斯参数递推公式与运动阴影分离机制',H`
+<p data-block-id="b-ch13-1-gmm-ext">在新帧观测值 $I_t$ 到来时，设指示变量 $M_{i,t} = 1$ 表示第 $i$ 个高斯分量率先在 $|I_t - \mu_{i,t-1}| \lt 2.5\sigma_{i,t-1}$ 内命中匹配（其余未命中分量 $M_{i,t} = 0$）。在全局学习率 $\alpha$ 下，各分量的权重按指数衰减在线更新：$w_{i,t} = (1 - \alpha)w_{i,t-1} + \alpha M_{i,t}$，并将所有分量按“高权重、窄方差”优先级指标 $w_i / \sigma_i$ 降序排列，取前 $B = \arg\min_b\bigl(\sum_{i=1}^b w_i \gt T_{\mathrm{bg}}\bigr)$ 个分量构成当前时刻的动态背景集。对于命中的第 $i$ 个分量，进一步以局部学习率 $\rho = \alpha\,\mathcal{N}(I_t\mid\mu_{i,t-1},\sigma_{i,t-1}^2)$ 更新其均值与方差：$\mu_{i,t} = (1-\rho)\mu_{i,t-1} + \rho I_t,\;\sigma_{i,t}^2 = (1-\rho)\sigma_{i,t-1}^2 + \rho(I_t - \mu_{i,t})^2$。此外，OpenCV 的 <code>MOG2</code>（Zivkovic, 2004）不仅能按像素数据复杂度动态增减高斯个数 $K$，还会检查前景像素在彩色空间是否满足“<strong>色度方向与背景几乎一致、唯独亮度按比例变暗</strong>（如为背景亮度的 $0.5\sim 0.9$ 倍）”，从而将随行人移动的地面灰影单独标记为 <code>127</code> 并从纯净前景（<code>255</code>）中剥离。</p>`)}
 
 ${codeExample('b-ch13-1-bg-code', {
   kind: 'library',
@@ -207,7 +244,8 @@ cp('13','2','lucas-kanade-optical-flow','光流基本方程、孔径问题与 Lu
 </ol>
 <p data-block-id="b-ch13-2-bcef">将亮度恒定代入消去两边的 $I(x,y,t)$，同除以 $\delta t$ 并记水平与垂直光流速度为 $u = \frac{\delta x}{\delta t},\; v = \frac{\delta y}{\delta t}$（离散帧间取 $\delta t = 1$ 帧，则 $(u,v)$ 直接表示<strong>每帧移动的像素位移</strong>），即得<strong>光流基本方程（Optical Flow Constraint Equation）</strong>：</p>
 ${formula('b-ch13-2-of-eq',H`I_x u + I_y v + I_t = 0 \quad\Longleftrightarrow\quad \nabla I \cdot \begin{bmatrix} u \\ v \end{bmatrix} = -I_t`)}
-<p data-block-id="b-ch13-2-aperture">式中空间偏导 $(I_x, I_y)$ 可直接用 Sobel 或中心差分算出，时间偏导 $I_t \approx I_{t+1}(x,y) - I_t(x,y)$ 直接由前后两帧同位置相减算出。但请看这个方程：<strong>在单个像素处，我们手里只有 $1$ 个线性方程，却要求 $(u, v)$ 两个未知数！</strong>在二维速度平面 $(u,v)$ 上，$I_x u + I_y v + I_t = 0$ 是一条<strong>垂直于图像梯度 $\nabla I = [I_x, I_y]^T$ 的无限长直线</strong>——这就是我们在 <a href="#keypoints">11-2.1 节</a>初识的<strong>孔径问题（Aperture Problem）</strong>：透过一个小圆孔观察一条移动的直边缘，我们<strong>永远只能唯一确定垂直于边缘走向的法向速度分量 $v_\perp = -I_t / \sqrt{I_x^2 + I_y^2}$</strong>，至于边缘有没有同时顺着自身切线方向悄悄滑移，局部窗口里根本看不出来（理发店门口斜条纹灯柱只是原地水平旋转，人眼透过局部视野却感觉条纹在源源不断向上爬升，正是孔径问题造成的经典视觉错觉）！</p>
+<p data-block-id="b-ch13-2-aperture">式中空间偏导 $(I_x, I_y)$ 可直接用 Sobel 或中心差分算出，时间偏导 $I_t \approx I_{t+1}(x,y) - I_t(x,y)$ 直接由前后两帧同位置相减算出。但请看这个方程：<strong>在单个像素处，我们手里只有 $1$ 个线性方程，却要求 $(u, v)$ 两个未知数！</strong>在二维速度平面 $(u,v)$ 上，$I_x u + I_y v + I_t = 0$ 是一条<strong>垂直于图像梯度 $\nabla I = [I_x, I_y]^T$ 的无限长直线</strong>——这就是我们在 <a href="#keypoints">11-2.1 节</a>初识的<strong>孔径问题（Aperture Problem，见下图 a）</strong>：透过一个小圆孔观察一条移动的直边缘，我们<strong>永远只能唯一确定垂直于边缘走向的法向速度分量 $v_\perp = -I_t / \sqrt{I_x^2 + I_y^2}$</strong>，至于边缘有没有同时顺着自身切线方向悄悄滑移（$\mathbf{v}_\parallel$），局部窗口里根本看不出来（理发店门口斜条纹灯柱只是原地水平旋转，人眼透过局部视野却感觉条纹在源源不断向上爬升，正是孔径问题造成的经典视觉错觉）！</p>
+${cf('b-ch13-2-ap-fig','ch13-2-aperture-velocity-space','孔径问题与 Lucas–Kanade 局部窗口消歧的几何本质：(a) 圆形局部观察孔内直边缘发生平移时，平行于边缘的切向滑移分量完全不引起孔内像素变化，单靠边缘仅能测出法向速度 v_⊥；(b) 映射到 (u, v) 二维速度空间后，单一朝向边缘像素产生的约束直线全部互相平行（秩为 1），唯有包含两种不同梯度朝向的角点窗口才能令两束直线交叉锁定唯一真实速度 (u*, v*)')}
 
 <h2 data-block-id="b-ch13-2-lk-h2">3. 第三条假设（空间一致性）与 Lucas–Kanade（L-K）局部光流</h2>
 <p data-block-id="b-ch13-2-lk-p1">单个像素方程不够，去哪里再借方程？1981 年 Bruce Lucas 与 Takeo Kanade 补充了第三条关键假设——<strong>空间一致性假设（Spatial Coherence）</strong>：同一个刚体表面上紧挨着的像素往往一起运动，因此在以考察点为中心的 $w \times w$ 局部小窗口（如 $5\times 5$ 共 $n = 25$ 个像素 $p_1, \dots, p_n$）内，可以认为<strong>所有像素共享同一个光流速度 $(u, v)$</strong>！于是 $n$ 个像素联立列出 $n$ 个约束方程，构成关于 $(u,v)$ 的超定线性方程组 $A\mathbf{v} = \mathbf{b}$：</p>
@@ -230,6 +268,8 @@ ${lab('aperture-lk-lab','局部窗口孔径问题与 (u, v) 速度空间 L-K 约
   <li><strong>逐层放大两倍 + 图像扭曲（Warping）求微残差</strong>：下到下一层分辨率时，先把上一层的估计位移乘 $2$（$\mathbf{g} \leftarrow 2\mathbf{g}$），将第二帧局部窗口预先平移回拉 $-\mathbf{g}$ 与第一帧对齐——对齐后剩下的<strong>未对齐残差位移 $\delta\mathbf{v}$ 通常不足 $1$ 像素</strong>，在此基础上再运行 L-K 精修累加 $\mathbf{g} \leftarrow \mathbf{g} + \delta\mathbf{v}$，一路递推到底层原图（$L=0$），从而同时兼顾<strong>数十像素的大运动捕捉范围</strong>与<strong>亚像素级的精细定位精度</strong>（下图 c）！</li>
 </ol>
 ${cf('b-ch13-2-pyrlk-fig','ch13-2-pyramidal-lk-real','应对大跨度位移的金字塔分层 L-K 光流原理与真实连续帧实测：(a) 由顶层低分辨率小位移初估逐层放大扭曲精化的由粗到细机制；(b) 大帧距下直接运行单层 L-K 因违背泰勒近似而失锁；(c) 4 层金字塔 L-K 稳健恢复全部角点的大位移运动矢量')}
+${disclosure('扩展阅读：金字塔 L-K 内部的亚像素双线性插值扭曲与高斯—牛顿迭代步',H`
+<p data-block-id="b-ch13-2-lk-ext">在金字塔第 $\ell$ 层已知粗略累积位移 $\mathbf{g} = (g_x, g_y)^T$（通常为非整数浮点坐标）时，算法需要通过<strong>双线性插值</strong>从第二帧图像中采样扭曲对齐后的像素灰度 $\tilde{I}_2(\mathbf{x}) = I_2(\mathbf{x} + \mathbf{g})$，计算当前残差时间差 $\delta I_t(\mathbf{x}) = \tilde{I}_2(\mathbf{x}) - I_1(\mathbf{x})$。为了进一步压榨亚像素定位精度，OpenCV 的 <code>calcOpticalFlowPyrLK</code> 不会在每一层只算一次 $(A^TA)^{-1}A^T\mathbf{b}$ 就收工，而是将第一帧窗口固定的结构张量 $M = \sum w(\mathbf{x})\nabla I_1(\mathbf{x})\nabla I_1(\mathbf{x})^T$ 预计算好，在<strong>同一金字塔层内连续执行 $5 \sim 10$ 步高斯—牛顿微调迭代</strong>：每步由 $\delta\mathbf{v} = -M^{-1}\sum w(\mathbf{x})\nabla I_1(\mathbf{x})\bigl[I_2(\mathbf{x}+\mathbf{g}) - I_1(\mathbf{x})\bigr]$ 更新 $\mathbf{g} \leftarrow \mathbf{g} + \delta\mathbf{v}$，直至 $\|\delta\mathbf{v}\| \lt 0.01\text{ px}$ 收敛后再放大两倍传入下一层精细分辨率。</p>`)}
 
 ${codeExample('b-ch13-2-lk-code', {
   kind: 'library',
@@ -309,7 +349,53 @@ ${quiz('lk-optical-flow-quiz',H`关于 Lucas–Kanade（L-K）局部光流算法
 `));
 
 cp('13','3','dense-deep-optical-flow','稠密光流与深度学习光流估计 *','Horn–Schunck 全局变分扩散与 TV-L₁ 保边 · Farnebäck 多项式稠密光流与 HSV 色盘 · FlowNet / PWC-Net / RAFT',reading(H`
-<p data-block-id="b-ch13-3-hook">上一节的 L-K 算法通常只在几十、几百个角点上计算<strong>稀疏光流（Sparse Optical Flow）</strong>，速度快、精度高；但在视频慢动作插帧、精细动作分割、流体/气象云图测速等任务中，我们必须为画面上的<strong>每一个像素（哪怕是毫无纹理的纯色门板与白墙内部）</strong>都赋予一个二维运动向量 $(u, v)$，这就是<strong>稠密光流（Dense Optical Flow）</strong>。</p>
+<p data-block-id="b-ch13-3-hook">上一节的 L-K 算法通常只在几十、几百个角点上计算<strong>稀疏光流（Sparse Optical Flow）</strong>，速度快、精度高；但在视频慢动作插帧、精细动作分割、流体/气象云图测速等任务中，我们必须为画面上的<strong>每一个像素（哪怕是毫无纹理的纯色门板与白墙内部）</strong>都赋予一个二维运动向量 $(u, v)$，这就是<strong>稠密光流（Dense Optical Flow）</strong>。围绕“无纹理平坦区如何填洞、运动边界如何防糊、快速小目标如何免漏检”三大核心矛盾，稠密光流经历了四代清晰的技术路线跃迁：</p>
+
+<figure data-block-id="b-ch13-3-roadmap-svg" data-block-kind="object" class="reading-figure">
+<svg viewBox="0 0 760 144" style="width:100%;max-width:750px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="稠密光流从传统变分到现代深度学习的四代技术演进路线图">
+  <defs>
+    <marker id="df-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M1 1L9 5L1 9Z" fill="#176d67"/>
+    </marker>
+  </defs>
+  <g font-family="Segoe UI, Microsoft YaHei, sans-serif" text-anchor="middle">
+    <rect x="12" y="16" width="172" height="112" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.5"/>
+    <text x="98" y="38" font-size="11.2" font-weight="700" fill="#176d67">① H-S 全局二次变分光流</text>
+    <text x="98" y="57" font-size="9.7" fill="#223e37">加 L₂ 平滑正则 ‖∇u‖²+‖∇v‖²</text>
+    <text x="98" y="74" font-size="9.6" fill="#466960">邻域均值迭代向纯色内部填洞；</text>
+    <text x="98" y="92" font-size="9.4" fill="#9c4c27">痛点：平方惩罚使物体边界模糊</text>
+    <text x="98" y="112" font-size="9.4" font-weight="700" fill="#176d67">Horn &amp; Schunck (1981)</text>
+
+    <path d="M184,72 L202,72" fill="none" stroke="#176d67" stroke-width="1.7" marker-end="url(#df-arr)"/>
+
+    <rect x="204" y="16" width="172" height="112" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.5"/>
+    <text x="290" y="38" font-size="11.2" font-weight="700" fill="#9c4c27">② TV-L₁ 保边与多项式展开</text>
+    <text x="290" y="57" font-size="9.7" fill="#473226">改用全变分 L₁ 允许边界阶跃；</text>
+    <text x="290" y="74" font-size="9.6" fill="#6f5344">Farnebäck 用局部二次曲面位移</text>
+    <text x="290" y="92" font-size="9.4" fill="#7a5b4a">实现快速经典多尺度稠密追踪</text>
+    <text x="290" y="112" font-size="9.4" font-weight="700" fill="#9c4c27">Farnebäck (2003) · TV-L₁ (2007)</text>
+
+    <path d="M376,72 L394,72" fill="none" stroke="#176d67" stroke-width="1.7" marker-end="url(#df-arr)"/>
+
+    <rect x="396" y="16" width="172" height="112" rx="7" fill="#eff3fb" stroke="#365c96" stroke-width="1.5"/>
+    <text x="482" y="38" font-size="11.2" font-weight="700" fill="#27477a">③ 金字塔代价体深度光流</text>
+    <text x="482" y="57" font-size="9.7" fill="#1f3456">FlyingChairs 合成真值端到端训练；</text>
+    <text x="482" y="74" font-size="9.6" fill="#3a5278">将特征金字塔 + 扭曲 + 代价体</text>
+    <text x="482" y="92" font-size="9.4" fill="#9c4c27">痛点：粗金字塔易漏极小快目标</text>
+    <text x="482" y="112" font-size="9.4" font-weight="700" fill="#27477a">FlowNet (2015) → PWC-Net (2018)</text>
+
+    <path d="M568,72 L586,72" fill="none" stroke="#176d67" stroke-width="1.7" marker-end="url(#df-arr)"/>
+
+    <rect x="588" y="16" width="160" height="112" rx="7" fill="#f3effa" stroke="#6b52ae" stroke-width="1.5"/>
+    <text x="668" y="38" font-size="11.2" font-weight="700" fill="#523a96">④ 全对相关性循环微调</text>
+    <text x="668" y="57" font-size="9.7" fill="#322653">单一高分辨率构建 4D 全像素</text>
+    <text x="668" y="74" font-size="9.6" fill="#56477e">相关性查找表，由轻量 GRU</text>
+    <text x="668" y="92" font-size="9.4" fill="#56477e">循环迭代 10+ 步收敛锐利光流</text>
+    <text x="668" y="112" font-size="9.4" font-weight="700" fill="#523a96">RAFT (ECCV 2020)</text>
+  </g>
+</svg>
+<figcaption>稠密光流四代技术路线：从全局平滑扩散填洞、保边变分与多项式展开，走向融合传统金字塔扭曲机理的 PWC-Net 与全对相关性迭代基石 RAFT</figcaption>
+</figure>
 
 <h2 data-block-id="b-ch13-3-hs-h2">1. 全局变分路线：Horn–Schunck 邻域平均扩散与 TV-$L_1$ 保边改进</h2>
 <p data-block-id="b-ch13-3-hs-p1">问题来了：纯色墙面或纯色车门内部 $I_x = I_y = I_t = 0$，局部窗口里一点梯度信息都没有，计算机怎么可能知道里面也在跟着边缘一起平移？与 Lucas–Kanade 同在 1981 年发表的另一篇奠基之作——<strong>Horn–Schunck（H-S）全局光流算法</strong>用变分正则化给出了答案：<strong>既然相邻像素大多属于同一个刚体，全图的速度场 $(u(x,y), v(x,y))$ 在空间上应当尽可能平滑变化！</strong>于是 H-S 定义了同时惩罚“光流方程违背程度（数据项）”与“速度场空间梯度平方（平滑正则项，$\alpha \gt 0$ 为平滑权重）”的全局能量泛函：</p>
@@ -325,12 +411,18 @@ ${formula('b-ch13-3-hs-update',H`u^{(k+1)} = \bar{u}^{(k)} - \frac{I_x\bigl(I_x 
 ${lab('horn-schunck-diffusion-lab','Horn–Schunck 全局光流边缘向内扩散迭代与 HSV 色轮编码实验','调节迭代轮数 k（或点击自动播放扩散）与平滑系数 α，观察平移目标的速度矢量场如何从第 1 步仅存在于边缘一圈圈扩散填满纯色内部，并在右侧学习用 HSV 色相（方向）与饱和度（速率）判读稠密光流场。')}
 
 <h2 data-block-id="b-ch13-3-farneback-h2">2. Farnebäck 多项式展开稠密光流与 HSV 色盘规范</h2>
-<p data-block-id="b-ch13-3-farneback-p1">除了全局变分迭代，工程界（如 OpenCV <code>cv2.calcOpticalFlowFarneback</code>）使用最广泛的快速经典稠密光流是 Gunnar Farnebäck（2003）提出的<strong>二次多项式展开法</strong>：在每个像素邻域内用二次曲面 $f_1(\mathbf{x}) = \mathbf{x}^T A_1 \mathbf{x} + \mathbf{b}_1^T \mathbf{x} + c_1$ 拟合局部灰度起伏。若该局部曲面在下一帧整体平移了 $\mathbf{d} = (u, v)^T$，展开 $f_2(\mathbf{x}) = f_1(\mathbf{x} - \mathbf{d}) = \mathbf{x}^T A_1 \mathbf{x} + (\mathbf{b}_1 - 2A_1\mathbf{d})^T\mathbf{x} + \tilde{c}$ 并比对一次项系数 $\mathbf{b}_2 = \mathbf{b}_1 - 2A_1\mathbf{d}$，只要曲面不是完全平坦（$A_1$ 非奇异），即可由 $-2A_1\mathbf{d} = \mathbf{b}_2 - \mathbf{b}_1$ 解析反解出位移！（实际实现同样在局部窗口做加权最小二乘并嵌套多尺度图像金字塔。）</p>
-<p data-block-id="b-ch13-3-hsv-wheel"><strong>怎样在一张图上清晰画出几十万个像素的二维矢量 $(u,v)$？</strong>画满屏小箭头会糊成一团黑影，因此学术界统一采用结合 <a href="#hsv">第 6.2 节 HSV 色彩空间</a>的<strong>光流色盘编码（下图 a）</strong>：计算每个像素的运动方向角 $\theta = \operatorname{atan2}(v, u)$ 映射为<strong>色相（Hue）</strong>（如向右为红/橙、向左为青、向上为紫/蓝、向下为黄绿），将运动速率幅值 $\sqrt{u^2+v^2}$ 归一化映射为<strong>饱和度（Saturation）</strong>（令明度 $V=1$，于是<strong>静止背景饱和度为 $0$ 呈现干净纯白</strong>，运动越快色彩越浓郁鲜艳；也有部分文献令明度编码速率、静止处呈纯黑）。</p>
-${cf('b-ch13-3-dense-fig','ch13-3-dense-deep-flow','稠密光流可视化规范、真实帧实测与深度学习光流演进：(a) 标准 HSV 方向—速率编码色盘（中心纯白为静止，外圈不同色相对应不同运动方向）；(b) 真实连续帧稀疏与稠密光流场对比；(c) 从 FlowNet 到 PWC-Net（融合金字塔 + 扭曲 + 代价体）再到 RAFT 的三代深度光流架构演进')}
+<p data-block-id="b-ch13-3-farneback-p1">除了全局变分迭代，工程界（如 OpenCV <code>cv2.calcOpticalFlowFarneback</code>）使用最广泛的快速经典稠密光流是 Gunnar Farnebäck（2003）提出的<strong>二次多项式展开法</strong>：不再只看一阶线性平面梯度，而是在每个像素小邻域内拟合一张<strong>平滑弯曲的二次灰度曲面（抛物面）</strong>——当这块起伏曲面在下一帧整体平移了 $(u,v)$ 后，曲面抛物线顶点的偏移量直接体现在一次线性系数的变化中，结合多尺度金字塔即可快速反解出全图逐像素稠密位移。</p>
+${disclosure('扩展阅读：Horn–Schunck 欧拉—拉格朗日变分方程推导与 Farnebäck 二次多项式代数细节',H`
+<ul data-block-id="b-ch13-3-math-ext">
+  <li><strong>Horn–Schunck 变分极值条件</strong>：记能量泛函被积拉格朗日密度为 $\mathcal{L}(u,v,u_x,u_y,v_x,v_y) = (I_x u + I_y v + I_t)^2 + \alpha^2(u_x^2 + u_y^2 + v_x^2 + v_y^2)$。由二维变分法欧拉—拉格朗日方程 $\frac{\partial\mathcal{L}}{\partial u} - \frac{\partial}{\partial x}\frac{\partial\mathcal{L}}{\partial u_x} - \frac{\partial}{\partial y}\frac{\partial\mathcal{L}}{\partial u_y} = 0$，立即导出耦合椭圆型偏微分方程组：$I_x(I_x u + I_y v + I_t) - \alpha^2\nabla^2 u = 0$ 与 $I_y(I_x u + I_y v + I_t) - \alpha^2\nabla^2 v = 0$。在离散网格上取局部邻域平均近似拉普拉斯算子 $\nabla^2 u \approx \bar{u} - u$，联立消元（或应用谢尔曼—莫里森求逆恒等式）即得正文中的雅可比迭代式。</li>
+  <li><strong>Farnebäck 二次曲面平移系数匹配</strong>：在第一帧像素邻域拟合二次型 $f_1(\mathbf{x}) = \mathbf{x}^T A_1 \mathbf{x} + \mathbf{b}_1^T \mathbf{x} + c_1$（其中 $A_1$ 为 $2\times 2$ 对称海森近似阵）。设刚体平移 $\mathbf{d} = (u,v)^T$ 后第二帧局部曲面为 $f_2(\mathbf{x}) = f_1(\mathbf{x} - \mathbf{d}) = \mathbf{x}^T A_1 \mathbf{x} + (\mathbf{b}_1 - 2A_1\mathbf{d})^T\mathbf{x} + (\mathbf{d}^T A_1\mathbf{d} - \mathbf{b}_1^T\mathbf{d} + c_1)$。令其与第二帧实测二次展开系数 $\mathbf{b}_2$ 对齐，即有 $2A_1\mathbf{d} = -(\mathbf{b}_2 - \mathbf{b}_1)$；实际实现取前后两帧对称平均矩阵 $A = \frac{1}{2}(A_1 + A_2)$ 并在局部窗口内加权最小二乘求解 $(\sum w_i A_i^T A_i)\mathbf{d} = \sum w_i A_i^T \Delta\mathbf{b}_i$。</li>
+</ul>`)}
+<p data-block-id="b-ch13-3-hsv-wheel"><strong>怎样在一张图上清晰画出几十万个像素的二维矢量 $(u,v)$？</strong>画满屏小箭头会糊成一团黑影，因此学术界统一采用结合 <a href="#hsv">第 6.2 节 HSV 色彩空间</a>的<strong>光流色盘编码（下图 a）</strong>：计算每个像素的运动方向角 $\theta = \operatorname{atan2}(v, u)$ 映射为<strong>色相（Hue）</strong>（如向右为红/橙、向左为青、向上为紫/蓝、向下为黄绿），将运动速率幅值 $\sqrt{u^2+v^2}$ 归一化映射为<strong>饱和度（Saturation）</strong>（令明度 $V=1$，于是<strong>静止背景饱和度为 $0$ 呈现干净纯白</strong>，运动越快色彩越浓郁鲜艳；也有部分文献令明度编码速率、静止处呈纯黑，如下图 b 右下角）。</p>
+${cf('b-ch13-3-dense-fig','ch13-3-dense-deep-flow','稠密光流 HSV 可视化规范与真实视频连续帧实测对比：(a) 标准 HSV 方向—速率编码色盘（中心纯白表示静止，外圈不同色相对应不同运动方向，越鲜艳代表运动速率越快）；(b) 真实连续帧上的金字塔 L-K 稀疏角点光流箭头（左下）与 Farnebäck 稠密光流场（右下）实测对比')}
 
 <h2 data-block-id="b-ch13-3-deep-h2">3. 深度学习光流演进（FlowNet → PWC-Net → RAFT）与工程应用</h2>
-<p data-block-id="b-ch13-3-deep-p1">从机器学习视角看，稠密光流就是输入拼在一起的前后两帧 RGB 图像（$H \times W \times 6$）、输出逐像素双通道位移场（$H \times W \times 2$）的<strong>端到端像素级回归任务</strong>。沿着上图 (c) 的脉络，深度学习光流的发展史非常值得品味：</p>
+<p data-block-id="b-ch13-3-deep-p1">从机器学习视角看，稠密光流就是输入拼在一起的前后两帧 RGB 图像（$H \times W \times 6$）、输出逐像素双通道位移场（$H \times W \times 2$）的<strong>端到端像素级回归任务</strong>。对照下方三代代表性原论文架构图，深度学习光流十年间的演进逻辑堪称“传统几何机理与深度表征深度融合”的教科书范本：</p>
+${cf('b-ch13-3-deep-arch-fig','ch13-3-deep-optical-flow-arch','深度学习光流三代里程碑原论文架构演进：(a) FlowNet（Dosovitskiy et al., ICCV 2015）开创双帧端到端卷积回归与局部特征块显式相关性层 FlowNetCorr；(b) PWC-Net（Sun et al., CVPR 2018）将传统由粗到细金字塔（左）改造为可学习特征金字塔 + 无参数扭曲层（Warping）+ 局部相关性代价体层（右）；(c) RAFT（Teed & Deng, ECCV 2020）在单一高分辨率特征上构建多尺度 4D 全像素对相关性体积，并由轻量循环单元 GRU 迭代查表 10 余步逼近亚像素锐利光流')}
 <ol data-block-id="b-ch13-3-deep-steps">
   <li><strong>真值从哪来？合成数据集破局（FlyingChairs 与 Sintel）</strong>：分类和分割可以雇人手动画框标注，但没有任何人眼能看着两帧照片标出几十万个像素精确到 $0.1$ 像素的真实位移！2015 年 Dosovitskiy 等人提出首个端到端光流网络 <strong>FlowNet</strong> 时，创造性地用计算机图形学渲染了数万对在随机背景上飞舞的三维椅子图像（<strong>FlyingChairs 数据集</strong>）及开源三维动画电影《Sintel》——因为渲染器精确知道每个三维顶点每一帧的运动与投影，天然拥有 $100\%$ 零误差的稠密光流真值！惊人的是，仅在这些“飞舞的卡通椅子”上学会匹配特征相关性的深度网络，直接迁移到真实街景视频上便展现出了强大的泛化能力。</li>
   <li><strong>传统经典机理在神经网络中重生（PWC-Net, 2018）</strong>：第一代 FlowNet 硬靠庞大的全卷积网络暴力回归大位移，参数繁重且小物体边缘粗糙。孙德庆等人提出的 <strong>PWC-Net</strong> 直接将传统光流历经四十年检验的三件法宝——<strong>特征金字塔（Pyramid）、由粗到细特征图反向扭曲（Warping）以及局部邻域特征点积相关性代价体（Cost Volume）</strong>——做成了无参数的轻量可微层嵌入神经网络，使网络无需死记硬背大位移变换，参数量骤减 $17$ 倍的同时精度大幅反超！</li>
@@ -427,16 +519,19 @@ cp('13','4','meanshift-tracking','外观驱动的视频目标跟踪：MeanShift 
 
 <ol data-block-id="b-ch11-4-ms-ol">
   <li><strong>建立目标框颜色特征模板</strong>：在初始第 $t$ 帧框选目标窗口（上图 a 青框），转到对阴影明暗波动不敏感的 <strong>HSV 颜色空间</strong>，统计目标框在色调（Hue，或 Hue–Saturation 二维）上的归一化直方图 $\{q_u\}_{u=1..B}$（工程中常除以周围背景同颜色频率比值，以抑制大面积背景色干扰）。</li>
-  <li><strong>下一帧直方图反向投影（Histogram Backprojection）——生成相似度密度地图</strong>：进入第 $t+1$ 帧，对画面每个像素坐标 $\mathbf{x}_i = (x_i, y_i)$，查出它当前颜色落在第几个直方图柱 $u(\mathbf{x}_i)$，直接将该像素赋值为目标模板中这一柱的似然权重 $w_i = q_{u(\mathbf{x}_i)}$（或 Bhattacharyya 系数泰勒展开导出的比值权重 $\sqrt{q_u / p_u}$）。这张亮斑汇聚在目标新位置上的权重图即为<strong>反向投影图</strong>（上图 b 热力图）。</li>
+  <li><strong>下一帧直方图反向投影（Histogram Backprojection）——生成相似度密度地图</strong>：进入第 $t+1$ 帧，对画面每个像素坐标 $\mathbf{x}_i = (x_i, y_i)$，查出它当前颜色落在第几个直方图柱 $u(\mathbf{x}_i)$，直接将该像素赋值为目标模板中这一柱的似然权重 $w_i = q_{u(\mathbf{x}_i)}$。这张亮斑汇聚在目标新位置上的权重图即为<strong>反向投影图</strong>（上图 b 热力图）。</li>
   <li><strong>从上一帧旧框中心出发迭代加权质心直至收敛</strong>：只要帧率正常，第 $t$ 帧的旧窗口 $N(\mathbf{x})$ 仍能盖住第 $t+1$ 帧目标亮斑的一侧山坡。直接以反向投影权重 $w_i$ 计算窗口内亮斑的<strong>加权质心 $\mathbf{m}(\mathbf{x})$</strong> 与均值漂移向量 $\Delta\mathbf{x}$：
   ${formula('b-ch11-4-meanshift-eq',H`\mathbf{m}(\mathbf{x}) = \frac{\sum_{\mathbf{x}_i \in N(\mathbf{x})} K(\mathbf{x}_i - \mathbf{x})\,w_i\,\mathbf{x}_i}{\sum_{\mathbf{x}_i \in N(\mathbf{x})} K(\mathbf{x}_i - \mathbf{x})\,w_i},\qquad \Delta\mathbf{x} = \mathbf{m}(\mathbf{x}) - \mathbf{x}`)}
   令搜索框中心跳向加权质心 $\mathbf{x} \leftarrow \mathbf{m}(\mathbf{x})$，通常仅需迭代 $4 \sim 8$ 步满足 $\|\Delta\mathbf{x}\| \lt \varepsilon$ 即可稳稳爬上目标新中心（上图 c 橙框），完全免除了全图穷举滑窗！</li>
 </ol>
+${disclosure('扩展阅读：为什么用比值权重做反向投影？巴氏（Bhattacharyya）相似度最大化推导',H`
+<p data-block-id="b-ch13-4-bhatt-ext">在经典核目标跟踪论文（Comaniciu et al., TPAMI 2003）中，若候选框中心 $\mathbf{x}$ 处的实时颜色直方图为 $\{p_u(\mathbf{x})\}_{u=1..B}$、目标模板直方图为 $\{q_u\}_{u=1..B}$，衡量两个离散概率分布相似程度的标准指标是<strong>巴氏系数（Bhattacharyya Coefficient）</strong> $\rho(\mathbf{x}) = \sum_{u=1}^{B}\sqrt{p_u(\mathbf{x})\,q_u} \in [0, 1]$。将 $\rho(\mathbf{x})$ 在上一帧旧中心 $\mathbf{x}_0$ 附近做一阶泰勒展开：$\rho(\mathbf{x}) \approx \frac{1}{2}\sum_u \sqrt{p_u(\mathbf{x}_0)q_u} + \frac{1}{2}\sum_u p_u(\mathbf{x})\sqrt{\frac{q_u}{p_u(\mathbf{x}_0)}}$。把候选核直方图定义代入第二项，最大化巴氏相似度恰好等价于在一张<strong>像素反向投影权重为 $w_i = \sqrt{q_{u(\mathbf{x}_i)} / p_{u(\mathbf{x}_0)}(\mathbf{x}_i)}$</strong> 的似然图上执行标准 MeanShift 核密度爬山！这一比值权重天然具备“突出目标独有颜色、自动压低候选窗内大面积常见背景色权重”的优良抗干扰性质（而当采用 Epanechnikov 抛物线核 $k(r)=1-r^2$ 时，其影子核导数 $g(r)=-k'(r)=1$ 恰为均匀常数，使质心公式进一步退化为最简洁的框内算术加权质心）。</p>`)}
 <p data-block-id="b-ch13-4-lab-lead">在下方实验中拖动蓝色初始搜索框摆放在下一帧反向投影图的不同起点位置，逐次点击“下一步迭代”观察窗口如何向内部亮斑加权质心爬山收敛（同时试试把初始框拖到与目标完全不重叠的远处会发生什么）：</p>
 ${lab('meanshift-track-lab','直方图反向投影似然图上的 MeanShift 加权质心爬山实验','在画布上点击或拖动摆放上一帧遗留的蓝色初始搜索框，点击“下一步迭代”或“一键收敛”，观察框内加权质心 ● 的牵引轨迹以及初始框与目标失去重叠时的跟丢边界。')}
 
 <h2 data-block-id="b-ch13-4-camshift-h2">2. 尺度与旋转自适应升级：CamShift（结合图像二阶矩）</h2>
-<p data-block-id="b-ch11-4-camshift-note">基础 MeanShift 的搜索框宽高始终固定不变——假如追踪的目标正由远及近迎面走来，画面中的目标面积扩大了四五倍，固定小框很快只够框住目标中间一小块；反之目标远去时，大框又会吃进过多背景杂色导致漂移。1998 年 Gary Bradski 提出 <strong>CamShift（Continuously Adaptive MeanShift，连续自适应均值漂移）</strong>，巧妙调用了我们在 <a href="#region-features">第 11-1.3 节</a>学过的<strong>灰度图像矩</strong>来实时伸缩并旋转跟踪框：</p>
+<p data-block-id="b-ch11-4-camshift-note">基础 MeanShift 的搜索框宽高始终固定不变——假如追踪的目标正由远及近迎面走来，画面中的目标面积扩大了三四倍并发生了倾斜（下图 a），固定小框很快只够框住目标中间一小块；反之目标远去时，大框又会吃进过多背景杂色导致漂移。1998 年 Gary Bradski 提出 <strong>CamShift（Continuously Adaptive MeanShift，连续自适应均值漂移）</strong>，巧妙调用了我们在 <a href="#region-features">第 11-1.3 节</a>学过的<strong>灰度图像矩</strong>来实时伸缩并旋转跟踪框（下图 b）：</p>
+${cf('b-ch13-4-camshift-fig','ch13-4-camshift-moments','固定搜索框 MeanShift 与尺度旋转自适应 CamShift 机理对比：(a) 当目标迎面走近放大并发生倾斜时，固定尺寸的 MeanShift 窗口仅能框住目标局部中心；(b) CamShift 在收敛窗口内计算反向投影亮斑的零阶矩 M₀₀ 与二阶中心矩 (μ₂₀, μ₀₂, μ₁₁)，实时解析拟合等效旋转椭圆并自动更新下一帧搜索窗的大小与主轴倾角')}
 <ol data-block-id="b-ch13-4-camshift-steps">
   <li>在当前帧先运行常规 MeanShift 直至搜索框中心收敛到 $(x_c, y_c)$；</li>
   <li>对收敛窗口内的反向投影似然权重 $w(x,y)$ 计算<strong>零阶矩 $M_{00} = \sum w(x,y)$</strong>（反映目标亮斑总能量/面积）以及<strong>二阶中心矩</strong> $\mu_{20} = \sum (x-x_c)^2 w,\; \mu_{02} = \sum (y-y_c)^2 w,\; \mu_{11} = \sum (x-x_c)(y-y_c)w$；</li>
@@ -567,18 +662,28 @@ ${quiz('meanshift-principle-quiz',H`在基于颜色直方图反向投影的 Mean
 cp('13','5','motion-filtering-tracking','运动状态滤波与多目标跟踪：卡尔曼滤波、DeepSORT 与粒子滤波 *','线性高斯状态预测与方差融合 · 遮挡惯性滑行 · SORT / DeepSORT 多目标跟踪闭环 · 非线性多峰粒子滤波',reading(H`
 <p data-block-id="b-ch11-4-3-hook">无论是基于帧差/检测器逐帧找中心，还是用 MeanShift 在局部窗口爬山，它们都只盯着“当前这一帧看到了什么”，完全没有利用物体运动的<strong>物理惯性（速度与方向）</strong>。试想：画面里一辆汽车匀速向右行驶，途中被路边的广告牌或迎面错车的卡车完全挡住了 $4$ 帧——人眼绝不会跟丢，因为我们脑海里会自动推算“按刚才的车速，过 $4$ 帧它应该从广告牌右边露头了”！把<strong>“物理运动规律的先验预测”</strong>与<strong>“带有噪声甚至偶尔缺失的视觉观测”</strong>在概率框架下动态融合起来，正是本节两座里程碑算法——<strong>卡尔曼滤波（Kalman Filter）</strong>与<strong>粒子滤波（Particle Filter）</strong>的拿手好戏。</p>
 
-<h2 data-block-id="b-ch11-4-kf-h2">1. 卡尔曼滤波（Kalman Filter）：按不确定度方差最优折中的“预测—更新”闭环</h2>
-<p data-block-id="b-ch11-4-kf-p1">1960 年鲁道夫·卡尔曼（Rudolf Kálmán）提出的<strong>卡尔曼滤波</strong>曾护送阿波罗飞船精准登月，如今更是每一套自动驾驶与多目标跟踪系统的标配。脱掉矩阵外壳，它的核心思想朴实得一句话就能讲透：<strong>给运动目标建立一个同时包含“位置 + 速度”的状态向量 $\mathbf{x}_t = [x_t,\, y_t,\, v_x,\, v_y]^T$（连同衡量当前有多没把握的协方差矩阵 $P_t$），在每一帧重复跳一支“先按惯性猜一步、再拿观测拉一把”的双人舞</strong>：</p>
-<ol data-block-id="b-ch11-4-kf-steps">
-  <li><strong>预测步（Predict，只靠物理惯性往前推）</strong>：根据上一帧的状态估计 $\mathbf{x}_{t-1}$，按匀速（或匀加速）运动矩阵 $F$ 推算这一帧目标<em>应该</em>出现在哪里；因为运动过程本身可能有突发加减速扰动（过程噪声协方差 $Q$），预测完后不确定度椭圆 $P_{t|t-1}$ 会稍微变大一圈：
-  ${formula('b-ch11-4-kf-pred',H`\hat{\mathbf{x}}_{t|t-1} = F\,\mathbf{x}_{t-1},\qquad P_{t|t-1} = F\,P_{t-1}\,F^T + Q`)}
-  <strong>遇到完全遮挡怎么办？</strong>如果第 $t$ 帧目标恰好钻进了遮挡物背后、检测器没找到观测值 $\mathbf{z}_t$，算法只需<strong>跳过后面的更新步，直接把惯性预测 $\hat{\mathbf{x}}_{t|t-1}$ 当作当前帧位置</strong>继续往前滑行，等目标从遮挡物另一侧露头时立刻无缝重新接上！</li>
-  <li><strong>更新步（Update，按方差权重融合视觉检测 $\mathbf{z}_t$）</strong>：当检测器测出当前帧目标坐标 $\mathbf{z}_t$（带观测噪声协方差 $R$，观测矩阵 $H$ 从四维状态里取出二维位置 $H\mathbf{x} = [x, y]^T$）时，算出核心桥梁——<strong>卡尔曼增益（Kalman Gain）$K_t$</strong>，对预测值做加权纠偏并收紧不确定度椭圆：
-  ${formula('b-ch11-4-kf-upd',H`K_t = P_{t|t-1}H^T\bigl(H P_{t|t-1} H^T + R\bigr)^{-1},\qquad \mathbf{x}_t = \hat{\mathbf{x}}_{t|t-1} + K_t\bigl(\mathbf{z}_t - H\hat{\mathbf{x}}_{t|t-1}\bigr),\qquad P_t = (I - K_t H)P_{t|t-1}`)}</li>
-</ol>
-<p data-block-id="b-ch11-4-kf-1d">退回一维标量位置（$H=1$，设惯性预测方差为 $\sigma_{\mathrm{pred}}^2$、检测器测量方差为 $\sigma_{\mathrm{obs}}^2$），卡尔曼增益瞬间化简成一目了然的<strong>方差反比权重</strong>：</p>
-${formula('b-ch11-4-kf-scalar',H`K_t = \frac{\sigma_{\mathrm{pred}}^2}{\sigma_{\mathrm{pred}}^2 + \sigma_{\mathrm{obs}}^2} \in (0, 1),\qquad x_t = (1 - K_t)\,\hat{x}_{\mathrm{pred}} + K_t\,z_t`)}
-<p data-block-id="b-ch11-4-kf-deepsort">看清这个分式就彻底懂了卡尔曼滤波的灵魂：① 若检测器抖动很大（$\sigma_{\mathrm{obs}}^2 \gg \sigma_{\mathrm{pred}}^2$），则 $K_t \to 0$，滤波器<strong>更相信物理惯性预测</strong>，自动滤除观测毛刺；② 若目标刚从遮挡区出来、预测积攒的不确定度很大（$\sigma_{\mathrm{pred}}^2 \gg \sigma_{\mathrm{obs}}^2$），则 $K_t \to 1$，滤波器<strong>迅速采信新测到的视觉位置</strong>！且融合后的新方差 $\sigma_t^2 = \frac{\sigma_{\mathrm{pred}}^2 \sigma_{\mathrm{obs}}^2}{\sigma_{\mathrm{pred}}^2 + \sigma_{\mathrm{obs}}^2}$ 严格小于单独预测或单独观测中的任何一个。在下方实验中调节检测器观测噪声与过程不确定度，亲自验证卡尔曼增益的动态折中以及无观测遮挡区的速度惯性穿障能力：</p>
+<h2 data-block-id="b-ch11-4-kf-h2">1. 卡尔曼滤波（Kalman Filter）：从一维高斯融合看懂“预测—更新”闭环</h2>
+<p data-block-id="b-ch11-4-kf-p1">1960 年鲁道夫·卡尔曼（Rudolf Kálmán）提出的<strong>卡尔曼滤波</strong>曾护送阿波罗飞船精准登月，如今更是每一套自动驾驶与多目标跟踪系统的标配。先不要被多维矩阵符号吓住——我们先退回到最简单的<strong>一维笔直走廊小车定位</strong>，只用一个小学生都懂的加权平均公式，就能把卡尔曼滤波的灵魂彻底看穿！</p>
+<p data-block-id="b-ch13-5-kf-story">试想第 $t$ 帧到来时，你手里同时握着关于小车位置 $x$ 的<strong>两份独立但都不完美的情报</strong>（见下图 a）：</p>
+<ul data-block-id="b-ch13-5-kf-twoinfo">
+  <li><strong>情报 ①（物理惯性预测步）</strong>：上一帧小车在 $x_{t-1}$、速度为 $v$，按匀速惯性往前推一步猜它现在应该在 $\hat{x}_{\mathrm{pred}} = x_{t-1} + v\Delta t$；但途中可能刮风或踩了油门，这份猜测带有不确定度方差 $\sigma_{\mathrm{pred}}^2$（下图 a 蓝虚线高斯钟形曲线）；</li>
+  <li><strong>情报 ②（视觉检测观测步）</strong>：当前帧目标检测器在画面上框出了小车位置 $z_t$；但检测框边界难免受光照和量化噪点抖动，这份测量也带有观测噪声方差 $\sigma_{\mathrm{obs}}^2$（下图 a 橙点划线高斯曲线）。</li>
+</ul>
+${cf('b-ch13-5-kf1d-fig','ch13-5-kalman-1d-gaussian','从一维高斯分布相乘直观理解卡尔曼滤波：(a) 将物理惯性预测的高斯分布与视觉检测观测的高斯分布相乘归一化，所得最优后验依然是高斯分布——其均值按方差反比（卡尔曼增益 K_t）向更有把握的一方倾斜，且融合后方差 σ_t² 比单独任一方都更窄更确定；(b) 卡尔曼增益在检测抖动、完全遮挡盲滑与驶出遮挡重捕三种工程场景下的自动权重切换')}
+<p data-block-id="b-ch11-4-kf-1d"><strong>两份各有误差的高斯情报怎样合并才最准？</strong>概率论中的贝叶斯法则告诉我们：把两条独立的高斯概率密度曲线逐点相乘再归一化，<strong>乘出来的新曲线奇迹般地依然是一条高斯分布（上图 a 青绿色实线峰）</strong>！而且它的新中心 $x_t$ 和新方差 $\sigma_t^2$ 恰好由一个极其清爽的权重系数——<strong>卡尔曼增益（Kalman Gain）$K_t$</strong> 唯一决定：</p>
+${formula('b-ch11-4-kf-scalar',H`K_t = \frac{\sigma_{\mathrm{pred}}^2}{\sigma_{\mathrm{pred}}^2 + \sigma_{\mathrm{obs}}^2} \in (0, 1),\qquad x_t = (1 - K_t)\,\hat{x}_{\mathrm{pred}} + K_t\,z_t = \hat{x}_{\mathrm{pred}} + K_t\bigl(z_t - \hat{x}_{\mathrm{pred}}\bigr),\qquad \sigma_t^2 = (1 - K_t)\,\sigma_{\mathrm{pred}}^2`)}
+<p data-block-id="b-ch11-4-kf-deepsort">凝视这三个标量短式，卡尔曼滤波的全部智慧跃然纸上（对照上图 b）：① 若视觉检测器抖动剧烈（$\sigma_{\mathrm{obs}}^2 \gg \sigma_{\mathrm{pred}}^2$），则 $K_t \to 0$，滤波器<strong>高度相信物理惯性预测</strong>，自动抹平检测毛刺；② 若目标被广告牌完全遮挡（当前帧缺失观测 $z_t$），只需<strong>跳过更新步直接令 $x_t = \hat{x}_{\mathrm{pred}}$</strong>，靠速度记忆匀速穿障滑行；③ 待目标刚从遮挡物另一侧露头时，盲滑多帧积攒的预测方差已很大（$\sigma_{\mathrm{pred}}^2 \gg \sigma_{\mathrm{obs}}^2$），使 $K_t \to 1$，滤波器便<strong>一帧之内果断采信新测到的视觉位置</strong>！更妙的是，每次融合后的新方差 $\sigma_t^2 = \frac{\sigma_{\mathrm{pred}}^2\sigma_{\mathrm{obs}}^2}{\sigma_{\mathrm{pred}}^2 + \sigma_{\mathrm{obs}}^2}$ 永远严格小于单独预测或单独观测中的任何一个（青峰比蓝峰和橙峰都更窄、更有把握）。</p>
+<p data-block-id="b-ch13-5-2d-lift">理解了一维标量融合，推广到二维视频画面目标跟踪只需把标量升级为向量与小矩阵：给每个目标维护一个同时包含二维位置与二维速度的四维状态向量 $\mathbf{x}_t = [x_t,\, y_t,\, v_x,\, v_y]^T$，并把标量方差 $\sigma^2$ 升级为刻画不确定度椭圆大小的 $4\times 4$ 协方差矩阵 $P_t$，在每一帧循环执行同样的<strong>“惯性预测 $\to$ 卡尔曼增益加权纠偏”</strong>两步闭环即可。</p>
+${disclosure('扩展阅读：多维线性状态空间下的卡尔曼滤波完整矩阵递推方程组',H`
+<p data-block-id="b-ch13-5-kf-mat-ext">在二维匀速运动模型（Constant Velocity Model，帧时间步长 $\Delta t = 1$）下，设四维状态为 $\mathbf{x}_t = [x_t, y_t, v_x, v_y]^T$，目标检测器仅观测二维位置 $\mathbf{z}_t = [x_{\mathrm{obs}}, y_{\mathrm{obs}}]^T$，状态转移矩阵 $F$ 与观测投影矩阵 $H$ 分别为：</p>
+${formula('b-ch13-5-fh-mat',H`F = \begin{bmatrix} 1 & 0 & \Delta t & 0 \\ 0 & 1 & 0 & \Delta t \\ 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & 1 \end{bmatrix},\qquad H = \begin{bmatrix} 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \end{bmatrix}`)}
+<p data-block-id="b-ch13-5-kf-mat-steps">记过程随机加减速噪声协方差为 $Q$，检测器观测噪声协方差为 $R$，每帧两步矩阵递推与一维标量式一一对应（矩阵求逆 $(H P_{t|t-1} H^T + R)^{-1}$ 正对应标量分母 $\frac{1}{\sigma_{\mathrm{pred}}^2 + \sigma_{\mathrm{obs}}^2}$）：</p>
+${formula('b-ch11-4-kf-upd',H`\begin{aligned}
+\text{① 预测步：}\quad &\hat{\mathbf{x}}_{t|t-1} = F\,\mathbf{x}_{t-1},\qquad P_{t|t-1} = F\,P_{t-1}\,F^T + Q \\[4pt]
+\text{② 更新步：}\quad &K_t = P_{t|t-1}H^T\bigl(H P_{t|t-1} H^T + R\bigr)^{-1},\quad \mathbf{x}_t = \hat{\mathbf{x}}_{t|t-1} + K_t\bigl(\mathbf{z}_t - H\hat{\mathbf{x}}_{t|t-1}\bigr),\quad P_t = (I - K_t H)P_{t|t-1}
+\end{aligned}`)}
+<p data-block-id="b-ch13-5-kf-sort-note">在实际多目标跟踪器（如 SORT / DeepSORT）中，常进一步将状态扩展至 8 维 $[x, y, a, h, \dot{x}, \dot{y}, \dot{a}, \dot{h}]^T$，连同目标包围框的宽高比 $a$ 与高度 $h$ 的变化率一并纳入平滑追踪。</p>`)}
+<p data-block-id="b-ch13-5-kf-lab-lead">在下方实验中调节检测器观测噪声与过程不确定度，观察卡尔曼增益的动态折中以及无观测遮挡区的速度惯性穿障能力：</p>
 ${lab('kalman-occlusion-lab','带噪观测与遮挡区间下的卡尔曼滤波预测—更新实验','调节检测器观测噪声 σ_obs 与运动过程噪声 σ_proc（可重新随机生成测量噪点或点击逐帧查看），观察卡尔曼增益 K_t 如何在惯性预测与带噪红叉观测之间权衡平滑，以及目标在灰色遮挡无观测区如何凭速度状态平稳滑行重捕。')}
 
 <h2 data-block-id="b-ch13-5-deepsort-h2">2. 全书知识合龙：现代多目标跟踪框架（SORT 与 DeepSORT）</h2>

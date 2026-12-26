@@ -84,7 +84,8 @@ cp('12','1','pinhole-camera-distortion','针孔相机模型与透镜畸变','四
 <p data-block-id="b-ch12-1-hook">假如把一块感光传感器直接暴露在阳光明媚的桌面上，不加任何外壳和挡板，能拍出桌上的苹果吗？显然不能——传感器上的每一个像素都会同时接收到苹果、墙壁、窗户等所有方向射来的光线，整张图只会混成一片均匀亮雾。要想成清晰的像，最古老也最深刻的办法是在暗箱前壁扎一个极小的针孔：苹果顶端射出的光束只有唯一一条直线能穿过针孔打在后壁特定位置，物点与像点由此建立起严格的几何映射。<strong>针孔相机模型（Pinhole Camera Model）</strong>正是整个计算机视觉三维几何的基石。</p>
 
 <h2 data-block-id="b-ch12-1-coords-h2">1. 从三维世界到二维像素：四大坐标系接力变换</h2>
-<p data-block-id="b-ch12-1-coords-lead">如真实暗箱那样把像平面放在针孔（光心 $O_C$）后方距离 $f$（焦距）处时，相似三角形会给出带负号的倒立实像 $(x' = -f X_C / Z_C)$。为了在数学推导中省去繁琐的翻转负号，计算机视觉统一将<strong>等效虚拟像平面</strong>画在光心正前方 $Z_C = f$ 处（与传感器电路读出时自动翻转扶正后的正立图像完全一致）。一个三维空间点从真实世界落入图像数组 $(u,v)$，依次经历以下<strong>四个坐标系、三级几何变换</strong>：</p>
+<p data-block-id="b-ch12-1-coords-lead">如真实暗箱那样把像平面放在针孔（光心 $O_C$）后方距离 $f$（焦距）处时，相似三角形会给出带负号的倒立实像 $(x' = -f X_C / Z_C)$。为了在数学推导中省去繁琐的翻转负号，计算机视觉统一将<strong>等效虚拟像平面</strong>画在光心正前方 $Z_C = f$ 处（与传感器读出时自动扶正后的正立画面完全一致，见下图 a）。对照下图的几何关系，一个三维空间点从真实世界落入二维像素数组 $(u,v)$，依次经历<strong>四个坐标系、三级几何变换</strong>：</p>
+${cf('b-ch12-1-coords-fig','ch12-1-pinhole-four-coords','针孔相机成像几何与四大坐标系接力映射：(a) 三维空间物点由①世界坐标系经外参刚体变换 [R | t] 进入以光心 O_C 为原点的②相机坐标系，再沿视线按相似三角形投射至 Z_C = f 的③图像物理平面 (x, y)；(b) 以主点 (c_x, c_y) 为偏移并除以像素物理尺寸换算为左上角起点的④离散像素网格坐标 (u, v)')}
 
 <ol data-block-id="b-ch12-1-coord-steps">
   <li><strong>世界坐标系 $(X_W, Y_W, Z_W) \longrightarrow$ 相机坐标系 $(X_C, Y_C, Z_C)$（刚体变换 / 外参）</strong>：世界坐标系是我们为场景设定的全局基准（如房间墙角），相机坐标系则以<strong>相机光心 $O_C$ 为原点、光轴朝前为 $+Z_C$ 轴</strong>（向右为 $+X_C$，向下为 $+Y_C$）。随着相机在空间中移动和转动，两坐标系之间满足三维刚体变换：
@@ -415,14 +416,19 @@ cp('12','4','epipolar-geometry','双目三角化与对极几何','平行双目�
 <p data-block-id="b-ch12-4-hook">伸出一根手指放在鼻尖前，轮流闭上左眼和右眼——你会发现手指相对于远处墙面左右跳动了一大截；把手臂伸直到最远再轮流闭眼，手指跳动的幅度就变小了许多。<strong>上一节做全景拼接时唯恐避之不及的“相机平移引发远近视差”，在立体视觉里恰恰成了测量三维深度的无价之宝！</strong>本节分两步揭开双视图三维恢复的核心机理：第一，若已知两张图上的同名匹配点与相机参数，怎样算出三维坐标（<strong>三角化</strong>）；第二，在还不知道谁和谁是一对同名点时，两视图之间藏着怎样的几何铁律帮我们把二维盲搜降维成一维（<strong>对极几何</strong>）。</p>
 
 <h2 data-block-id="b-ch12-4-triang-h2">1. 双目视差测距与一般射线三角化（Triangulation）</h2>
-<p data-block-id="b-ch12-4-stereo-p1">先看结构最规整的<strong>平行双目立体相机</strong>：左右两台相机内参相同（焦距均为 $f$、主点横坐标均为 $c_x$），光轴严格平行，两光心 $O_L, O_R$ 仅沿水平 $X$ 轴相隔一段固定<strong>基线距离 $B$（Baseline）</strong>。空间点 $\mathbf{P} = (X, Y, Z)^T$ 在左、右相机图像上的水平像素坐标分别为 $u_L = f_x \frac{X}{Z} + c_x$ 与 $u_R = f_x \frac{X - B}{Z} + c_x$。两式相减消去 $X$ 和 $c_x$，定义同一空间点在左右图上的水平坐标差为<strong>视差（Disparity）$d = u_L - u_R$</strong>，一行即得双目测距黄金公式：</p>
+<p data-block-id="b-ch12-4-stereo-p1">先看结构最规整的<strong>平行双目立体相机</strong>（下图 a 俯视图）：左右两台相机内参相同（等效像素焦距均为 $f_x$、主点横坐标均为 $c_x$），光轴严格平行，两光心 $O_L, O_R$ 仅沿水平 $X$ 轴相隔一段固定<strong>基线距离 $B$（Baseline）</strong>。空间点 $\mathbf{P} = (X, Y, Z)^T$ 在左、右相机图像上的水平像素坐标分别为 $u_L = f_x \frac{X}{Z} + c_x$ 与 $u_R = f_x \frac{X - B}{Z} + c_x$。两式相减消去 $X$ 和 $c_x$，定义同一空间点在左右图上的水平像素坐标差为<strong>视差（Disparity）$d = u_L - u_R$</strong>，一行即得双目测距黄金公式：</p>
+${cf('b-ch12-4-stereo-fig','ch12-4-parallel-stereo-triang','双目视差测距与三角化几何机理：(a) 平行双目相机俯视相似三角形直接导出深度 Z 与视差 d = u_L − u_R 成反比；(b) 一般位姿相机在像素离散量化与匹配微扰下，两条三维反向射线呈擦肩不相交的异面直线，需在最小二乘意义下求最优空间交点')}
 ${formula('b-ch12-4-disparity-eq',H`d = u_L - u_R = \frac{f_x B}{Z} \quad\Longleftrightarrow\quad Z = \frac{f_x B}{d}`)}
-<p data-block-id="b-ch12-4-triang-general">可见<strong>深度 $Z$ 与视差 $d$ 严格成反比</strong>：离相机越近视差越大、深度分辨率越高；当目标远在百米开外时视差 $d \to 0$，微小的半像素匹配误差也会引起较大的测距波动（此时需加宽基线 $B$ 或增大焦距 $f_x$）。更一般地，若两台已标定相机处于任意相对位姿（投影矩阵分别为 $M_1, M_2$），已知同名像素点 $(u_1, v_1)$ 与 $(u_2, v_2)$ 求空间点 $\tilde{\mathbf{P}} = (X,Y,Z,1)^T$ 的过程称为<strong>三角化（Triangulation）</strong>：在理想无噪几何下只需让两条反向射线 $\overrightarrow{O_1 p_1}$ 与 $\overrightarrow{O_2 p_2}$ 在空间相交；但在离散像素网格与测量噪声下，三维空间里的两条射线几乎总是差之毫厘的<strong>异面直线（擦肩而过并不严格相交）</strong>。此时仿照 12.2 节消去尺度因子，将两台相机提供的 $2 + 2 = 4$ 个线性方程联立为超定齐次系统：</p>
+<p data-block-id="b-ch12-4-triang-general">可见<strong>深度 $Z$ 与视差 $d$ 严格成反比</strong>：离相机越近视差越大、深度分辨力越精细；当目标远在百米开外时视差 $d \to 0$，半个像素的微小匹配误差也会引起明显的测距波动（远距测距需加宽基线 $B$ 或换用长焦大 $f_x$）。若两台已标定相机处于任意相对位姿（上图 b），已知同名像素点 $(u_1, v_1)$ 与 $(u_2, v_2)$ 反推空间点 $\mathbf{P}$ 的过程统称<strong>三角化（Triangulation）</strong>：在离散像素网格与测量噪声下，两条反向视线 $\overrightarrow{O_1 p_1}$ 与 $\overrightarrow{O_2 p_2}$ 在三维空间中几乎总是差之毫厘的<strong>异面直线（擦肩而过并不严格相交）</strong>，工程上取两条异面射线的最短公垂线段中点或通过线性最小二乘即可求得最优交点 $\hat{\mathbf{P}}$。</p>
+
+${disclosure('扩展阅读：任意相对位姿下的线性三角化公式（4×4 超定齐次方程组 SVD 求解）',H`
+<p data-block-id="b-ch12-4-triang-svd">设两台已标定相机的 $3\times 4$ 投影矩阵分别为 $M_1, M_2$（第 $k$ 台相机的三行记为 $\mathbf{m}_{k,1}^T, \mathbf{m}_{k,2}^T, \mathbf{m}_{k,3}^T$）。仿照 <a href="#camera-calibration">12.2 节</a>消去未知深度尺度因子 $s_1, s_2$，每台相机的 $(u_k, v_k)$ 各给出 $2$ 个关于待求空间点齐次坐标 $\tilde{\mathbf{P}} = (X, Y, Z, 1)^T$ 的线性方程，联立两台相机即得 $4\times 4$ 超定齐次线性系统：</p>
 ${formula('b-ch12-4-triang-dlt',H`\begin{bmatrix} u_1 \mathbf{m}_{1,3}^T - \mathbf{m}_{1,1}^T \\[3pt] v_1 \mathbf{m}_{1,3}^T - \mathbf{m}_{1,2}^T \\[3pt] u_2 \mathbf{m}_{2,3}^T - \mathbf{m}_{2,1}^T \\[3pt] v_2 \mathbf{m}_{2,3}^T - \mathbf{m}_{2,2}^T \end{bmatrix}_{4\times 4} \begin{bmatrix} X \\ Y \\ Z \\ 1 \end{bmatrix} = \mathbf{0}`)}
-<p data-block-id="b-ch12-4-triang-svd">直接对该 $4\times 4$ 矩阵做 SVD 取最小奇异值对应的右奇异向量（末尾维归一为 $1$），即得最小二乘意义下的最优空间交点坐标 $(X, Y, Z)^T$。</p>
+<p data-block-id="b-ch12-4-triang-svd2">直接对该 $4\times 4$ 矩阵做奇异值分解（SVD），取最小奇异值对应的右奇异向量并将第 4 分量归一化为 $1$，即得代数最小二乘意义下的空间点三维坐标 $(X, Y, Z)^T$。</p>`)}
 
 <h2 data-block-id="b-ch12-4-epi-h2">2. 对极几何（Epipolar Geometry）：把二维全图盲搜降维成一维极线</h2>
-<p data-block-id="b-ch12-4-epi-p1">三角化的前提是我们已经在左图和右图找到了正确的同名点对 $(p_1, p_2)$。假如在左图选定了一个像素 $p_1$，还没有算深度 $Z$，它在右图里的对应点 $p_2$ 会落到哪里？难道要在右图几十万个像素里漫无目的地全图搜索吗？<strong>对极几何（Epipolar Geometry）</strong>给出了令人拍案叫绝的几何约束：</p>
+<p data-block-id="b-ch12-4-epi-p1">三角化的前提是我们已经在左图和右图找准了同名点对 $(p_1, p_2)$。可假如在左图选定了一个像素 $p_1$，在算出深度 $Z$ 之前，它在右图里的对应点 $p_2$ 会落到哪里？难道要在右图几十万个像素里漫无目的地全图盲搜吗？对照下图的三维几何结构，<strong>对极几何（Epipolar Geometry）</strong>给出了直截了当的一维降维铁律：</p>
+${cf('b-ch12-4-epi-fig','ch12-4-epipolar-geometry','双视图对极几何核心要素：无论未知深度的真实物点 P 在左视线 O₁p₁ 上如何远近移动（P_near → P → P_far），它与基线 O₁O₂ 始终共处同一个对极平面 Π，从而将右图中的同名点 p₂ 严格锁定在对极平面与右像平面的交线——一维极线 l₂ 上')}
 <ul data-block-id="b-ch12-4-epi-terms">
   <li><strong>对极平面（Epipolar Plane）</strong>：左相机光心 $O_1$、右相机光心 $O_2$（两光心连线 $O_1O_2$ 称为<strong>基线 Baseline</strong>）与空间物点 $\mathbf{P}$ 三点唯一张成的平面 $\Pi = O_1 O_2 \mathbf{P}$；</li>
   <li><strong>极点（Epipoles $e_1, e_2$）</strong>：基线 $O_1O_2$ 与左、右两像平面的交点——物理意义正是<strong>“在左相机里拍到的右相机镜头中心”与“在右相机里拍到的左相机镜头中心”</strong>（若两像平面平行，极点退至无穷远处）；</li>
@@ -436,7 +442,9 @@ ${lab('epipolar-geometry-lab','双视图对极几何、极点交汇与极线一�
 ${formula('b-ch12-4-essential-eq',H`\mathbf{P}_2^T \bigl(\mathbf{t} \times (R\mathbf{P}_1)\bigr) = 0 \quad\Longrightarrow\quad \mathbf{p}_2^T \underbrace{\bigl([\mathbf{t}]_\times R\bigr)}_{E\text{（本质矩阵）}} \mathbf{p}_1 = 0`)}
 <p data-block-id="b-ch12-4-fundamental-p1">这里的 $3\times 3$ 矩阵 $E = [\mathbf{t}]_\times R$ 称为<strong>本质矩阵（Essential Matrix）</strong>：它完全与具体的空间点 $\mathbf{P}$ 无关，只浓缩了两相机之间的纯几何相对位姿（3 个旋转 + 2 个平移方向 = 5 个自由度）。如果两相机内参 $K_1, K_2$ 尚未标定，我们手里只有原始像素齐次坐标 $\tilde{\mathbf{u}}_1 = K_1\mathbf{p}_1$ 与 $\tilde{\mathbf{u}}_2 = K_2\mathbf{p}_2$，只需将 $\mathbf{p}_1 = K_1^{-1}\tilde{\mathbf{u}}_1,\; \mathbf{p}_2 = K_2^{-1}\tilde{\mathbf{u}}_2$ 代入上式，立刻得到直接在像素域成立的<strong>基础矩阵（Fundamental Matrix）$F$</strong>：</p>
 ${formula('b-ch12-4-fundamental-eq',H`\tilde{\mathbf{u}}_2^T \underbrace{\bigl(K_2^{-T} [\mathbf{t}]_\times R K_1^{-1}\bigr)}_{F\text{（基础矩阵）}} \tilde{\mathbf{u}}_1 = 0,\qquad \mathbf{l}_2 = F\tilde{\mathbf{u}}_1,\quad \mathbf{l}_1 = F^T\tilde{\mathbf{u}}_2`)}
-<p data-block-id="b-ch12-4-8pt-p1">看清这个式子就抓住了双视图几何的命脉：① 给定左图像素点 $\tilde{\mathbf{u}}_1$，右图对应的极线方程系数就是 $\mathbf{l}_2 = [a, b, c]^T = F\tilde{\mathbf{u}}_1$（直线 $a u_2 + b v_2 + c = 0$）；反之右图点 $\tilde{\mathbf{u}}_2$ 对应左图的极线则是 $F^T\tilde{\mathbf{u}}_2$——<strong>注意 $F$ 一般不是对称矩阵（$F^T \neq F$），因此 $\tilde{\mathbf{u}}_2^T F \tilde{\mathbf{u}}_1 = 0$ 中的左右点位置绝不可随意对调</strong>！② 基础矩阵 $F$ 共 9 个元素，扣除齐次尺度因子以及 $[\mathbf{t}]_\times$ 秩为 2 带来的行列式约束 $\det(F) = 0$ 后具有 <strong>$7$ 个自由度</strong>；在经典的<strong>归一化八点法（Normalized Eight-Point Algorithm）</strong>中，每对匹配像素 $(u_1, v_1)\leftrightarrow(u_2, v_2)$ 展开给出一个关于 $F$ 九个元素的线性方程，收集 <strong>$8$ 对以上匹配点</strong>（配合 RANSAC 剔除外点，并将初解最小奇异值置零强制秩为 2）即可线性解出 $F$，哪怕事先完全不知道相机焦距也能建立起精确的极线几何关系！</p>
+<p data-block-id="b-ch12-4-8pt-p1">看清这个式子就抓住了双视图几何的命脉：① 给定左图像素点 $\tilde{\mathbf{u}}_1$，右图对应的极线方程系数就是 $\mathbf{l}_2 = [a, b, c]^T = F\tilde{\mathbf{u}}_1$（直线 $a u_2 + b v_2 + c = 0$）；反之右图点 $\tilde{\mathbf{u}}_2$ 对应左图的极线则是 $F^T\tilde{\mathbf{u}}_2$——<strong>注意 $F$ 一般不是对称矩阵（$F^T \neq F$），因此 $\tilde{\mathbf{u}}_2^T F \tilde{\mathbf{u}}_1 = 0$ 中的左右点位置绝不可随意对调</strong>！② 基础矩阵 $F$ 共 $9$ 个元素，扣除齐次尺度因子以及 $[\mathbf{t}]_\times$ 秩为 $2$ 带来的行列式约束 $\det(F) = 0$ 后具有 <strong>$7$ 个自由度</strong>；在经典的<strong>归一化八点法（Normalized Eight-Point Algorithm）</strong>中，每对匹配像素 $(u_1, v_1)\leftrightarrow(u_2, v_2)$ 展开给出一个关于 $F$ 九个元素的线性方程，收集 <strong>$8$ 对以上匹配点</strong>（配合 RANSAC 剔除外点，并将初解最小奇异值置零强制秩为 $2$）即可线性解出 $F$，哪怕事先不知道相机焦距也能建立精确的极线约束！</p>
+${disclosure('扩展阅读：为什么八点法前面一定要加“归一化”二字？（Hartley 坐标归一化与秩 2 投影）',H`
+<p data-block-id="b-ch12-4-hartley-ext">在一张 $1920\times 1080$ 的照片里，像素坐标 $u, v \sim 10^3$：直接拼出的系数行向量 $[u_2 u_1,\; u_2 v_1,\; u_2,\; \dots,\; 1]$ 中，第一项 $u_2 u_1 \sim 10^6$，最后一项常数却恒为 $1$，数量级相差整整一百万倍！直接做 SVD 会因浮点病态条件数产生巨大数值误差。Richard Hartley（1997）证明只需在求解前对左右图点集各自做一次简单的平移与缩放变换 $\tilde{\mathbf{u}}'_k = T_k \tilde{\mathbf{u}}_k$（将质心移到原点，并缩放到点集距原点的平均距离等于 $\sqrt{2}$），在良态空间解出 $\hat{F}'$、将第 3 个奇异值置零强制 $\operatorname{rank}(\hat{F}')=2$ 后，再按 $F = T_2^T \hat{F}' T_1$ 反变换回来，估计精度便可获得数量级跃升。</p>`)}
 
 ${codeExample('b-ch12-4-eightpt-code', {
   title: '归一化八点法（Normalized 8-Point Algorithm）估计基础矩阵 F 与极线绘制',
@@ -558,45 +566,104 @@ ${cf('b-ch12-5-sfm-fig','ch12-5-sfm-depth-overview','本质矩阵位姿恢复与
   <li><strong>三角化扩充点云</strong>：新相机站稳位置后，将它与老相机之间新出现的二维匹配点继续做三角化，让三维点云像滚雪球一样不断向外生长；</li>
   <li><strong>光束法平差（Bundle Adjustment, BA）</strong>：一帧接一帧递推累加难免产生误差漂移（绕雕塑走一圈回来首尾接不上）。因此每并入若干新图像，就要把<strong>所有已注册相机的位姿 $\{R_j, \mathbf{t}_j\}$ 与所有三维点坐标 $\{\mathbf{P}_i\}$ 当作联合优化变量</strong>，调整它们使每个三维点投回各张照片的预测像素 $\pi(K_j, R_j, \mathbf{t}_j, \mathbf{P}_i)$ 与实际观测像素 $\mathbf{u}_{ij}$ 之间的<strong>全局重投影误差平方和最小</strong>：
   ${formula('b-ch12-5-ba-eq',H`\min_{\{R_j,\mathbf{t}_j\},\,\{\mathbf{P}_i\}} \; \sum_{j}\sum_{i \in \mathcal{V}_j} \rho\!\left(\bigl\|\mathbf{u}_{ij} - \pi(K_j, R_j, \mathbf{t}_j, \mathbf{P}_i)\bigr\|_2^2\right)`)}
-  因为连接空间点与各相机光心的成千上万条视线就像一束束光线（Bundles of Light Rays），同时微调所有光束使其严丝合缝交汇的过程便得名“光束法平差”。在光照剧变或弱纹理场景下，工程界也常以深度局部特征与图注意力匹配网络（如 SuperPoint + LightGlue、Pixel-Perfect SfM）替代传统手工 SIFT 来提升多视角特征轨迹的连续性；而由 SfM 恢复出的相机位姿与稀疏点云，也将直接作为第 14 章神经辐射场与三维高斯泼溅（3DGS）新视角渲染的几何起点。</li>
+  因为连接空间点与各相机光心的成千上万条视线就像一束束光线（Bundles of Light Rays），同时微调所有光束使其严丝合缝交汇的过程便得名“光束法平差”。而由 SfM 恢复出的相机位姿与稀疏点云，也将直接作为第 14 章三维高斯泼溅（3DGS）新视角渲染的几何起点。</li>
 </ol>
+${disclosure('扩展阅读：同时优化几百台相机与几十万个三维点，光束法平差（BA）为什么不会算崩？（稀疏舒尔补消元）',H`
+<p data-block-id="b-ch12-5-schur-ext">设场景有 $m$ 台相机（每台 $6$ 维位姿）和 $n$ 个三维空间点（每点 $3$ 维坐标，通常 $n \gg m$ 达数十万维），直接对 $(6m + 3n)$ 维海森近似矩阵 $J^TJ$ 求逆需要不可思议的 $O(n^3)$ 算力！好在<strong>第 $i$ 个空间点的重投影误差只跟拍到它的那几台相机以及它自己的坐标有关，与其余几十万个空间点毫无交叉偏导</strong>——这使得高斯—牛顿正规方程右下角的“点对点”子块是一个极易求逆的<strong>$3\times 3$ 分块对角稀疏矩阵</strong>。利用线性代数中的<strong>舒尔补（Schur Complement）消元技巧</strong>，可先在 $O(n)$ 线性时间内把全部三维点变量解析消去，只解一个规模极小的 $6m \times 6m$ 相机位姿方程组再回代求点，从而让普通笔记本电脑也能在数秒至数分钟内完成大规模光束法平差。</p>`)}
 ${reviewHeading('b-ch12-5-review')}
 ${quiz('sfm-scale-cheirality-quiz',H`在仅使用一台已标定内参 K 的单目相机拍摄多张不同视角照片进行运动恢复结构（SfM）三维重建时，下列判断正确的是：`,['通过对本质矩阵 E 做奇异值分解可以直接唯一得到 1 组相机旋转与平移 (R, t)，并且能直接测出雕塑以毫米为单位的绝对真实高度','本质矩阵 E 分解会产生 4 组候选 (R, t)，需利用三维点同时位于两相机正前方的正深度条件筛出唯一真解；且纯单目 SfM 重建出的三维模型与真实物理尺寸之间存在一个未知的全局尺度因子','光束法平差（Bundle Adjustment）只优化相机内参矩阵 K，不改变三维空间点的坐标与相机外参位姿'],1,H`本质矩阵分解固有产生 4 组代数解，必须借助<strong>正深度手性检验（$Z_1\gt 0, Z_2\gt 0$）</strong>锁定唯一物理有效位姿；同时由于平移基线 $\mathbf{t}$ 与空间深度 $Z$ 同乘任意正数 $\lambda$ 不改变任何像素投影，纯单目 SfM 天然具有<strong>全局尺度不确定性</strong>。而光束法平差正是联合优化所有相机位姿与三维点坐标以最小化全局重投影误差的核心后端步骤。`)}
 `));
 
-cp('12','6','deep-stereo-vision','深度学习在立体视觉中的应用 *','双目与单目深度估计 · 表面法线估计 · 与光流运动场的统一及免标定三维基础模型进展',reading(H`
-<p data-block-id="b-ch12-6-hook">传统多视图几何建立在严密的刚体投影方程之上，只要纹理丰富、匹配准确，三角化就能给出高精度三维坐标；但在真实世界中，它长期受困于两大瓶颈：一是面对<strong>纯白墙面、玻璃反光、细密镂空金属桁架或重复百叶窗</strong>时，局部窗口灰度匹配极易失灵；二是当手头<strong>只有单张历史照片或网络图片</strong>时，纯几何三角化因缺少第二条交汇视线而完全无从下手。深度学习通过在大规模三维真值与海量无标注图像上学习高层语义上下文与物理几何先验，彻底拓展了立体视觉的能力边界。</p>
+cp('12','6','deep-stereo-vision','深度学习在立体视觉中的应用 *','立体视觉的四大技术路线演进 · 双目 4D 代价体匹配（PSMNet） · 单目深度基础模型（Depth Anything） · 表面法线几何耦合 · 免标定三维点图（DUSt3R）',reading(H`
+<p data-block-id="b-ch12-6-hook">前面五节建立的经典多视图几何严谨而优美，但在真实工程落地中始终面临三道绕不开的物理高墙：第一，遇到<strong>纯白墙面、玻璃反光或细密镂空栏杆</strong>时，局部灰度窗口缺乏纹理差异，传统双目匹配立刻出现大片空洞；第二，如果手头<strong>只有一张单目照片</strong>，没有第二条视线做三角化，纯几何方程便彻底无解；第三，传统 SfM 需要串行走完“特征点匹配 $\to$ 对极几何 $\to$ 位姿分解 $\to$ 光束法平差”长链条，一旦相机未标定或视角重叠极少便极易中断。</p>
+<p data-block-id="b-ch12-6-roadmap-lead">现代深度学习并不是抛弃三维几何，而是<strong>沿着“对输入相机与视角条件由严到宽层层松绑”的主线，开辟出四条相辅相成的技术路线</strong>：</p>
 
-<h2 data-block-id="b-ch12-6-depth-h2">1. 深度估计（Depth Estimation）：从双目代价体到单目深度基础模型</h2>
-<p data-block-id="b-ch12-6-depth-lead">按照输入视角数量，基于深度学习的稠密深度估计沿着<strong>双目立体匹配</strong>与<strong>单目深度估计</strong>两条既有分工又相互促进的技术路线演进：</p>
-${cf('b-ch12-6-fig','ch12-6-monocular-depth','单目深度估计基础模型 Depth Anything V2 在镂空铁桥、室内反射桌面、复杂人群、纯二维线稿及微距蝴蝶上的稠密相对深度预测对比（Yang et al., NeurIPS 2024）')}
-<ul data-block-id="b-ch12-6-depth-list">
-  <li><strong>深度双目立体匹配（Deep Stereo Matching）</strong>：在已完成极线校正（左右图像行对齐）的双目系统中，寻找每个像素 $(u,v)$ 的水平视差 $d$ 本质上是一维对应搜索。传统算法（如局部窗口绝对差之和 SAD 或半全局匹配 SGM）直接比较像素灰度，遇到无纹理白墙或高光反射便会产生破洞。现代深度双目网络分两代突破：① <strong>三维代价体（3D Cost Volume）正则化架构（如 GC-Net、PSMNet）</strong>——先用孪生卷积网络提取左右视图的多尺度语义特征，再按候选视差平移拼接成“高 $\times$ 宽 $\times$ 候选视差数 $\times$ 特征通道”的四维张量，利用三维卷积结合大感受野上下文推理出白墙与遮挡区的平滑视差；② <strong>全对相关与循环迭代更新架构（如 RAFT-Stereo、IGEV-Stereo，乃至引入单目大模型先验的 FoundationStereo）</strong>——借鉴光流网络的循环门控单元（GRU），在高分辨率特征相关性金字塔上由粗到精迭代修正视差场，既大幅降低了三维卷积的显存开销，又能在纤细铁丝网与跨数据集零样本场景下保持亚像素级边缘锐度。</li>
-  <li><strong>单目深度估计（Monocular Depth Estimation）与基础模型演进</strong>：单张图像把同一条射线上不同距离的物点投向同一像素，从纯投影几何看存在固有的<strong>尺度—深度歧义</strong>；然而人类闭上一只眼依然能凭透视灭点、常见物体先验尺寸、遮挡先后与阴影渐变准确判断远近。早期工作（Eigen et al., NeurIPS 2014）用多尺度卷积网络在单一室内/车载数据集上直接回归米制深度，跨场景泛化能力较弱。近年的里程碑突破则将单目深度推向了<strong>零样本通用基础模型</strong>：
-    <ol>
-      <li><strong>仿射不变损失与跨数据集混合训练（MiDaS，Ranftl et al. 2020）</strong>：放弃强求不同相机混训时的绝对物理米制，改为在<strong>逆深度（视差）空间设计尺度与平移不变损失（Scale- and Shift-Invariant Loss）</strong>，首次打通数十个异构三维数据集联合训练；</li>
-      <li><strong>海量无标注图像自训练（Depth Anything V1 / V2，Yang et al., CVPR / NeurIPS 2024，如上图）</strong>：先用精确的合成三维渲染图像训练高质量教师模型（彻底避开真实激光雷达边缘稀疏噪点与透明表面漏测缺陷），再由教师模型为 $6200$ 万张真实无标注自然图像生成伪深度标签训练基于 DINOv2 主干的学生网络——甚至面对上图第 4 列纯黑白手绘房间线稿，也能准确恢复出床铺、柜体与墙面的三维层次；</li>
-      <li><strong>生成式扩散先验迁移（Marigold，Ke et al., CVPR 2024）与零样本公制深度（Metric3D v2 / Depth Pro）</strong>：前者复用文生图扩散模型（Stable Diffusion）蕴含的丰富视觉世界先验微调出精细相对深度；后者则通过将不同焦距照片统一变换至<strong>规范相机空间（Canonical Camera Space）</strong>消除焦距引起的尺度混淆，实现了单张未见照片直接回归真实物理米制深度。</li>
-    </ol>
-  </li>
-</ul>
+<figure data-block-id="b-ch12-6-roadmap-svg" data-block-kind="object" class="reading-figure">
+<svg viewBox="0 0 760 156" style="width:100%;max-width:750px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="深度学习在立体与三维视觉中的四大技术路线演进图">
+  <defs>
+    <marker id="st-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M1 1L9 5L1 9Z" fill="#176d67"/>
+    </marker>
+  </defs>
+  <g font-family="Segoe UI, Microsoft YaHei, sans-serif" text-anchor="middle">
+    <rect x="12" y="16" width="172" height="124" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.6"/>
+    <text x="98" y="38" font-size="11.4" font-weight="700" fill="#176d67">① 已标定双目深度匹配</text>
+    <text x="98" y="56" font-size="9.7" fill="#466960">输入：行对齐左右双目图</text>
+    <line x1="24" y1="67" x2="172" y2="67" stroke="#cde0d9"/>
+    <text x="98" y="86" font-size="9.8" fill="#223e37">平移拼接建 4D 特征代价体</text>
+    <text x="98" y="103" font-size="9.8" fill="#223e37">+ 3D CNN 上下文填平白墙</text>
+    <text x="98" y="124" font-size="9.7" font-weight="700" fill="#176d67">代表：PSMNet / RAFT-Stereo</text>
 
-<h2 data-block-id="b-ch12-6-normal-h2">2. 表面法线估计（Surface Normal Estimation）：刻画局部曲率与朝向</h2>
-<p data-block-id="b-ch12-6-normal-p1">深度图 $Z(u,v)$ 回答的是“每个像素离相机有多远”，但在三维表面重建、增强现实虚拟光照投射与机械零件抓取姿态规划中，仅仅知道距离往往还不够——深度图上仅几毫米的微小高频抖动，求导转换成表面倾角后就会变成坑洼不平的伪折痕！为此，立体视觉常直接从单目或多目图像预测像素级的<strong>表面法线图（Surface Normal Map）</strong>：即每个像素对应三维物体表面局部切平面的<strong>单位外法向量</strong> $\mathbf{n}(u,v) = \bigl(n_x(u,v),\; n_y(u,v),\; n_z(u,v)\bigr)^T$，满足单位模长约束 $\|\mathbf{n}\|_2 = \sqrt{n_x^2 + n_y^2 + n_z^2} = 1$。</p>
-<p data-block-id="b-ch12-6-normal-rgb">在相机坐标系约定下（通常令 $+X$ 朝右、$+Y$ 朝上、$+Z$ 指向相机光心一侧，故可见表面的 $n_z \gt 0$），为了把分量取值在 $[-1, +1]$ 的三维单位向量直观显示为一张普通彩色图，业界统一采用线性仿射编码（见下图 c、d）：</p>
+    <path d="M184,78 L202,78" fill="none" stroke="#176d67" stroke-width="1.7" marker-end="url(#st-arr)"/>
+
+    <rect x="204" y="16" width="172" height="124" rx="7" fill="#eff3fb" stroke="#365c96" stroke-width="1.6"/>
+    <text x="290" y="38" font-size="11.4" font-weight="700" fill="#27477a">② 单目深度估计大模型</text>
+    <text x="290" y="56" font-size="9.7" fill="#3a5278">输入：任意单张无标定照片</text>
+    <line x1="216" y1="67" x2="364" y2="67" stroke="#ced9ec"/>
+    <text x="290" y="86" font-size="9.8" fill="#1f3456">仿射不变逆深度损失混训</text>
+    <text x="290" y="103" font-size="9.8" fill="#1f3456">+ 千万无标签图师生自训练</text>
+    <text x="290" y="124" font-size="9.7" font-weight="700" fill="#27477a">代表：MiDaS → Depth Anything</text>
+
+    <path d="M376,78 L394,78" fill="none" stroke="#176d67" stroke-width="1.7" marker-end="url(#st-arr)"/>
+
+    <rect x="396" y="16" width="166" height="124" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.6"/>
+    <text x="479" y="38" font-size="11.4" font-weight="700" fill="#9c4c27">③ 单目表面法线几何感知</text>
+    <text x="479" y="56" font-size="9.7" fill="#6f5344">输入：单张图像 → 单位法向量</text>
+    <line x1="408" y1="67" x2="550" y2="67" stroke="#e6d5c8"/>
+    <text x="479" y="86" font-size="9.8" fill="#473226">摆脱绝对距离尺度依赖，</text>
+    <text x="479" y="103" font-size="9.8" fill="#473226">敏锐捕捉局部曲率与平面折角</text>
+    <text x="479" y="124" font-size="9.7" font-weight="700" fill="#9c4c27">深度—法线正交一致性耦合</text>
+
+    <path d="M562,78 L580,78" fill="none" stroke="#176d67" stroke-width="1.7" marker-end="url(#st-arr)"/>
+
+    <rect x="582" y="16" width="166" height="124" rx="7" fill="#f3effa" stroke="#6b52ae" stroke-width="1.6"/>
+    <text x="665" y="38" font-size="11.4" font-weight="700" fill="#523a96">④ 免标定端到端三维点图</text>
+    <text x="665" y="56" font-size="9.7" fill="#56477e">输入：未知内外参的多张照片</text>
+    <line x1="594" y1="67" x2="736" y2="67" stroke="#d5cce9"/>
+    <text x="665" y="86" font-size="9.8" fill="#322653">跳过分步标定与对极三角化</text>
+    <text x="665" y="103" font-size="9.8" fill="#322653">交叉注意力直出统一系 3D 点图</text>
+    <text x="665" y="124" font-size="9.7" font-weight="700" fill="#523a96">代表：DUSt3R 新范式</text>
+  </g>
+</svg>
+<figcaption>深度学习重塑立体与三维视觉的四大技术路线：从已标定双目代价体正则化，逐步走向单目相对深度/表面法线基础模型，直至免标定直接回归三维点图</figcaption>
+</figure>
+
+<h2 data-block-id="b-ch12-6-depth-h2">1. 路线一：深度双目立体匹配——用四维特征代价体与上下文填平弱纹理区</h2>
+<p data-block-id="b-ch12-6-stereo-p1">在已完成极线行对齐的双目相机中，为左图每个像素 $(u,v)$ 寻找右图同名点 $(u - d, v)$ 就是在一维水平线上搜索最佳视差 $d$。传统局部算法直接拿 $5\times 5$ 原始像素灰度块去算差值，一碰到纯白墙面（处处灰度都是 $240$）就彻底迷失。以经典里程碑 <strong>PSMNet（金字塔立体匹配网络，Chang &amp; Chen, CVPR 2018）</strong> 为代表的深度双目架构（见下图），用三步结构化设计攻克了弱纹理难题：</p>
+${cf('b-ch12-6-psm-fig','ch12-6-psmnet-stereo-arch','深度双目立体匹配代表模型 PSMNet 原论文架构（Chang & Chen, CVPR 2018）：左右视图先经共享权重的 CNN 与多尺度空间金字塔池化（SPP）提取富含上下文的特征图，再按候选视差逐格平移拼接为四维代价体（Cost Volume），由沙漏型三维卷积（Stacked Hourglass 3D CNN）做空间—视差联合正则化并软加权回归连续视差')}
+<ol data-block-id="b-ch12-6-psm-steps">
+  <li><strong>孪生多尺度上下文特征提取</strong>：左右两幅图共享同一个 CNN 与空间金字塔池化（SPP，左下红框，$8\times 8$ 至 $64\times 64$ 多级池化并拼接），使哪怕位于白墙正中央的像素特征也编码了四周门框和踢脚线的宏观上下文；</li>
+  <li><strong>平移拼接构建四维特征代价体（4D Cost Volume）</strong>：不再急着拿点积压扁成一个匹配分数，而是把右图特征沿水平视差维度 $d \in [0, D_{\max}]$ 逐格平移，与左图特征直接拼接成形状为“<strong>高度 $\times$ 宽度 $\times$ 候选视差数 $\times$ 双倍通道数</strong>”的四维立方体；</li>
+  <li><strong>沙漏型 3D CNN 正则化与可微软期望回归</strong>：调用多级编码—解码 <strong>3D CNN</strong>（右下黄框）在 $(x, y, d)$ 三个维度上同步聚合邻域一致性，最后对各候选视差概率做加权期望 $\hat{d} = \sum_{d=0}^{D_{\max}} d \cdot \sigma(-c_d)$ 直接输出平滑亚像素视差图（近年 <code>RAFT-Stereo</code> 更进一步改用 13.3 节将详述的轻量 GRU 循环查表替代耗显存的 3D CNN，实现高分辨率边缘锐利匹配）。</li>
+</ol>
+
+<h2 data-block-id="b-ch12-6-mono-h2">2. 路线二：单目深度估计基础模型——仿射不变损失与千万级无标注自训练</h2>
+<p data-block-id="b-ch12-6-mono-lead"><strong>闭上一只眼没了双目视差，人类为什么照样不会撞墙？</strong>因为单张照片里其实藏满了透视平行线汇聚、近物遮挡远物、熟知物体常见大小（汽车约 $4.5$ 米、人高约 $1.7$ 米）以及光影空气透视等丰富的单目线索！然而早期单目深度网络只要换一个新场景就会失效，卡脖子难题在于<strong>跨数据集焦距与尺度的不可调和</strong>（室内外照片混自几千种不同焦距手机和立体电影，绝对米制根本无法直接拼在一起训练）。</p>
+<p data-block-id="b-ch12-6-da-p1">这一僵局先后被两步关键创新彻底打破：首先，<strong>MiDaS</strong>（Ranftl et al., 2020）提出<strong>仿射（尺度与平移）不变逆深度损失</strong>——先将每张图的预测视差与真值视差各自减去中位数并除以平均绝对偏差归一化到统一无量纲区间再算误差，一举打通了十余个异构三维数据集联合训练；紧接着，<strong>Depth Anything（V1 / V2，Yang et al., CVPR / NeurIPS 2024）</strong>用下图所示的<strong>大规模无标注师生自训练架构</strong>将其推向了零样本视觉基础模型：</p>
+${cf('b-ch12-6-da-arch-fig','ch12-6-depth-anything-arch','单目深度估计基础模型 Depth Anything 师生自监督训练框架（Yang et al., CVPR 2024）：上排先在有深度真值数据集（及精细三维合成渲染图）上训出教师模型；下排用教师模型为 6200 万张互联网无标注图像生成伪深度标签，向学生模型输入施加了强色彩与空间拼接扰动 S 的图像并约束其保持 DINOv2 高层语义特征')}
+<p data-block-id="b-ch12-6-da-p2">注意上图中让“学生超越老师”的两处点睛设计：如果只是拿老师给 $6200$ 万张无标签图打的伪标签原样喂给学生，学生顶多学到和老师一样好。Depth Anything 一方面在学生输入端施加<strong>强色彩失真与随机区域拼接扰动 $\mathbf{S}$</strong>（迫使学生不能死记局部颜色捷径，必须结合全局几何上下文推理深度），另一方面用虚线弧箭头施加<strong>语义特征对齐约束（Semantic Preservation）</strong>，继承自监督大模型 DINOv2 对物体整体的理解力。正因如此，最终模型不仅能看穿镂空铁桥与玻璃桌面反光，甚至面对下图第 4 列纯黑白二维手绘房间线稿，也能准确推理出床铺与墙面的三维远近层次：</p>
+${cf('b-ch12-6-fig','ch12-6-monocular-depth','单目深度估计基础模型 Depth Anything V2 在镂空铁桥、室内反射桌面、复杂人群、纯二维线稿及微距蝴蝶上的稠密相对深度预测效果（Yang et al., NeurIPS 2024）')}
+
+<h2 data-block-id="b-ch12-6-normal-h2">3. 路线三：单目表面法线估计与深度—法线几何一致性</h2>
+<p data-block-id="b-ch12-6-normal-p1">深度图 $Z(u,v)$ 告诉你“每个像素离镜头有多远”，但在三维曲面重建与机器人吸盘抓取规划中，深度图上哪怕几毫米的微弱高频噪点，一求导换算成表面倾角就会变成坑坑洼洼的假折痕！为此，第三条路线直接从图像逐像素回归三维表面局部切平面的<strong>单位外法向量</strong> $\mathbf{n}(u,v) = (n_x, n_y, n_z)^T$（满足 $\|\mathbf{n}\|_2 = 1$），并按标准线性映射编码为彩色图（通过最小化预测法线与真值法线的夹角余弦损失训练）：</p>
 ${formula('b-ch12-6-normal-eq',H`(R,\, G,\, B) = \left(\frac{n_x + 1}{2},\; \frac{n_y + 1}{2},\; \frac{n_z + 1}{2}\right) \in [0, 1]^3,\qquad \mathcal{L}_{\mathrm{normal}} = \arccos\!\bigl(\hat{\mathbf{n}}^T \mathbf{n}_{\mathrm{gt}}\bigr)`)}
-${cf('b-ch12-6-normal-fig','ch12-6-surface-normals','从单目图像同时理解逆深度与表面单位法向量场：(a) 三维曲面单目输入图像；(b) 像素级逆深度图 1/Z(u,v)；(c) 表面单位法向量图 (R,G,B) = (n+1)/2；(d) 单位法向量球面方向色盘约定')}
-<p data-block-id="b-ch12-6-normal-props">对照上图 (b) 的逆深度图与 (c) 的表面法线图，可以清晰看出法线估计的两大独特几何优势与近期重要研究思路：</p>
-<ul data-block-id="b-ch12-6-normal-list">
-  <li><strong>对全局绝对距离不敏感，对局部折痕与曲率极度敏锐</strong>：一整面倾斜的墙壁，深度值从近到远连续变化，但其表面法线在整面墙上<strong>处处恒定为同一颜色</strong>；而在墙角交界线或圆环内侧曲率反转处，法线颜色立即发生鲜明跃变，因此法线图比原始深度图更能忠实呈现细微雕刻与平面正交结构。</li>
-  <li><strong>几何一致性耦合与归纳偏置（如 GeoNet、Omnidata、DSINE）</strong>：设三维表面点为 $\mathbf{P}(u,v) = Z(u,v)K^{-1}\tilde{\mathbf{u}}$，表面法线在数学上必须严格正交于沿像素 $u, v$ 方向的两条三维切向量：$\mathbf{n} \propto \frac{\partial \mathbf{P}}{\partial u} \times \frac{\partial \mathbf{P}}{\partial v}$。若让普通卷积网络毫无约束地逐像素直接回归 $(n_x,n_y,n_z)$，容易在平面交界处产生圆钝模糊。近期代表性研究 <strong>DSINE</strong>（Bae &amp; Davison, CVPR 2024）专门将两项经典几何归纳偏置嵌入网络——① 利用针孔相机射线方向随像素位置变化的<strong>每像素射线方向编码</strong>消除相机内参差异，② 在邻域像素间显式建模<strong>基于分段平面假设的相对法线旋转传递</strong>，仅用少量训练数据便在尖锐棱边与复杂室内外曲面上显著超越了盲目堆叠参数的通用大模型；此外，通过表面法线场积分优化深度图（Normal-guided Depth Refinement）也是当前高保真三维重建的标准后处理手段。</li>
-</ul>
+${cf('b-ch12-6-normal-fig','ch12-6-surface-normals','逆深度图与表面法线图的几何互补对照：(a) 单目着色曲面输入；(b) 像素级逆深度图 1/Z(u,v) 反映远近距离；(c) 表面单位法向量伪彩色图对平面朝向恒定、对曲率反转与棱角折痕高度敏锐；(d) 单位法向量球面方向色盘')}
+<p data-block-id="b-ch12-6-normal-props">对照上图 (b) 与 (c) 立刻就能领悟为什么深度与法线天生是一对黄金搭档：<strong>一整面从 $2\text{ m}$ 延伸到 $8\text{ m}$ 的倾斜平墙，深度值由近到远剧烈变化，但它的单位法向量在整面墙上处处恒为同一颜色；一旦遇到两面墙交界的直角折痕，深度连续但法线颜色瞬间跳变！</strong>在数学上，表面法线必须严格垂直于三维曲面 $\mathbf{P}(u,v)=Z(u,v)K^{-1}\tilde{\mathbf{u}}$ 的两条偏导切向量（$\mathbf{n} \propto \frac{\partial \mathbf{P}}{\partial u}\times\frac{\partial \mathbf{P}}{\partial v}$），利用预测法线场去反向积分约束深度图，已成为消除单目/双目深度表面波纹的标准几何精修手段。</p>
 
-<h2 data-block-id="b-ch12-6-flow-frontier-h2">3. 从双目视差到跨帧光流，以及免标定端到端三维视觉前沿</h2>
-<p data-block-id="b-ch12-6-flow-link"><strong>立体匹配与光流估计的本质同源性</strong>：如果把双目相机左右两个镜头在“同一时刻、不同空间位置”拍下的两张图，换成同一台相机在“相邻两个时刻 $t$ 与 $t+\Delta t$”拍下的连续视频帧，像素对应问题就从沿极线的<strong>一维水平视差 $d(u,v)$</strong> 推广成了二维平面上的<strong>瞬时像素位移向量场 $(u(x,y),\, v(x,y))$——即光流（Optical Flow）</strong>！正因二者同属稠密像素对应估计，深度学习在双目立体匹配与光流估计上的核心架构（如金字塔特征扭曲 PWC-Net、全对相关体积与循环迭代更新 RAFT，乃至统一处理立体视差、光流与深度匹配的 <strong>UniMatch</strong>）高度共通。关于光流约束方程、孔径问题以及从传统变分法到现代深度光流网络的完整原理与交互实验，将在下一章<strong><a href="#lucas-kanade-optical-flow">第 13.2 节（光流基本方程与稀疏光流）</a></strong>与<strong><a href="#dense-deep-optical-flow">第 13.3 节（稠密光流与深度学习光流估计 *）</a></strong>中系统展开。</p>
+<h2 data-block-id="b-ch12-6-flow-frontier-h2">4. 路线四：免标定端到端三维点图新范式（DUSt3R）及与光流的内在统一</h2>
+<p data-block-id="b-ch12-6-dust3r-p">回顾 <a href="#epipolar-geometry">12.4</a>～<a href="#sfm-deep-3d">12.5 节</a>，传统多视图三维重建必须一步接一步串行闯关：“SIFT 提点 $\to$ 匹配 + RANSAC 求 $F$ $\to$ 乘内参 $K$ 分解位姿 $\to$ 三角化 $\to$ 光束法平差 $\to$ 稠密匹配”。只要事先不知道相机焦距内参 $K$，或者两张照片拍摄夹角太大、重叠区全是白墙找不出 $8$ 对好点，整条流水线在第一步就会直接卡壳！</p>
+<p data-block-id="b-ch12-6-dust3r-p2">2024 年 Wang 等人提出的里程碑模型 <strong>DUSt3R（Dense Unconstrained Stereo 3D Reconstruction，CVPR 2024）</strong>彻底打破了这一分步桎梏，开创了<strong>免标定端到端三维点图（Pointmap）直接回归范式</strong>（见下图）：</p>
+${cf('b-ch12-6-dust3r-fig','ch12-6-dust3r-pointmap-arch','免标定端到端三维重建代表架构 DUSt3R（Wang et al., CVPR 2024）：输入两张完全未知内外参的图像 I₁, I₂，先经共享权重 ViT 编码器提取特征，再送入全程通过交叉注意力双向交换几何信息的双分支 Transformer 解码器，直接预测统一表达在相机 1 坐标系下的两幅稠密三维点图 X^(1,1), X^(2,1) 及逐像素置信度')}
+<p data-block-id="b-ch12-6-dust3r-explain">看懂上图右侧的红蓝点云，就能体会这一架构设计的精妙之处：给定任意两张未知相机焦距与位姿的照片 $I_1, I_2$，共享 ViT 编码后进入两条时刻通过<strong>交叉注意力（Information Sharing）互相比对视野</strong>的 Transformer 解码支路，网络根本不猜中间的 $K, E, F$ 矩阵，而是直接为两张图的每一个像素 $(u,v)$ 输出一个三维坐标 $(X,Y,Z)$——称为<strong>三维点图（Pointmap）</strong>，且<strong>关键在于强制两张图的点图全部统一表达在第 1 台相机的同一个三维坐标系下（$X^{1,1}$ 与 $X^{2,1}$）</strong>！这样一来，两张照片的三维点云一出炉就已经天然在同一个空间里对齐拼好了；相机焦距内参、第 2 台相机的相对旋转平移位姿乃至两图之间的稠密像素匹配，反而全都变成了从这张三维点图上一秒钟就能顺手反解出来的几何副产品！</p>
+<p data-block-id="b-ch12-6-flow-link">最后留下一座通往下一章的桥梁：如果把双目相机“同一时刻、左右两个位置”拍的两张静态图，换成单台相机“相邻两个时刻 $t$ 与 $t+\Delta t$”拍的动态视频帧，寻找同名像素的一维水平视差 $d(u,v)$ 就自然推广成了二维平面上的<strong>瞬时像素运动位移场 $(u, v)$——即光流（Optical Flow）</strong>，我们将在<strong>第 13 章</strong>继续揭开运动分析的奥秘。</p>
 
-<p data-block-id="b-ch12-6-dust3r-p"><strong>近期里程碑进展：跨过分步相机标定的端到端三维点图基础模型（DUSt3R / MASt3R / VGGT）</strong>。回顾 12.4～12.5 节的经典 SfM 流水线，要从多张未标定照片恢复三维结构，必须依次串行执行“局部特征提取 $\to$ 描述子匹配 $\to$ RANSAC 求基础矩阵 $\to$ 位姿分解与 PnP $\to$ 光束法平差 $\to$ 稠密多视图立体匹配（MVS）”，任何一个前置环节出错都会导致整条几何链路崩溃。2024～2025 年三维视觉领域最受瞩目的范式变革，是以 <strong>DUSt3R</strong>（Wang et al., CVPR 2024）、<strong>MASt3R</strong>（ECCV 2024）以及多视图前馈三维几何大模型 <strong>VGGT</strong>（Visual Geometry Grounded Transformer, CVPR 2025）为代表的<strong>统一三维点图（Pointmap）回归范式</strong>：输入两张乃至数十张<strong>完全未知相机内参 $K$ 和外参 $(R,\mathbf{t})$</strong> 的任意视角照片，基于 Transformer 交叉注意力直接在第一张视图的统一相机坐标系下为每张图的每一个像素回归其三维空间坐标 $\mathbf{X}(u,v) \in \mathbb{R}^3$！一旦这张稠密三维点图一步预测出来，相机焦距内参、两视图相对旋转平移、像素稠密对应关系以及三维稠密点云便可作为几何副产品在毫秒至秒级时间内一并解析求出，正在深刻重塑实时 SLAM、三维重建与空间智能系统的底层架构。</p>
+${disclosure('扩展阅读：立体与三维视觉前沿扩展谱系（公制单目深度、扩散先验深度与多视图几何基础模型）',H`
+<ul data-block-id="b-ch12-6-frontier-ext">
+  <li><strong>从相对深度迈向零样本真实物理米制深度（Metric3D / Depth Pro）</strong>：仿射不变模型（如 MiDaS / Depth Anything 基础版）输出的是无量纲相对远近，因为“用长焦拍 $10$ 米外的人”与“用广角拍 $3$ 米外的人”画面大小几乎一样。<code>Metric3D</code> 通过把不同相机照片重采样变换到虚拟统一焦距的<strong>规范相机空间（Canonical Camera Space）</strong>消除焦距歧义，<code>Depth Pro</code> 则结合多尺度 ViT 从单图同时预测焦距与具有锐利毛发边界的绝对米制深度。</li>
+  <li><strong>借用文生图扩散先验与几何归纳偏置（Marigold 与 DSINE）</strong>：<code>Marigold</code>（CVPR 2024）直接微调预训练文生图扩散模型（Stable Diffusion）潜空间去噪器生成高精细度单目深度；而在表面法线估计中，<code>DSINE</code>（CVPR 2024）显式向网络注入每像素相机射线方向编码与分段平面法线旋转约束，以极高数据效率在尖锐折角上超越了纯暴力堆参数的通用网络。</li>
+  <li><strong>从双视图 DUSt3R 到任意多视图前馈三维大模型（MASt3R / VGGT）</strong>：<code>MASt3R</code> 在 DUSt3R 点图头旁增设了局部特征匹配头以强化亚像素度量精度；而最新的 <strong><code>VGGT</code>（Visual Geometry Grounded Transformer, CVPR 2025）</strong>更将双视图交叉注意力扩展至一次性输入数十张无标定照片，单次前馈即可在数秒内同步吐出全部相机的内外参、稠密深度图与全局一致三维点云。</li>
+</ul>`)}
 
 ${reviewHeading('b-ch12-6-review')}
-${quiz('deep-stereo-normal-quiz',H`关于深度学习在单目深度估计、表面法线估计及三维几何感知中的原理，下列叙述<strong>正确</strong>的是：`,['在标准表面法线 RGB 伪彩色编码 (R,G,B) = (n+1)/2 下，一面距离相机从 2 米平滑延伸到 8 米的平坦侧墙，其表面法线颜色会随着深度 Z 的增大由亮变暗剧烈渐变','以 MiDaS 和 Depth Anything 为代表的通用单目相对深度模型之所以能混合数十个不同相机拍摄的数据集训练，关键之一是采用了对全局尺度与平移不变的逆深度损失；而表面法线图直接刻画局部切平面单位法向量，对绝对距离尺度不敏感且能敏锐反映表面曲率与折痕','端到端三维点图模型（如 DUSt3R）在推理前必须先使用棋盘格离线标定出精确的相机内参矩阵 K，否则无法输出任何三维几何结构'],1,H`平坦墙面上各点的局部切平面朝向处处一致，因此尽管深度 $Z$ 从 2 米变化到 8 米，其<strong>单位表面法向量 $\mathbf{n}$ 恒定不变</strong>，法线 RGB 颜色在整面墙上均匀一致；MiDaS 与 Depth Anything 借助仿射（尺度与偏移）不变逆深度损失克服了单目多数据源混训的尺度歧义；而 DUSt3R / VGGT 等三维点图基础模型的核心突破恰恰在于<strong>无需预先标定相机内外参</strong>即可直接前馈预测统一坐标系下的稠密三维点图并反推相机参数。`)}
+${quiz('deep-stereo-normal-quiz',H`关于深度学习在双目立体匹配（如 PSMNet）、单目深度估计（如 MiDaS / Depth Anything）、表面法线估计以及免标定三维点图（DUSt3R）中的核心机理，下列叙述<strong>正确</strong>的是：`,['在标准表面法线 RGB 伪彩色编码 (R,G,B) = (n+1)/2 下，一面距离相机从 2 米平滑延伸到 8 米的平坦侧墙，其表面法线颜色会随着深度 Z 的增大由亮变暗剧烈渐变','PSMNet 通过构建四维特征代价体并用 3D CNN 聚合空间上下文填平弱纹理区；Depth Anything 借助仿射不变逆深度损失与千万级无标注图强扰动师生自训练实现跨场景泛化；DUSt3R 则通过双分支交叉注意力直接在第一台相机的统一坐标系下回归两视图的稠密三维点图，无需预先标定相机内参','DUSt3R 在推理前必须先用张正友棋盘格离线标定出精确的相机内参矩阵 K 并用八点法算出基础矩阵 F，否则无法运行网络前向传播'],1,H`平坦墙面各处的局部切平面朝向处处相同，因此尽管深度 $Z$ 从 $2\text{ m}$ 变到 $8\text{ m}$，其<strong>单位表面法向量 $\mathbf{n}$ 恒定不变</strong>，法线颜色均匀一致；<strong>PSMNet</strong> 依托四维特征代价体与沙漏 3D CNN 化解无纹理白墙歧义；<strong>Depth Anything</strong> 依托仿射不变损失与强扰动师生自训练突破单目跨场景泛化；而 <strong>DUSt3R</strong> 的核心革新正在于<strong>免除预标定相机内外参</strong>，直接端到端预测统一在相机 1 坐标系下的三维点图。`)}
 `));

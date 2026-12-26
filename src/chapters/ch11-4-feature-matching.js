@@ -2,7 +2,38 @@
 'use strict';
 
 cp('11-4','1','descriptor-matching','描述子匹配：BF、Lowe 比率、双向 BF 与 FLANN','距离矩阵与暴力匹配 · Lowe 最近邻比率检验 · 双向交叉验证 · FLANN 快速近似最近邻索引',reading(H`
-<p data-block-id="b-ch11-4-dm-hook">设我们在图 A 中提取了 $N$ 个关键点描述子 $\{\mathbf{a}_1, \dots, \mathbf{a}_N\}$，在图 B 中提取了 $M$ 个描述子 $\{\mathbf{b}_1, \dots, \mathbf{b}_M\}$。要把两幅图里的同名物理点认出来，第一步当然是选一把合适的“尺子”量一量两个描述子在特征空间里相距多远：对于 SIFT、SURF 等<strong>浮点型向量</strong>，通常计算<strong>欧氏距离</strong> $D(\mathbf{a}, \mathbf{b}) = \|\mathbf{a} - \mathbf{b}\|_2$；对于 BRIEF、ORB 等<strong>二进制位串</strong>，则直接计算按位异或后的<strong>汉明距离</strong>。有了距离尺子，下面沿着“算全表找冠军 $\to$ 考察冠亚军差距 $\to$ 双向互选确认 $\to$ 建树加速大库搜索”四步掌握现代特征匹配的核心策略。</p>
+<p data-block-id="b-ch11-4-dm-hook">设我们在图 A 中提取了 $N$ 个关键点描述子 $\{\mathbf{a}_1, \dots, \mathbf{a}_N\}$，在图 B 中提取了 $M$ 个描述子 $\{\mathbf{b}_1, \dots, \mathbf{b}_M\}$。要把两幅图里的同名物理点既快又准地认出来，不能只靠单一算子硬拼，现代计算机视觉普遍采用<strong>“外观粗配 $\to$ 局部除歧 $\to$ 全局几何验真”的三级净化漏斗路线</strong>（统领整个第 11-4 章）：第一步选好距离尺子（SIFT 等浮点向量用<strong>欧氏距离</strong>，BRIEF/ORB 等二值位串用按位异或<strong>汉明距离</strong>）找最近邻（小库用暴力匹配 BF，大库用 FLANN 索引加速）；第二步在特征空间用 Lowe 比率检验与双向交叉验证筛掉绝大部分重复纹理假匹配；第三步再送入 <a href="#ransac-fitting">11-4.3 节</a>的 RANSAC 用空间几何变换模型清除残余外点：</p>
+
+<figure data-block-id="b-ch11-4-funnel-svg" data-block-kind="object" class="reading-figure">
+<svg viewBox="0 0 756 112" style="width:100%;max-width:746px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="跨图像特征匹配三级净化漏斗技术路线图">
+  <defs>
+    <marker id="mf-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M1 1L9 5L1 9Z" fill="#176d67"/>
+    </marker>
+  </defs>
+  <g font-family="Segoe UI, Microsoft YaHei, sans-serif" text-anchor="middle">
+    <rect x="14" y="16" width="224" height="80" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.6"/>
+    <text x="126" y="38" font-size="11.6" font-weight="700" fill="#176d67">① 外观距离检索（11-4.1）</text>
+    <text x="126" y="58" font-size="10.0" fill="#223e37">精确全表暴力匹配 BF，或建树/哈希桶</text>
+    <text x="126" y="76" font-size="10.0" fill="#223e37">快速近似最近邻 FLANN 提速百倍</text>
+
+    <path d="M238,56 L262,56" fill="none" stroke="#176d67" stroke-width="1.8" marker-end="url(#mf-arr)"/>
+
+    <rect x="264" y="16" width="228" height="80" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.6"/>
+    <text x="378" y="38" font-size="11.6" font-weight="700" fill="#9c4c27">② 特征空间除歧与指派（11-4.1~2）</text>
+    <text x="378" y="58" font-size="10.0" fill="#473226">Lowe 冠亚军比率 d₁/d₂ &lt; τ + 双向互选</text>
+    <text x="378" y="76" font-size="10.0" fill="#473226">（无缺失一对一场景用匈牙利全局指派）</text>
+
+    <path d="M492,56 L516,56" fill="none" stroke="#176d67" stroke-width="1.8" marker-end="url(#mf-arr)"/>
+
+    <rect x="518" y="16" width="224" height="80" rx="7" fill="#eff3fb" stroke="#365c96" stroke-width="1.6"/>
+    <text x="630" y="38" font-size="11.6" font-weight="700" fill="#27477a">③ 空间几何模型验真（11-4.3）</text>
+    <text x="630" y="58" font-size="10.0" fill="#1f3456">引入二维图像坐标，用 RANSAC 随机</text>
+    <text x="630" y="76" font-size="10.0" fill="#1f3456">最小样本提案投票剔除残余错配外点</text>
+  </g>
+</svg>
+<figcaption>跨视图特征匹配的三级净化路线：先在描述子空间高速找近邻并剔除模糊多解，再回到图像几何空间用 RANSAC 锁定全局一致内点</figcaption>
+</figure>
 
 <h2 data-block-id="b-ch11-4-bf-h2">1. 暴力匹配（Brute-Force, BF）：逐点穷举最近邻的基准</h2>
 <p data-block-id="b-ch11-4-bf-p1"><strong>暴力匹配（Brute-Force Matcher，简称蛮力法 BF）</strong>的逻辑直截了当：对图 A 里的每一个特征点 $\mathbf{a}_i$，老老实实把它与图 B 里的全部 $M$ 个特征点逐一算一遍距离，填满一张形状为 <strong>$N \times M$ 的完整距离矩阵 $D$</strong>（在 Python 中一行 <code>scipy.spatial.distance.cdist(A, B)</code> 即可算出），然后在矩阵的每一行挑出<strong>距离最小的那个列下标</strong> $j^* = \arg\min_j D_{ij}$，宣布 $(\mathbf{a}_i, \mathbf{b}_{j^*})$ 配对成功！</p>
@@ -25,12 +56,14 @@ ${formula('b-ch11-4-bidir-eq',H`j = \arg\min_{k \in \{1..M\}} D_{i,k}\quad\text{
 `)+lab('matching-strategy-lab','单向 BF、双向 BF 与 Lowe 比率检验匹配对比','切换匹配策略并调节阈值 τ，对比总保留匹配数与青色正确内点准确率；点击左图任意特征点，可观察它在右图的第一最近邻（黄实线 d₁）与第二近邻（橙虚线 d₂）。')+reading(H`
 <h2 data-block-id="b-ch11-4-flann-h2">4. FLANN（快速近似最近邻）：给十万级特征库建好“空间目录树”</h2>
 <p data-block-id="b-ch11-4-flann-p1">当两幅图各只有几百个特征点时，$500 \times 500 = 25$ 万次距离计算只需几毫秒，暴力匹配游刃有余；然而在无人机大范围航拍三维重建（SfM）或百万级商品图库检索中，每次查询都要面对成千上万张图、数百万个 128 维向量——此时 $O(NMd)$ 的线性扫描就会慢得无法忍受。</p>
-<p data-block-id="b-ch11-4-flann-p2">Muja 与 Lowe（2009）开发的 <strong>FLANN（Fast Library for Approximate Nearest Neighbors，快速近似最近邻库）</strong>给出了标准工程解：<strong>放弃“必须 $100\%$ 保证找到绝对最近那一个点”的执念，允许极小概率返回距离几乎一样近的次优近邻，从而利用空间划分树或哈希桶把单次查询复杂度从 $O(M)$ 骤降到近似对数级！</strong>需要注意，FLANN 并不是单一某棵简单的树，而是一套会根据特征类型与数据分布自动选配最优结构的智能索引框架：</p>
+<p data-block-id="b-ch11-4-flann-p2">Muja 与 Lowe（2009）开发的 <strong>FLANN（Fast Library for Approximate Nearest Neighbors，快速近似最近邻库）</strong>给出了标准工程解：<strong>放弃“必须 $100\%$ 保证找到绝对最近那一个点”的执念，允许极小概率返回距离几乎一样近的次优近邻，从而利用空间划分树或哈希桶把单次查询从遍历全库 $O(M)$ 骤降到只查寥寥几个局部叶桶！</strong>针对浮点与二值两类描述子，FLANN 分别采用截然不同的空间索引结构（对照下图 a、b）：</p>
+${cf('b-ch11-4-flann-fig','ch11-4-flann-kdtree-lsh','FLANN 快速近似最近邻的两类核心索引机制：(a) 面向 SIFT 等高维浮点描述子的随机化 KD 树超平面递归切分与优先叶桶搜索；(b) 面向 BRIEF / ORB 等二值位串的局部敏感哈希（LSH）抽位拼键分桶与桶内异或极速检索')}
 <ul>
-  <li data-block-id="b-ch11-4-flann-kdtree"><strong>面向 SIFT / SURF 等高维浮点向量——随机化 KD 树森林（Randomized KD-Trees）或层次 K-means 树</strong>：单棵传统 KD 树在超过 20 维的高维空间里回溯开销急剧膨胀；FLANN 同时构建多棵（如 <code>trees = 4 ~ 8</code>）随机化 KD 树——每次在方差最大的前几个维度中随机挑一维按中位数切分超平面，查询时用优先队列跨多棵树优先探索离查询点最近的分支，并在查满指定叶节点预算（如 <code>checks = 50</code>）后立刻止步返回当前最优的 $k=2$ 个近邻！</li>
-  <li data-block-id="b-ch11-4-flann-lsh"><strong>面向 BRIEF / ORB 等二值位串——多探针局部敏感哈希（Multi-Probe LSH）</strong>：从位串中随机抽取若干比特位拼成哈希桶地址，汉明距离越近的两个位串撞进同一个（或相邻 1 位翻转的）哈希桶的概率越高，只需在命中的小桶内部做几次 <code>XOR</code> 即可闪电般找齐近邻。</li>
-  <li data-block-id="b-ch11-4-flann-combo"><strong>无缝结合 Lowe 比率检验</strong>：FLANN 同样支持一次查询近似最近的前两名 <code>knnMatch(descA, descB, k=2)</code>，因此工程大库匹配的黄金搭档正是 <strong>“FLANN $k=2$ 快速搜索 + Lowe 比率检验 $d_1/d_2 \lt 0.75$”</strong>！</li>
+  <li data-block-id="b-ch11-4-flann-kdtree"><strong>面向 SIFT / SURF 等高维浮点向量——随机化 KD 树森林（图 a）</strong>：预先沿方差较大的特征维度按中位数超平面将特征空间层层对半切分，把百万个特征点分装进不同叶桶；查询点 $\mathbf{q}$ 顺着超平面落入对应叶桶即可瞬间锁定近邻候选（工程上并列建 $4\sim 8$ 棵随机切分维度的树以防查询点恰好贴在切分边界上漏掉隔壁真近邻）。</li>
+  <li data-block-id="b-ch11-4-flann-lsh"><strong>面向 BRIEF / ORB 等二值位串——局部敏感哈希 LSH（图 b）</strong>：直接从二进制串中抽取若干固定位置比特拼成哈希桶编号，汉明距离接近的两个位串天然高概率掉进同一个（或仅差 $1$ 位翻转的相邻）哈希桶，只需在命中的小桶内部做几次 <code>XOR</code> 即可找齐前 $k=2$ 名近邻，继续无缝衔接 <strong>Lowe 比率检验 $d_1/d_2 \lt 0.75$</strong>。</li>
 </ul>
+${disclosure('扩展阅读：FLANN 内部参数（trees / checks / 层次 K-means 树）与多探针 LSH 是如何平衡速度与精度的？',H`
+<p data-block-id="b-ch11-4-flann-ext">单棵传统 KD 树在维度超过 $20$ 维时会遭遇“维数灾难”，回溯检查隔壁分支的次数退化得接近全库遍历。FLANN 的随机 KD 树森林维护一个跨所有树的全局<strong>优先队列</strong>，按查询点到各未探索分支分割超平面的垂直距离由近及远排队探索，一旦累计检查满人为设定的叶节点预算（如 OpenCV 中常设 <code>checks = 50</code>）便立即停止搜索返回当前最优解——调大 <code>checks</code> 精度逼近精确 BF，调小则速度极致提升。此外，当特征呈明显自然聚簇分布时，FLANN 也可自动切换为按 K-means 聚类递归划分球形子空间的<strong>层次 K-means 树（Hierarchical K-means Tree）</strong>；而在二值特征的<strong>多探针 LSH（Multi-Probe LSH）</strong>中，除探查主命中桶（如图 b <code>桶 010</code>）外，还会主动翻转哈希键中的 $1$ 至 $2$ 位探查邻桶（如 <code>桶 011</code>），从而用更少的哈希表数量保持极高的召回率。</p>`)}
 
 ${table('b-ch11-4-matcher-tbl', ['匹配策略', '核心机制', '计算复杂度（N×M 点）', '主要优势与局限'], [
   ['<strong>单向暴力匹配（BF）</strong>', '算全表 $N\times M$ 距离，每行取最小', '$O(NMd)$', '精确找到全局最近邻；慢，且遮挡/重复纹理下误配极多'],
@@ -235,7 +268,8 @@ cp('11-4','3','ransac-fitting','含外点鲁棒模型拟合：RANSAC','离群外
 <p data-block-id="b-ch11-4-ransac-hook">经过 <a href="#descriptor-matching">11-4.1 节</a>的双向交叉验证和 Lowe 比率检验后，大多数模棱两可的错配已被淘汰，但局部小窗口纹理总有偶发撞衫的时候——留下来的匹配点集里往往仍混杂着 $10\% \sim 50\%$ 空间位置完全错误的<strong>离群外点（Outliers）</strong>。如果我们接下来要利用这批点对去拟合一个全局几何模型（例如二维直线，或第 12 章用于全景拼接的平面透视变换），怎样才能不被这些“害群之马”带偏？</p>
 
 <h2 data-block-id="b-ch11-4-ols-trap">1. 普通最小二乘法（OLS）的外点脆弱性</h2>
-<p data-block-id="b-ch11-4-ols-p1">不妨以大家最熟悉的<strong>二维直线拟合 $y = ax + b$</strong> 为例：经典的<strong>普通最小二乘法（Ordinary Least Squares, OLS）</strong>通过最小化所有样本点的<strong>平方残差之和</strong> $\sum_{i=1}^{M} (y_i - a x_i - b)^2$ 来求解参数。当误差仅来源于围绕真实直线的零均值微弱高斯噪声（即全体点都是<strong>内点 Inliers</strong>）时，最小二乘是统计最优的无偏估计；然而一旦数据中混入哪怕一两颗偏离主线很远的<strong>强离群外点</strong>，残差一经<strong>平方</strong>放大就会产生几十乃至上百倍的惩罚项——为了迁就这颗错得离谱的外点，OLS 会把整条拟合直线硬生生拽歪！</p>
+<p data-block-id="b-ch11-4-ols-p1">不妨以大家最熟悉的<strong>二维直线拟合 $y = ax + b$</strong> 为例（对照下图 a）：经典的<strong>普通最小二乘法（Ordinary Least Squares, OLS）</strong>通过最小化所有样本点的<strong>平方残差之和</strong> $\sum_{i=1}^{M} (y_i - a x_i - b)^2$ 来求解参数。当误差仅来源于围绕真实直线的零均值微弱高斯抖动（即全体点都是<strong>内点 Inliers</strong>）时，最小二乘是统计最优估计；然而一旦数据中混入哪怕寥寥几颗偏离主线很远的<strong>强离群外点</strong>，残差一经<strong>平方</strong>放大就会产生几十乃至上百倍的拉拽力矩——为了迁就这几颗错得离谱的外点，OLS 会把整条红色拟合直线硬生生拽歪！</p>
+${cf('b-ch11-4-ransac-fig','ch11-4-ransac-vs-ols','含离群错配外点下的模型拟合对比：(a) 普通最小二乘法（OLS）对全部样本无差别平方惩罚，被少数离群外点严重拽偏；(b) RANSAC 每次仅随机抽取最小 2 点样本生成候选直线，以 ±δ 容差走廊统计全场内点得票，彻底免疫外点干扰')}
 
 <h2 data-block-id="b-ch11-4-ransac-steps-h2">2. RANSAC：“极少样本提案、全体数据投票”的鲁棒拟合框架</h2>
 <p data-block-id="b-ch11-4-ransac-intro">1981 年 Fischler 与 Bolles 提出的<strong>随机抽样一致算法（RANSAC, RANdom SAmple Consensus）</strong>彻底颠覆了“一上来就把所有点混进一锅炖”的思路，改用<strong>“少数点提案、全体点投票”</strong>的四步迭代机制揪出外点：</p>
@@ -264,6 +298,8 @@ ${table('b-ch11-4-ransac-tbl', ['几何模型与应用场景', '最小样本数 
   ['<strong>平面透视单应矩阵 H</strong>（全景图像拼接）', '$k = 4$', '$9$ 次', '$72$ 次', '$566$ 次'],
   ['<strong>双视图基础矩阵 F</strong>（立体视觉八点法）', '$k = 8$', '$26$ 次', '$1\,177$ 次', '$70\,188$ 次']
 ])}
+${disclosure('扩展阅读：事先不知道外点比例 ε 怎么办？自适应更新轮数与现代改进变体（MSAC / MAGSAC++）',H`
+<p data-block-id="b-ch11-4-ransac-ext">在实际匹配任务开工前，我们往往并不知道外点比例 $\varepsilon$ 到底是 $20\%$ 还是 $60\%$。标准工程实现（如 OpenCV 与 MATLAB）采用<strong>在线自适应收缩上界</strong>：先保守假定 $\varepsilon = 99\%$（把总轮数上限 $N$ 设得很大），随后在抽样过程中一旦某轮刷出历史最高内点数 $I_{\max}$（意味着真实外点率至多只有 $\hat{\varepsilon} = 1 - I_{\max}/M$），立刻将 $\hat{\varepsilon}$ 代回公式重算并大幅下调所需总轮数 $N$！此外，原始 RANSAC 在容差带 $[-\delta, +\delta]$ 内给所有内点一律记“$1$ 票”（不论贴在直线正中央还是勉强擦着容差带边缘），对阈值 $\delta$ 较敏感；现代改进算法如 <strong>MSAC / MLESAC</strong> 在容差带内按截断二次误差连续打分，而最新的 <strong>MAGSAC++</strong> 更通过对噪声尺度边缘化积分，实现了无需敏感人工距离阈值的超高精度鲁棒几何估计。</p>`)}
 ${codeExample('b-ch11-4-ransac-code', {
   title: '含强离群外点的 RANSAC 鲁棒直线拟合与普通最小二乘法对比',
   matlab: {

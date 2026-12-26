@@ -260,7 +260,7 @@ if(window.registerFeaturesCvLabs)window.registerFeaturesCvLabs({initializers,C,i
 if(window.registerStereoMotionLabs)window.registerStereoMotionLabs({initializers,C,imageData,paint,pixelClick,chart,select,range,figure,plot,credit,mount,onControls,g,value,num,fmt,ranges});
 if(window.registerDetectionPathologyLabs)window.registerDetectionPathologyLabs({initializers,C,imageData,paint,pixelClick,chart,select,range,figure,plot,credit,mount,onControls,g,value,num,fmt,ranges});
 
-const PAGE_ALIASES={'ch3-intro':'intro','ch3-1-intro':'intro','ch3-2-intro':'intro','ch4-1-intro':'ch4-intro','ch4-2-intro':'ch4-intro','ch10-1-intro':'ch10-intro','ch10-2-intro':'ch10-intro','ch10-3-intro':'ch10-intro','ch11-intro':'ch11-1-intro','ch11-2-intro':'ch11-1-intro','ch11-3-intro':'ch11-1-intro','ch11-4-intro':'ch11-1-intro'};
+const PAGE_ALIASES={'ch3-intro':'intro','ch3-1-intro':'intro','ch3-2-intro':'intro','ch4-1-intro':'ch4-intro','ch4-2-intro':'ch4-intro','ch10-1-intro':'ch10-intro','ch10-2-intro':'ch10-intro','ch10-3-intro':'ch10-intro','rcnn-yolo-task-heads':'rcnn-two-stage-evolution','ch11-intro':'ch11-1-intro','ch11-2-intro':'ch11-1-intro','ch11-3-intro':'ch11-1-intro','ch11-4-intro':'ch11-1-intro'};
 const searchText=new Map(BOOK_PAGES.map(p=>[p.id,(p.title+' '+(p.navTitle||'')+' '+p.body().replace(/<[^>]+>/g,' ')).toLowerCase()]));
 function renderNav(){
  const q=($('#book-search').value||'').trim().toLowerCase();

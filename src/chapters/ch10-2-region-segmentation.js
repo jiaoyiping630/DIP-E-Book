@@ -724,30 +724,87 @@ ${reviewHeading('b-ch10-9-review')}
 ${quiz('ch10-9-graphcut-quiz','在基于 s-t 网络图的 Graph Cut 图像分割模型中，连接相邻两个像素节点 p 与 q 的邻域边（N-links）应当怎样设置边权，才能让最小割自动沿着真实物体轮廓切开？',['相邻两像素的颜色越相近，N-link 边权越大（难被割断）；颜色反差越剧烈的边缘处，N-link 边权越小（易被割断）','相邻两像素的颜色反差越剧烈，N-link 边权越大；平坦区域内部 N-link 边权设为 0','所有相邻像素的 N-link 边权一律设为相同常数，完全依靠终端边 T-links 决定边界形状'],0,'最小割追求“被切断边的权重总和最小”：平坦区域内部相邻像素色差极小，赋予粗大的 N-link 边权可防止在物体内部胡乱下刀产生碎块；而在前景与背景交界的高梯度边缘处，N-link 边权按指数衰减至极小值，最小割便会顺着这条代价最低的薄弱带精准切开。')}
 `));
 
-cp('10-2','6','supervised-sam-segmentation','有监督语义分割与分割大模型 *','像素特征有监督分类 · U-Net 编码-解码与跳跃连接 · 提示式分割基础模型 SAM',reading(H`
-<p data-block-id="b-ch10-2-6-hook">前面介绍的阈值、分水岭、聚类和图割都属于<strong>无监督或弱交互的低层分割算法</strong>——它们只依据当前这一张图里的明暗、颜色或梯度连续性来划界，并不具备关于“什么是细胞核、什么是道路、什么是行人”的高层语义先验。当目标内部花纹繁杂、阴影交错，或者需要按真实物理类别对像素自动归类（即<strong>语义分割，Semantic Segmentation</strong>，或区分同类不同个体的<strong>实例分割，Instance Segmentation</strong>）时，就需要借助带标注样本训练的<strong>有监督分割模型</strong>。</p>
+cp('10-2','6','supervised-sam-segmentation','有监督语义分割与分割大模型 *','从滑窗分类困境到全卷积网络 FCN · U-Net 同尺度跳跃连接与 DeepLab 空洞多尺度 · 提示式分割基础大模型 SAM',reading(H`
+<p data-block-id="b-ch10-2-6-hook">前面介绍的阈值、分水岭、聚类和图割都属于<strong>无监督或弱交互的低层分割算法</strong>——它们只依据当前这一张图内部的明暗、颜色或梯度连续性来划界，并不具备关于“什么是细胞核、什么是道路、什么是行人”的高层类别知识。当目标内部花纹繁杂、光影交错，或者需要按预定义的真实物理类别对全图每个像素自动归类（即<strong>语义分割，Semantic Segmentation</strong>）时，就必须引入由大量像素级标注样本训练的<strong>有监督深度分割模型</strong>。</p>
 
-<h2 data-block-id="b-ch10-2-6-trad-h2">1. 从传统像素级分类器到端到端卷积编码—解码</h2>
-<p data-block-id="b-ch10-2-6-trad-p1">早期的有监督分割通常分两步走：先为每个像素（或每个 SLIC 超像素块）提取颜色、局部梯度、多方向滤波响应等手工特征拼成特征向量，再送入支持向量机（SVM）或随机森林逐点判断类别。这种做法受限于局部小窗口的视野——单看几个像素大小的灰色纹理块，分类器很难分辨它究竟是柏油路面还是大象背部。唯有把感受野扩大到全图尺度、同时又不丢失像素级精细边界，才能真正胜任复杂场景的语义分割。</p>
+<h2 data-block-id="b-ch10-2-6-trad-h2">1. 技术路线演进：怎样既看懂全局语义，又切准单像素边缘？</h2>
+<p data-block-id="b-ch10-2-6-trad-p1">初学者刚从图像分类迈入图像分割时，最自然的想法往往是“滑窗分类”：既然卷积分类网络能判断一张小图块属于什么类别，那么以每个像素为中心截取一块 $32\times 32$ 邻域送进分类网络，不就能给全图贴满类别标签了吗？然而动手算一笔账就会发现两条死胡同：一是<strong>速度灾难</strong>——一幅 $512\times 512$ 图像包含逾 $26$ 万个像素，逐点独立跑分类网络会造成海量重叠区域的重复卷积；二是<strong>视野与精度的根本矛盾</strong>——滑窗取太小，只看见几块灰色像素，根本分不清那是柏油路面还是大象背部；滑窗取太大、在网络里反复池化下采样扩大感受野，深层特征图的空间分辨率又缩水了几十倍，根本定位不准精细边界。</p>
+<p data-block-id="b-ch10-2-6-roadmap-lead">现代有监督语义分割的十年发展史，正是围绕<strong>“如何在单次前向传播中同时兼顾大感受野高层语义与高分辨率锐利边界，乃至最终摆脱固定类别表限制”</strong>这一核心主线步步破局的：</p>
 
-<h2 data-block-id="b-ch10-2-6-unet-h2">2. U-Net：用同尺度“跳跃连接”兼顾高层语义与精细边缘</h2>
-<p data-block-id="b-ch10-2-6-unet-p1">2015 年 Ronneberger 等人针对生物医学显微图像提出的 <strong>U-Net</strong>（见下图 a），奠定了现代深度学习图像分割最经典的网络范式。整个网络呈对称的 U 字形，由左右两支协同组成：</p>
+<figure data-block-id="b-ch10-2-6-roadmap-svg" data-block-kind="object" class="reading-figure">
+<svg viewBox="0 0 760 154" style="width:100%;max-width:750px;display:block;margin:0 auto;background:#fbfcfa;border:1px solid #dce4de;border-radius:8px" role="img" aria-label="有监督语义分割从FCN到U-Net、DeepLab再到SAM的技术演进路线图">
+  <defs>
+    <marker id="seg-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M1 1L9 5L1 9Z" fill="#176d67"/>
+    </marker>
+  </defs>
+  <g font-family="Segoe UI, Microsoft YaHei, sans-serif" text-anchor="middle">
+    <rect x="14" y="18" width="164" height="118" rx="7" fill="#edf6f3" stroke="#176d67" stroke-width="1.6"/>
+    <text x="96" y="40" font-size="11.8" font-weight="700" fill="#176d67">① 全卷积化破局：FCN</text>
+    <text x="96" y="60" font-size="10.0" fill="#223e37">废除末端全连接层改为卷积</text>
+    <text x="96" y="77" font-size="10.0" fill="#223e37">一次前向输出空间类别热力图</text>
+    <line x1="26" y1="90" x2="166" y2="90" stroke="#cde0d9"/>
+    <text x="96" y="108" font-size="9.6" fill="#9c4c27" font-weight="700">痛点：32倍下采样直放</text>
+    <text x="96" y="124" font-size="9.6" fill="#9c4c27">导致轮廓圆钝模糊</text>
+
+    <path d="M178,77 L198,77" fill="none" stroke="#176d67" stroke-width="1.8" marker-end="url(#seg-arr)"/>
+
+    <rect x="200" y="18" width="176" height="118" rx="7" fill="#eff3fb" stroke="#365c96" stroke-width="1.6"/>
+    <text x="288" y="40" font-size="11.8" font-weight="700" fill="#27477a">② 跳跃连接路线：U-Net</text>
+    <text x="288" y="60" font-size="10.0" fill="#1f3456">对称编码器–解码器逐级上采样</text>
+    <text x="288" y="77" font-size="10.0" fill="#1f3456">同尺度水平拼接浅层边缘特征</text>
+    <line x1="212" y1="90" x2="364" y2="90" stroke="#ced9ec"/>
+    <text x="288" y="108" font-size="9.6" fill="#176d67" font-weight="700">突破：小样本亦能贴合</text>
+    <text x="288" y="124" font-size="9.6" fill="#176d67">像素级精细轮廓（医学标配）</text>
+
+    <path d="M376,77 L396,77" fill="none" stroke="#176d67" stroke-width="1.8" marker-end="url(#seg-arr)"/>
+
+    <rect x="398" y="18" width="168" height="118" rx="7" fill="#f8f2ea" stroke="#bb653e" stroke-width="1.6"/>
+    <text x="482" y="40" font-size="11.8" font-weight="700" fill="#9c4c27">③ 免降采样扩野：DeepLab</text>
+    <text x="482" y="60" font-size="10.0" fill="#473226">用空洞卷积维持高特征分辨率</text>
+    <text x="482" y="77" font-size="10.0" fill="#473226">ASPP 并联多膨胀率捕获多尺度</text>
+    <line x1="410" y1="90" x2="554" y2="90" stroke="#e6d5c8"/>
+    <text x="482" y="108" font-size="9.6" fill="#9c4c27" font-weight="700">瓶颈：仍绑定封闭类别表</text>
+    <text x="482" y="124" font-size="9.6" fill="#9c4c27">遇未训练新类别即失效</text>
+
+    <path d="M566,77 L586,77" fill="none" stroke="#176d67" stroke-width="1.8" marker-end="url(#seg-arr)"/>
+
+    <rect x="588" y="18" width="158" height="118" rx="7" fill="#f3effa" stroke="#6b52ae" stroke-width="1.6"/>
+    <text x="667" y="40" font-size="11.8" font-weight="700" fill="#523a96">④ 提示式大模型：SAM</text>
+    <text x="667" y="60" font-size="10.0" fill="#322653">11 亿掩膜预训练通用物体感</text>
+    <text x="667" y="77" font-size="10.0" fill="#322653">重图像编码 + 轻提示解码</text>
+    <line x1="600" y1="90" x2="734" y2="90" stroke="#d5cce9"/>
+    <text x="667" y="108" font-size="9.6" fill="#523a96" font-weight="700">跨越：开放世界零样本</text>
+    <text x="667" y="124" font-size="9.6" fill="#523a96">交互点/框分割任意目标</text>
+  </g>
+</svg>
+<figcaption>有监督语义分割与分割基础模型的四代演进主线：从全卷积化一次输出全图，到跳跃连接与空洞多尺度化解“大视野 vs. 细边界”矛盾，最终迈向开放世界提示式分割</figcaption>
+</figure>
+
+<h2 data-block-id="b-ch10-2-6-unet-h2">2. 经典卷积分割三大基石：FCN、U-Net 与 DeepLab</h2>
+<p data-block-id="b-ch10-2-6-unet-p1">对照下方三篇奠基论文的原始架构图，可以一眼看清卷积语义分割网络内部的数据流设计：</p>
+${cf('b-ch10-2-6-fig','ch10-2-semantic-seg-evolution','有监督卷积语义分割三代经典架构演进：(a) FCN 将分类网末端全连接层全卷积化直出空间热力图，并融合浅层池化层（FCN-32s → 16s → 8s）恢复细节；(b) U-Net 对称编码器–解码器与同尺度水平跳跃拼接；(c) DeepLab 空洞卷积与多尺度空洞空间金字塔池化（ASPP）')}
 <ul data-block-id="b-ch10-2-6-unet-list">
-  <li><strong>左侧编码器（收缩路径）</strong>：反复执行卷积与下采样池化，空间分辨率逐级减半（$H\times W \to H/2 \to H/4 \to \cdots$）、特征通道数逐级倍增，使深层瓶颈神经元拥有覆盖大片场景的上下文感受野，从而准确判断<strong>“画面里有什么类别”</strong>；</li>
-  <li><strong>右侧解码器（扩张路径）与同尺度跳跃连接（Skip Connections）</strong>：经过多次下采样后，瓶颈特征图的空间分辨率已经很粗糙，若直接上采样放大，分割出的物体轮廓就会像低通滤波后一样圆钝模糊。U-Net 的点睛之笔是在每一层编码器与同分辨率解码器之间架起一条<strong>水平跳跃连接</strong>，将浅层尚未下采样、保留着锐利像素边界的特征图直接拼接（Concatenate）到解码器对应层，使网络既懂高层语义、又能贴着像素级真实边缘精确下刀。</li>
+  <li><strong>FCN（全卷积网络，Long et al., CVPR 2015，上图 a）——把“分类器”改造成“像素级热力图生成器”</strong>：传统分类网络之所以丢掉了空间坐标，罪魁祸首是最末端把三维特征图强行拍扁成一维向量的全连接层。FCN 将所有全连接层全部等价替换为 $1\times 1$ 卷积层，使网络能够接收任意尺寸输入并一次性输出二维类别得分热力图；再通过转置卷积（反卷积）上采样还原至原图尺寸。正如图 (a) 下排所示，若直接把深层缩小 $32$ 倍的特征图一步放大回原图（<code>FCN-32s</code>），自行车与骑手轮廓糊作一团；只有逐级加回中浅层池化特征（<code>FCN-16s → FCN-8s</code>），细节轮廓才逐渐显现。</li>
+  <li><strong>U-Net（Ronneberger et al., MICCAI 2015，上图 b）——对称编码—解码与同尺度跳跃拼接</strong>：针对医学显微图像对像素级边界极度严苛的要求，U-Net 将 FCN 零星的跨层相加彻底升级为对称的 U 字形结构。<strong>左侧收缩编码路径</strong>逐级下采样池化、倍增通道数，使瓶颈层拥有覆盖全局的感受野以认清<strong>“是什么类别”</strong>；<strong>右侧扩张解码路径</strong>每做一次 $2\times 2$ 上采样，都通过灰色水平箭头所示的<strong>同尺度跳跃连接（Skip Connections）</strong>，把编码器同一分辨率层尚未丢失的高频边缘特征直接按通道拼接（Concatenate）过来再做卷积融合，从而贴着像素级真实边缘精确下刀。</li>
+  <li><strong>DeepLab 系列（Chen et al., 2015–2018，上图 c）——用空洞卷积在不缩小特征图的前提下撑大感受野</strong>：U-Net 走的是“先下采样缩小、再靠跳连补救”的路线；DeepLab 则反问：能不能在深层干脆<strong>停止继续池化缩小特征图</strong>（例如把总下采样步幅停在 $8$ 或 $16$），而在 $3\times 3$ 卷积核相邻权重之间插入空格（即<strong>空洞卷积 Atrous / Dilated Convolution</strong>，膨胀率 $\mathrm{rate}=r$）来无损扩大感受野？在此基础上，<strong>空洞空间金字塔池化（ASPP）</strong>在同一特征图上并联多个不同膨胀率（如 $\mathrm{rate}=6, 12, 18$）的空洞卷积支路与全局池化支路，无需额外参数便能同时捕获小零件与大背景的多尺度上下文（进入 Transformer 时代后，<code>SegFormer</code> 等模型进一步用分层多尺度自注意力编码器取代卷积主干，延续了同样的高低层多尺度融合范式）。</li>
 </ul>
-${cf('b-ch10-2-6-fig','ch10-2-unet-sam-overview','有监督深度学习分割与视觉分割基础模型：(a) U-Net 对称编码器–解码器结构及补回浅层精细边缘的同尺度跳跃连接；(b) SAM 提示式分割基础模型架构与单点提示下的多粒度消歧掩膜输出')}
 
-<h2 data-block-id="b-ch10-2-6-sam-h2">3. 分割一切大模型（SAM）：从封闭类别表到开放世界交互提示</h2>
-<p data-block-id="b-ch10-2-6-sam-p1">U-Net、Mask R-CNN 等传统有监督模型在特定领域（如医学病理细胞核分割、自动驾驶街景）表现优异，但它们仍受限于<strong>封闭类别集合</strong>——训练时只标过 20 类物体，测试时遇到第 21 类新物体便无从下手。2023 年 Meta AI（Kirillov 等人）提出的 <strong>SAM（Segment Anything Model，分割一切模型）</strong>打破了这一壁垒，实现了在开放世界中对任意陌生对象的零样本提示分割：</p>
+${disclosure('扩展阅读：语义分割网络靠什么损失函数训练？（像素交叉熵与应对小目标失衡的 Dice 损失）',H`
+<p data-block-id="b-ch10-2-6-loss-ext">给定网络对每个像素 $i$ 预测的 $C$ 类 Softmax 概率 $\hat{p}_{i,c}$ 与独热真值标签 $y_{i,c} \in \{0,1\}$，最基础的监督信号是全图像素平均<strong>多分类交叉熵损失</strong> $\mathcal{L}_{\mathrm{CE}} = -\frac{1}{N}\sum_{i=1}^N \sum_{c=1}^C y_{i,c}\ln \hat{p}_{i,c}$。但在医学病灶、细小血管或裂缝分割中，前景像素往往不足全图面积的 $2\%$——哪怕网络偷懒把整张图全猜成“背景”，像素准确率也能高达 $98\%$，普通交叉熵梯度会被铺天盖地的背景像素淹没。为此工程上常联合优化直接衡量前景集合重叠度的<strong>软 Dice 损失（Soft Dice Loss）</strong>：</p>
+${formula('b-ch10-2-6-dice-eq',H`\mathcal{L}_{\mathrm{Dice}} = 1 - \frac{2\sum_{i=1}^{N} y_i \hat{p}_i + \epsilon}{\sum_{i=1}^{N} y_i + \sum_{i=1}^{N} \hat{p}_i + \epsilon}`)}
+<p data-block-id="b-ch10-2-6-loss-ext2">由于分子与分母只围绕前景区域与预测前景求和，大片真阴性背景（$y_i=0, \hat{p}_i\approx 0$）不会稀释分值，因而对极小前景目标同样能提供强劲且尺度无关的边界贴合梯度（通常取 $\mathcal{L} = \mathcal{L}_{\mathrm{CE}} + \mathcal{L}_{\mathrm{Dice}}$ 兼顾逐像素梯度平滑性与区域重叠度）。此外，对于膨胀率为 $r$ 的 $k\times k$ 空洞卷积核，其等效感受野边长为 $k_{\mathrm{eff}} = k + (k - 1)(r - 1)$：例如 $3\times 3$ 核仅含 $9$ 个参数，当取 $r=6$ 时即可覆盖 $13\times 13$ 的宽广视野。</p>`)}
+
+<h2 data-block-id="b-ch10-2-6-sam-h2">3. 分割一切大模型（SAM）：从封闭类别表走向开放世界交互提示</h2>
+<p data-block-id="b-ch10-2-6-sam-p1">无论是 FCN、U-Net 还是 DeepLab，它们都受制于一道共同的天花板——<strong>封闭类别集合（Closed-Set Vocabulary）</strong>：训练时标注了 $20$ 类街景物体，测试时遇到第 $21$ 类陌生机械零件或新型显微镜细胞便无从下手。2023 年 Meta AI（Kirillov 等人）提出的 <strong>SAM（Segment Anything Model，分割一切模型）</strong>彻底改写了这一范式，实现了在开放世界中对任意陌生对象的零样本提示分割：</p>
 <figure data-block-id="b-ch10-2-6-sam-gif-fig" data-block-kind="object" class="reading-figure"><img data-asset="ch10-2-sam-meta-demo" alt="Meta AI 分割一切大模型 SAM 官方演示动图：交互式点与框提示分割、全图自动分割及歧义提示多掩膜生成"><figcaption>Meta AI 分割一切大模型（SAM）官方能力演示：支持交互式点/框提示实时分割（左）、全图密集撒点自动分割一切目标（中），以及针对有歧义的交互提示同时输出多个合理候选掩膜（右；动图源自 <a href="https://github.com/facebookresearch/segment-anything" target="_blank" rel="noopener">Meta AI Research — Segment Anything</a>，Kirillov et al., ICCV 2023）</figcaption></figure>
-<p data-block-id="b-ch10-2-6-sam-blackbox">初学者理解 SAM，完全可以跳出繁琐的底层注意力公式，先抓住它最本质的<strong>“黑盒子 + 海量交互数据训练”</strong>思想：把整个 SAM 看作一个通用的<strong>提示分割黑盒子</strong>——黑盒子的<strong>输入</strong>是“<strong>一幅图像 + 一个交互提示（Prompt，例如用户点了一个点、拉了一个矩形框或输入一幅粗掩膜）</strong>”，<strong>输出</strong>直接就是用户想要的<strong>目标二值分割掩码</strong>。那么，怎样让这个黑盒子在从未见过的新图片上也懂得“用户点了这里或框了这里时，究竟想把哪块目标切出来”？核心正是<strong>收集海量配对的“图像 + 提示 $\to$ 真实目标掩码”数据来训练它</strong>：研究团队通过“人工辅助标注 $\to$ 半自动提示补标 $\to$ 全自动网格扫描”三级数据引擎，构建了涵盖 <strong>1100 万张图像、逾 11 亿个高质量分割掩码</strong>的超大规模数据集（SA-1B），让模型在亿万次点选与框选练习中彻底学会了通用的物体边界与整体结构概念。</p>
+<p data-block-id="b-ch10-2-6-sam-blackbox">初学者理解 SAM，可以先抓住它最朴素的<strong>“可提示黑盒 + 超大规模数据引擎”</strong>思想：把整个 SAM 看作一个不再输出固定类别名字、只回答“你指的这块东西边界在哪”的通用黑盒——<strong>输入</strong>是“<strong>一幅图像 + 一个交互提示（Prompt，如鼠标点一个点、拉一个矩形框或给一张粗掩膜）</strong>”，<strong>输出</strong>就是对应的<strong>目标二值掩膜</strong>。为了让它在从未见过的新领域也深谙“什么才算一个完整的物体”，研究团队通过“人工辅助标注 $\to$ 半自动提示补标 $\to$ 全自动网格扫描”三级数据飞轮，构建了涵盖 <strong>$1100$ 万张图像、逾 $11$ 亿个高质量分割掩膜</strong>的数据集（SA-1B），在亿万次点选与框选训练中习得了跨越物种与材质的通用视觉边界先验。</p>
 <figure data-block-id="b-ch10-2-6-sam-arch-fig" data-block-kind="object" class="reading-figure"><img data-asset="ch10-2-sam-architecture" alt="SAM 网络结构图：图像编码器、提示编码器与轻量掩膜解码器输出多粒度有效掩膜及置信度评分"><figcaption>SAM 的三模块网络结构图：高算力图像编码器（Image Encoder）预先提取图像特征嵌入，与接收点、框、文本或粗掩膜的提示编码器（Prompt Encoder）一同汇入轻量级掩膜解码器（Mask Decoder），输出多个不同粒度的有效掩膜（Valid Masks）及置信度评分（原图引自 Kirillov et al., <em>Segment Anything</em>, ICCV 2023, <a href="https://arxiv.org/abs/2304.02643" target="_blank" rel="noopener">arXiv:2304.02643</a>）</figcaption></figure>
-<p data-block-id="b-ch10-2-6-sam-arch-lead">打开上图所示的“黑盒子”内部，SAM 在工程架构上有两处极为精巧的设计：</p>
+<p data-block-id="b-ch10-2-6-sam-arch-lead">拆开上图所示的三模块结构，SAM 在工程架构上有两处极具代表性的设计：</p>
 <ol data-block-id="b-ch10-2-6-sam-list">
-  <li><strong>重编码一次、轻解码多次的解耦架构</strong>：开销最大的视觉 Transformer（ViT）<strong>图像编码器</strong>对每幅图像只需运行一次计算出图像嵌入（Image Embedding）；此后用户在前端每点一下鼠标或拉一个框，只需运行极轻量的<strong>提示编码器</strong>与<strong>掩膜解码器</strong>，在数十毫秒内即可实时返回二值掩膜。</li>
-  <li><strong>多掩膜输出化解单点语义歧义</strong>：如架构图最右侧剪刀示例所示，当用户只在剪刀手柄上点一个前景点时，意图既可能是“只抠塑料手柄”，也可能是“抠整把剪刀”。SAM 并不会武断地只猜一个，而是<strong>同时输出局部部件、完整单件与组合整体共 3 个不同层级粒度的有效二值掩膜及置信度评分</strong>，交由用户或下游任务按需选用（或补点第二下瞬间消歧）。</li>
+  <li><strong>“重图像编码一次、轻提示解码多次”的前后端解耦</strong>：算力开销最大的视觉 Transformer（ViT）<strong>图像编码器</strong>对每幅输入图像只需运行一次提取特征嵌入；此后用户每次点击鼠标或拖动矩形框，只需运行极轻量的<strong>提示编码器</strong>与双向注意力<strong>掩膜解码器</strong>，在浏览器端数十毫秒内即可实时返回二值掩膜。</li>
+  <li><strong>三粒度多掩膜输出化解单点语义歧义</strong>：如上图最右侧剪刀示例所示，当用户只在剪刀手柄上点一个前景点时，意图既可能是“只抠塑料手柄”，也可能是“抠整把剪刀”。SAM 不会武断地只猜一个，而是<strong>同时输出局部部件、完整单件与组合整体共 $3$ 个不同层级粒度的候选二值掩膜及预测 IoU 置信度</strong>，既消除了训练阶段一对多真值的梯度冲突，也方便用户或下游自动化检测头（如下一章 <a href="#pathology-instance-segmentation">10-3.5 节</a>的 CellSAM）按需调用。</li>
 </ol>
 ${reviewHeading('b-ch10-2-6-review')}
-${quiz('unet-sam-quiz',H`关于深度学习语义分割网络 U-Net 与提示式分割基础模型 SAM，下列说法正确的是：`,['U-Net 中的水平跳跃连接（Skip Connections）主要是为了跳过所有卷积层以减少参数量，对分割边界精细度没有影响','U-Net 编码器在多次下采样提取高层语义时会损失空间位置精度，同尺度跳跃连接将编码器浅层的精细边缘特征直接拼接至解码器，从而恢复出紧贴真实轮廓的分割边界','SAM 在面对仅有一个前景点击点的提示时无法处理“局部部件 vs. 完整物体”的语义歧义，必须事先指定固定类别编号才能输出掩膜'],1,H`多次下采样虽然扩大了感受野，却牺牲了空间分辨率；U-Net 的<strong>同尺度跳跃连接</strong>把浅层高分辨率边缘细节直通输送给解码器与上采样语义特征融合，是消除边界模糊的核心设计。而 SAM 面向开放世界零样本分割，无需预定义类别编号，并通过同时预测多粒度候选掩膜优雅化解单点提示歧义。`)}
+${quiz('unet-sam-quiz',H`关于有监督语义分割网络（FCN、U-Net、DeepLab）与提示式分割基础模型 SAM，下列说法<strong>正确</strong>的是：`,['U-Net 中的水平跳跃连接主要是为了跳过所有卷积层以减少参数量，对恢复下采样丢失的分割边界精细度没有影响','U-Net 通过同尺度跳跃连接将编码器浅层高分辨率边缘特征拼接至解码器以消除上采样模糊；DeepLab 则利用空洞卷积在不继续缩小特征图的前提下扩大多尺度感受野；SAM 采用重图像编码与轻提示解码解耦，并通过同时输出多粒度候选掩膜化解单点提示歧义','SAM 在面对仅有一个前景点击点的提示时无法处理“局部部件 vs. 完整物体”的歧义，必须事先在封闭类别表中指定固定类别编号才能输出掩膜'],1,H`编码器多次下采样虽扩大了语义感受野却损失了空间坐标精度：<strong>U-Net</strong> 借同尺度跳跃连接补回浅层锐利边缘，<strong>DeepLab</strong> 借不同膨胀率的空洞卷积（ASPP）免降采样捕获多尺度上下文；而 <strong>SAM</strong> 面向开放世界零样本提示分割，无需预定义类别表，并以多粒度三掩膜并行输出优雅化解单点提示歧义。`)}
 `));

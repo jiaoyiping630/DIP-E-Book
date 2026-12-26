@@ -78,9 +78,9 @@ def check_chapters_and_labs(known_assets: set):
         used_labs.update(lab_call_re.findall(text))
         referenced_assets.update(asset_ref_re.findall(text))
 
-    if len(page_ids) != 104:
-        fail(f'期望全书共 104 个页面小节，实际解析到 {len(page_ids)} 个')
-    if len(set(page_ids)) != 104:
+    if len(page_ids) != 106:
+        fail(f'期望全书共 106 个页面小节，实际解析到 {len(page_ids)} 个')
+    if len(set(page_ids)) != 106:
         fail('存在重复的页面 ID')
 
     missing_assets = referenced_assets - known_assets
